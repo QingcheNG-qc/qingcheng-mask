@@ -1,0 +1,672 @@
+package com.qingcheng.mask;
+
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.text.Editable;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Module manager + native superuser/kernel controls. */
+final class ModulesPage implements MainActivity.Page {
+
+    private final MainActivity a;
+    private LinearLayout col;
+    private LinearLayout listBox;
+    private EditText search;
+    private List<ModuleInfo> modules = new ArrayList<>();
+    private boolean loading;
+    private boolean loaded;
+    private boolean superuserTab;
+    private String query = "";
+
+    ModulesPage(MainActivity a) {
+        this.a = a;
+    }
+
+    @Override
+    public View build() {
+        col = AppUi.page(a);
+        ScrollView sv = AppUi.scroll(a, col);
+        render();
+        autoLoad();
+        return sv;
+    }
+
+    @Override
+    public void refresh() {
+        if (col == null) return;
+        col.removeAllViews();
+        render();
+        autoLoad();
+    }
+
+    private void autoLoad() {
+        RootManager.Info info = a.root();
+        if (!loading && !loaded && info != null && info.granted) {
+            loadModules();
+        }
+    }
+
+    private void render() {
+        renderHeader();
+        renderTabs();
+        if (superuserTab) renderSuperuser();
+        else renderModules();
+    }
+
+    private void renderHeader() {
+        LinearLayout top = AppUi.row(a);
+        LinearLayout titles = AppUi.column(a);
+        titles.addView(AppUi.title(a, "模块中心"));
+        TextView sub = AppUi.text(a, "MAGISK / KERNELSU / APATCH · 统一模块后端", 9f,
+                AppUi.ACCENT, true);
+        sub.setLetterSpacing(0.08f);
+        titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
+        top.addView(titles, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView install = AppUi.smallAction(a, "+ ZIP", AppUi.ACCENT);
+        install.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickZip();
+            }
+        });
+        top.addView(install);
+        AppUi.add(col, top, 4);
+    }
+
+    private void renderTabs() {
+        LinearLayout tabs = AppUi.row(a);
+        tabs.setPadding(AppUi.dp(a, 4), AppUi.dp(a, 4), AppUi.dp(a, 4), AppUi.dp(a, 4));
+        tabs.setBackground(AppUi.solid(a, AppUi.SURFACE, 16, AppUi.LINE));
+        TextView m = tab("模块", !superuserTab);
+        m.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                superuserTab = false;
+                render();
+            }
+        });
+        tabs.addView(m, new LinearLayout.LayoutParams(0,
+                AppUi.dp(a, 36), 1f));
+        TextView s = tab("超级用户 / 内核", superuserTab);
+        s.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                superuserTab = true;
+                render();
+            }
+        });
+        tabs.addView(s, new LinearLayout.LayoutParams(0,
+                AppUi.dp(a, 36), 1f));
+        AppUi.add(col, tabs, 14);
+    }
+
+    private TextView tab(String text, boolean selected) {
+        TextView t = AppUi.text(a, text, 12f, selected ? AppUi.ACCENT : AppUi.MUTED, true);
+        t.setGravity(Gravity.CENTER);
+        if (selected) t.setBackground(AppUi.solid(a, AppUi.ACCENT_TINT, 12, 0));
+        else t.setBackgroundColor(Color.TRANSPARENT);
+        return t;
+    }
+
+    private void renderModules() {
+        RootManager.Info info = a.root();
+        LinearLayout summary = AppUi.card(a);
+        LinearLayout top = AppUi.row(a);
+        top.addView(AppUi.text(a, "已安装 " + modules.size() + " 个模块", 14f, AppUi.TEXT, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView refresh = AppUi.ghost(a, loading ? "扫描中…" : "刷新");
+        refresh.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                loadModules();
+            }
+        });
+        top.addView(refresh);
+        summary.addView(top);
+
+        String backend = info == null ? "读取后端…" : info.backend;
+        String kernel = info == null ? "内核…" : info.kernelDisplay();
+        TextView cap = AppUi.text(a, backend + " · " + kernel + "\n"
+                + (info == null ? "" : info.capabilityText())
+                + "\n安装前检查 .ko / KMI / WebUI 兼容性，并自动回退到可用后端。",
+                10f, AppUi.MUTED, false);
+        summary.addView(cap, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+        AppUi.add(col, summary, 12);
+
+        search = new EditText(a);
+        search.setSingleLine(true);
+        search.setHint("搜索模块名称、ID、作者…");
+        search.setText(query);
+        search.setHintTextColor(AppUi.FAINT);
+        search.setTextColor(AppUi.TEXT);
+        search.setTextSize(12f);
+        search.setPadding(AppUi.dp(a, 13), AppUi.dp(a, 9), AppUi.dp(a, 13), AppUi.dp(a, 9));
+        search.setBackground(AppUi.solid(a, AppUi.SURFACE, 14, AppUi.LINE));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                query = s.toString();
+                renderList();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+        AppUi.add(col, search, 10);
+
+        listBox = AppUi.column(a);
+        AppUi.add(col, listBox, 6);
+        renderList();
+
+        renderCloudCard();
+    }
+
+    private void renderList() {
+        if (listBox == null) return;
+        listBox.removeAllViews();
+        RootManager.Info info = a.root();
+        if (info == null || !info.granted) {
+            if (a.rootLoading()) {
+                listBox.addView(emptyCard("正在读取 Root…", "请稍候，或检查授权弹窗。"));
+            } else {
+                listBox.addView(emptyCard("尚未获得 Root 授权",
+                        "模块目录 /data/adb/modules 需要 Magisk / KernelSU / APatch 授权。倾城不会内置提权漏洞。"));
+                TextView retry = AppUi.action(a, "重新检测 Root", true);
+                retry.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        a.reloadRoot();
+                    }
+                });
+                AppUi.add(listBox, retry, 10);
+            }
+            return;
+        }
+        if (loading) {
+            listBox.addView(emptyCard("正在扫描模块…", "读取 /data/adb/modules 并解析 module.prop"));
+            return;
+        }
+        if (modules.isEmpty()) {
+            listBox.addView(emptyCard("还没有模块", "从本地 ZIP 或云端仓库安装；支持 Magisk / KernelSU / APatch 模块格式。"));
+            TextView cloud = AppUi.action(a, "打开云端模块仓库", true);
+            cloud.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    a.showCloudRepo();
+                }
+            });
+            AppUi.add(listBox, cloud, 10);
+            return;
+        }
+
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.US);
+        int shown = 0;
+        for (final ModuleInfo m : modules) {
+            String hay = (m.displayName() + " " + m.id + " " + m.author + " " + m.description).toLowerCase(Locale.US);
+            if (!q.isEmpty() && !hay.contains(q)) continue;
+            AppUi.add(listBox, moduleCard(m), 8);
+            shown++;
+        }
+        if (shown == 0) listBox.addView(emptyCard("没有匹配的模块", "换个关键词试试。"));
+    }
+
+    private View emptyCard(String title, String sub) {
+        LinearLayout card = AppUi.card(a);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(AppUi.dp(a, 18), AppUi.dp(a, 26),
+                AppUi.dp(a, 18), AppUi.dp(a, 26));
+        TextView t = AppUi.text(a, title, 14f, AppUi.TEXT, true);
+        t.setGravity(Gravity.CENTER);
+        card.addView(t);
+        TextView s = AppUi.text(a, sub, 11f, AppUi.MUTED, false);
+        s.setGravity(Gravity.CENTER);
+        card.addView(s, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+        return card;
+    }
+
+    private View moduleCard(final ModuleInfo m) {
+        LinearLayout card = AppUi.card(a);
+        card.setPadding(AppUi.dp(a, 13), AppUi.dp(a, 13),
+                AppUi.dp(a, 13), AppUi.dp(a, 11));
+
+        LinearLayout top = AppUi.row(a);
+        ImageView icon = new ImageView(a);
+        icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                AppUi.dp(a, 42), AppUi.dp(a, 42));
+        icon.setLayoutParams(ilp);
+        java.io.File custom = ModuleManager.iconFile(a, m.id);
+        Bitmap bmp = null;
+        if (custom.isFile()) bmp = BitmapFactory.decodeFile(custom.getAbsolutePath());
+        if (bmp != null) {
+            icon.setImageBitmap(bmp);
+            icon.setBackground(AppUi.solid(a, AppUi.SURFACE_SOFT, 11, AppUi.LINE));
+        } else {
+            icon.setBackground(AppUi.solid(a, AppUi.ACCENT_TINT, 11, 0));
+            android.graphics.drawable.Drawable d = a.getResources().getDrawable(
+                    android.R.drawable.sym_def_app_icon);
+            icon.setImageDrawable(d);
+            icon.setColorFilter(AppUi.ACCENT);
+            icon.setPadding(AppUi.dp(a, 9), AppUi.dp(a, 9),
+                    AppUi.dp(a, 9), AppUi.dp(a, 9));
+        }
+        top.addView(icon);
+
+        LinearLayout titles = AppUi.column(a);
+        TextView name = AppUi.text(a, m.displayName(), 13f, AppUi.TEXT, true);
+        name.setMaxLines(1);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        titles.addView(name);
+        TextView meta = AppUi.text(a, (m.version.isEmpty() ? "未知版本" : m.version)
+                + (m.author.isEmpty() ? "" : "  ·  " + m.author), 9f, AppUi.FAINT, false);
+        meta.setMaxLines(1);
+        meta.setEllipsize(TextUtils.TruncateAt.END);
+        titles.addView(meta, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 3), 0, 0));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tp.setMargins(AppUi.dp(a, 10), 0, AppUi.dp(a, 8), 0);
+        top.addView(titles, tp);
+
+        int color = m.removePending ? AppUi.DANGER : (m.disabled ? AppUi.FAINT : AppUi.OK);
+        int bg = m.removePending ? AppUi.DANGER_TINT : (m.disabled ? AppUi.SURFACE_SOFT : AppUi.OK_TINT);
+        top.addView(AppUi.pill(a, m.stateText(), color, bg));
+        card.addView(top);
+
+        if (!m.description.isEmpty()) {
+            TextView desc = AppUi.text(a, m.description, 10f, AppUi.MUTED, false);
+            desc.setMaxLines(3);
+            desc.setEllipsize(TextUtils.TruncateAt.END);
+            card.addView(desc, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        }
+        String badges = m.badges();
+        if (!badges.isEmpty()) {
+            card.addView(AppUi.text(a, badges, 9f, AppUi.ACCENT, false),
+                    AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 5), 0, 0));
+        }
+
+        LinearLayout actions = AppUi.row(a);
+        TextView detail = AppUi.smallAction(a, "详情", AppUi.MUTED);
+        detail.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showDetails(m);
+            }
+        });
+        actions.addView(detail);
+        final boolean targetEnabled = m.disabled;
+        TextView toggle = AppUi.smallAction(a, m.disabled ? "启用" : "禁用",
+                m.disabled ? AppUi.OK : AppUi.MUTED);
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setEnabled(m, targetEnabled);
+            }
+        });
+        actions.addView(toggle, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 7), 0, 0, 0));
+        if (m.action) {
+            TextView run = AppUi.smallAction(a, "Action", AppUi.ACCENT);
+            run.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    runAction(m);
+                }
+            });
+            actions.addView(run, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 7), 0, 0, 0));
+        }
+        card.addView(actions, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 9), 0, 0));
+
+        if (m.disabled) card.setAlpha(0.78f);
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showDetails(m);
+            }
+        });
+        return card;
+    }
+
+    private void renderCloudCard() {
+        LinearLayout card = AppUi.card(a);
+        LinearLayout top = AppUi.row(a);
+        top.addView(AppUi.text(a, "云端模块仓库", 14f, AppUi.TEXT, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView all = AppUi.ghost(a, "管理 ›");
+        all.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.showCloudRepo();
+            }
+        });
+        top.addView(all);
+        card.addView(top);
+        card.addView(AppUi.text(a, "Gitee 直链下载，安装前自动做 ZIP / KMI 检查。",
+                10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private void renderSuperuser() {
+        RootManager.Info info = a.root();
+        LinearLayout card = AppUi.card(a);
+        LinearLayout top = AppUi.row(a);
+        top.addView(AppUi.text(a, "内核级授权", 15f, AppUi.TEXT, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(AppUi.pill(a, info != null && info.granted ? "已连接" : "未授权",
+                info != null && info.granted ? AppUi.OK : AppUi.DANGER,
+                info != null && info.granted ? AppUi.OK_TINT : AppUi.DANGER_TINT));
+        card.addView(top);
+        card.addView(AppUi.text(a, info == null ? "读取中…" :
+                        "后端：" + info.backend + "\n内核：" + info.kernelDisplay()
+                                + "\nSU 路径：" + (info.suPath.isEmpty() ? "—" : info.suPath)
+                                + "\nSELinux：" + info.selinux,
+                11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+
+        LinearLayout actions = AppUi.row(a);
+        TextView manager = AppUi.smallAction(a, "打开原生管理器", AppUi.ACCENT);
+        manager.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.openManager();
+            }
+        });
+        actions.addView(manager);
+        TextView shell = AppUi.smallAction(a, "Root Shell", AppUi.MUTED);
+        shell.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.showShellDialog();
+            }
+        });
+        actions.addView(shell, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(actions, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
+        AppUi.add(col, card, 12);
+
+        LinearLayout note = AppUi.card(a);
+        note.addView(AppUi.text(a, "授权列表与 App Profile", 14f, AppUi.TEXT, true));
+        note.addView(AppUi.text(a, "KernelSU / APatch 的 allowlist 存在内核中，第三方应用不能安全地直接改写；"
+                        + "Magisk 的授权记录保存在 magisk.db。\n\n"
+                        + "倾城提供统一的 Root Shell 与内核功能开关，授权增删请使用原生管理器，避免把内核策略写坏。",
+                11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        TextView magisk = AppUi.smallAction(a, "读取 Magisk 授权记录", AppUi.ACCENT);
+        magisk.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                readMagiskPolicies();
+            }
+        });
+        note.addView(magisk, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
+        AppUi.add(col, note, 12);
+
+        LinearLayout kernel = AppUi.card(a);
+        kernel.addView(AppUi.text(a, "内核能力", 14f, AppUi.TEXT, true));
+        kernel.addView(AppUi.text(a, "SELinux hide · Kernel umount · SU log · ADB Root · SU compatibility\n"
+                        + "这些开关由 KernelSU / APatch 内核执行，倾城只负责统一下发与状态展示。",
+                11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        TextView go = AppUi.smallAction(a, "打开内核控制", AppUi.ACCENT);
+        go.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.switchTab(5);
+            }
+        });
+        kernel.addView(go, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
+        AppUi.add(col, kernel, 12);
+    }
+
+    private void pickZip() {
+        a.pickModuleZip(new MainActivity.ZipCallback() {
+            @Override
+            public void onFile(java.io.File file) {
+                a.installModuleFile(file, "本地");
+            }
+        });
+    }
+
+    private void loadModules() {
+        if (loading) return;
+        RootManager.Info info = a.root();
+        if (info == null || !info.granted) {
+            // Do NOT latch loaded here: once Root is granted a later refresh must auto-load.
+            loaded = false;
+            render();
+            return;
+        }
+        loading = true;
+        render();
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                final List<ModuleInfo> list = ModuleManager.scan();
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        modules = list;
+                        loading = false;
+                        loaded = true;
+                        render();
+                    }
+                });
+            }
+        });
+    }
+
+    private void setEnabled(final ModuleInfo m, final boolean enabled) {
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                final boolean ok = ModuleManager.setEnabled(m, enabled);
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        a.toast(ok ? (enabled ? "已启用，重启后生效" : "已禁用，重启后生效") : "操作失败");
+                        LogStore.add(a, (enabled ? "启用" : "禁用") + "模块 " + m.id);
+                        loadModules();
+                    }
+                });
+            }
+        });
+    }
+
+    private void runAction(final ModuleInfo m) {
+        final MainActivity.ProgressHandle ph = a.showProgress("运行 Action",
+                "执行 " + m.id + " 的 action.sh…");
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                final Shell.Result r = ModuleManager.runAction(m);
+                a.dismissProgress();
+                LogStore.add(a, "运行 Action " + m.id + "，退出码 " + r.code);
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        a.showText("Action 输出", (r.out == null ? "" : r.out)
+                                + "\n\n[exit " + r.code + "]");
+                    }
+                });
+            }
+        });
+    }
+
+    private void showDetails(final ModuleInfo m) {
+        final AlertDialog[] holder = new AlertDialog[1];
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(AppUi.dp(a, 20), AppUi.dp(a, 8),
+                AppUi.dp(a, 20), AppUi.dp(a, 6));
+
+        TextView desc = AppUi.text(a, m.description.isEmpty() ? "（无描述）" : m.description,
+                12f, AppUi.TEXT, false);
+        desc.setTextIsSelectable(true);
+        box.addView(desc);
+
+        StringBuilder info = new StringBuilder();
+        info.append("\nID：").append(m.id);
+        info.append("\n版本：").append(m.version.isEmpty() ? "未知" : m.version);
+        info.append("\n作者：").append(m.author.isEmpty() ? "未知" : m.author);
+        info.append("\n状态：").append(m.stateText());
+        info.append("\n路径：").append(m.dir);
+        if (!m.badges().isEmpty()) info.append("\n标记：").append(m.badges());
+        TextView meta = AppUi.text(a, info.toString(), 10f, AppUi.MUTED, false);
+        meta.setTextIsSelectable(true);
+        box.addView(meta);
+
+        LinearLayout one = AppUi.row(a);
+        TextView toggle = AppUi.smallAction(a, m.disabled ? "启用" : "禁用", AppUi.ACCENT);
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setEnabled(m, m.disabled);
+                if (holder[0] != null) holder[0].dismiss();
+            }
+        });
+        one.addView(toggle);
+        if (m.action) {
+            TextView action = AppUi.smallAction(a, "运行 Action", AppUi.ACCENT);
+            action.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    runAction(m);
+                }
+            });
+            one.addView(action, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+        }
+        box.addView(one, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
+
+        LinearLayout two = AppUi.row(a);
+        TextView icon = AppUi.smallAction(a, "更换图标", AppUi.MUTED);
+        icon.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.pickModuleIcon(new MainActivity.ImageCallback() {
+                    @Override
+                    public void onImage(InputStream in) {
+                        boolean ok = ModuleManager.saveIcon(a, m.id, in);
+                        a.toast(ok ? "模块图标已更新" : "保存图标失败");
+                        refresh();
+                    }
+                });
+            }
+        });
+        two.addView(icon);
+        TextView remove = AppUi.smallAction(a, "标记卸载", AppUi.DANGER);
+        remove.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.confirm("卸载模块", "模块 " + m.displayName()
+                        + " 将被标记为 remove，重启后由内核卸载。", new Runnable() {
+                    @Override
+                    public void run() {
+                        a.runBg(new Runnable() {
+                            @Override
+                            public void run() {
+                                final boolean ok = ModuleManager.markRemove(m);
+                                a.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        a.toast(ok ? "已标记，重启后删除" : "标记失败");
+                                        LogStore.add(a, "标记卸载模块 " + m.id);
+                                        loadModules();
+                                    }
+                                });
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        two.addView(remove, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+        box.addView(two, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+
+        if (m.webroot) {
+            TextView web = AppUi.smallAction(a, "WebUI 说明", AppUi.ACCENT);
+            web.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    a.showText("WebUI 模块", "该模块包含 webroot/。\n\n"
+                            + "KernelSU / APatch 需使用 WebUI X 或管理器内置 WebUI 打开；"
+                            + "Magisk 本身不提供 WebUI 容器。\n\n路径：" + m.dir + "/webroot");
+                }
+            });
+            box.addView(web, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+        }
+
+        TextView path = AppUi.hint(a, "长按路径可复制；安装 / 启停后通常需要重启内核挂载。");
+        path.setPadding(0, AppUi.dp(a, 10), 0, 0);
+        box.addView(path);
+
+        holder[0] = new AlertDialog.Builder(a, R.style.QcDialog)
+                .setTitle(m.displayName())
+                .setView(new ScrollView(a) {{
+                    addView(box);
+                }})
+                .setNegativeButton("关闭", null)
+                .create();
+        holder[0].show();
+    }
+
+    private void readMagiskPolicies() {
+        final MainActivity.ProgressHandle ph = a.showProgress("Magisk 授权", "读取 magisk.db…");
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                String cmd = "MG=$(command -v magisk 2>/dev/null); "
+                        + "[ -z \"$MG\" ] && [ -x /data/adb/magisk/magisk ] && MG=/data/adb/magisk/magisk; "
+                        + "if [ -z \"$MG\" ]; then echo '未检测到 Magisk'; exit 1; fi; "
+                        + "\"$MG\" --sqlite \"SELECT uid,policy,until FROM policies\" 2>&1";
+                final Shell.Result r = Shell.run(cmd, 20000L);
+                a.dismissProgress();
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        a.showText("Magisk 授权记录",
+                                (r.out == null || r.out.trim().isEmpty() ? "没有记录或当前不是 Magisk。" : r.out)
+                                        + "\n\n[exit " + r.code + "]");
+                    }
+                });
+            }
+        });
+    }
+}

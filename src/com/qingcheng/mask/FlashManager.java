@@ -1,0 +1,104 @@
+package com.qingcheng.mask;
+
+import java.io.File;
+
+/**
+ * Root-only direct flashing helper.
+ *
+ * Every call here MUST be guarded by an explicit user confirmation in the UI. We never auto-reboot
+ * and never auto-switch the active slot: the user decides after the write succeeds. A full backup of
+ * the target partition is created before any write, and both the source image and the written-back
+ * partition are checked for a boot-family magic.
+ */
+final class FlashManager {
+
+    static final class Result {
+        final boolean ok;
+        final String log;
+
+        Result(boolean ok, String log) {
+            this.ok = ok;
+            this.log = log == null ? "" : log;
+        }
+    }
+
+    private FlashManager() {
+    }
+
+    /** Write into the currently active partition (boot / init_boot / vendor_boot + its slot). */
+    static Result flashCurrent(File image, String part, String slot) {
+        return flash(image, part, slot == null ? "" : slot, false);
+    }
+
+    /** Write into the inactive A/B slot, leaving the running slot untouched. */
+    static Result flashOtherSlot(File image, String part, String currentSlot) {
+        String s = currentSlot == null ? "" : currentSlot;
+        String other;
+        if ("_a".equals(s)) other = "_b";
+        else if ("_b".equals(s)) other = "_a";
+        else return new Result(false, "当前槽位未知或设备非 A/B（" + (s.isEmpty() ? "空" : s)
+                + "），无法安装到另一个槽位。");
+        return flash(image, part, other, true);
+    }
+
+    private static Result flash(File image, String part, String targetSlot, boolean other) {
+        if (image == null || !image.exists()) return new Result(false, "修补镜像不存在，请先完成修补。");
+        String p = part == null ? "" : part.trim();
+        if (!("boot".equals(p) || "init_boot".equals(p) || "vendor_boot".equals(p)))
+            return new Result(false, "不支持的启动分区：" + p);
+
+        String sh = ""
+                + "IMG=" + Shell.quote(image.getAbsolutePath()) + "\n"
+                + "PART=" + Shell.quote(p) + "\n"
+                + "SLOT=" + Shell.quote(targetSlot) + "\n"
+                + "DEV=''\n"
+                + "for d in /dev/block/by-name/${PART}${SLOT} \\\n"
+                + "         /dev/block/by-name/${PART}-${SLOT#_} \\\n"
+                + "         /dev/block/platform/*/by-name/${PART}${SLOT}; do\n"
+                + "  if [ -b \"$d\" ]; then DEV=\"$d\"; break; fi\n"
+                + "done\n"
+                + "if [ -z \"$DEV\" ]; then echo '未找到目标块设备 '\"${PART}${SLOT}\"'；请确认分区名/槽位正确'; exit 1; fi\n"
+                + "echo \"目标块设备：$DEV\"\n"
+                + "MAGIC=$(dd if=\"$IMG\" bs=8 count=1 2>/dev/null)\n"
+                + "case \"$MAGIC\" in\n"
+                + "  ANDROID*|VENDOR*) echo \"镜像魔数有效：$MAGIC\" ;;\n"
+                + "  *) echo \"镜像魔数无效（不是 boot 镜像）：$MAGIC\"; exit 1 ;;\n"
+                + "esac\n"
+                + "BKDIR=/data/adb/qingcheng/backup\n"
+                + "mkdir -p \"$BKDIR\" 2>/dev/null || { echo '无法创建备份目录'; exit 1; }\n"
+                + "BK=\"$BKDIR/${PART}${SLOT}_$(date +%Y%m%d_%H%M%S).img\"\n"
+                + "dd if=\"$DEV\" of=\"$BK\" bs=1M 2>/dev/null\n"
+                + "if [ ! -s \"$BK\" ]; then echo '原分区备份失败，已中止写入'; exit 1; fi\n"
+                + "echo \"已备份原分区：$BK\"\n"
+                + "echo \"备份大小：$(wc -c < \"$BK\") 字节\"\n"
+                + "dd if=\"$IMG\" of=\"$DEV\" bs=1M 2>/dev/null\n"
+                + "RC=$?\n"
+                + "if [ $RC -ne 0 ]; then echo \"写入失败（dd exit $RC）；原分区备份仍在：$BK\"; exit 1; fi\n"
+                + "sync\n"
+                + "VERIFY=$(dd if=\"$DEV\" bs=8 count=1 2>/dev/null)\n"
+                + "case \"$VERIFY\" in\n"
+                + "  ANDROID*|VENDOR*) echo \"写回校验：$VERIFY\" ;;\n"
+                + "  *) echo \"写回校验未读到有效 boot 魔数（$VERIFY）；请勿重启，先用备份恢复\"; exit 1 ;;\n"
+                + "esac\n"
+                + "echo \"写入完成：$DEV\"\n"
+                + "echo \"备份文件：$BK\"\n";
+
+        Shell.Result r = Shell.run(sh, 240000L);
+        StringBuilder log = new StringBuilder();
+        log.append("$ 写入 ").append(p).append(targetSlot).append('\n');
+        log.append(r.out == null ? "" : r.out).append('\n');
+        if (!r.ok()) {
+            log.append("[失败] 刷入未完成（exit ").append(r.code).append("）。\n");
+            log.append("原分区备份仍保存在 /data/adb/qingcheng/backup/，可用 fastboot 恢复。\n");
+        } else {
+            log.append("[完成] 尚未重启，也未切换活动槽位。\n");
+            if (other) {
+                log.append("已写入非活动槽 ").append(targetSlot)
+                        .append("。若要从此槽启动，请在电脑上执行 fastboot set_active ")
+                        .append(targetSlot.substring(1)).append("；\n")
+                        .append("确认能正常开机后再决定是否切换。当前仍在原槽位。\n");
+            }
+        }
+        return new Result(r.ok(), log.toString());
+    }
+}

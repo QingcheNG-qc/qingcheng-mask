@@ -1,0 +1,314 @@
+package com.qingcheng.mask;
+
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.os.Build;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Detects the installed root backend and exposes one shared su channel. */
+final class RootManager {
+
+    static final class Info {
+        boolean granted;
+        String backend = "未检测到 Root";
+        String version = "";
+        String suPath = "";
+        String ksudPath = "";
+        String apdPath = "";
+        String magiskPath = "";
+        String selinux = "未知";
+        String kernel = "";
+        String kernelKmi = "未知";
+        String kernelShort = "";
+        boolean kernelSupported;
+        String android = Build.VERSION.RELEASE;
+        String model = Build.MODEL;
+        String verifiedBoot = "";
+        String flashLocked = "";
+        String bootPartitions = "";
+        String slotSuffix = "";
+        boolean hasBoot;
+        boolean hasInitBoot;
+        boolean hasVendorBoot;
+        boolean abPartition;
+        String managerPackage = "";
+        String managerLabel = "";
+        int moduleCount;
+        String raw = "";
+        String error = "";
+
+        boolean isKsu() {
+            return !ksudPath.isEmpty() || backend.contains("KernelSU") || backend.contains("SukiSU")
+                    || backend.contains("7kimisu") || backend.contains("MilkSU")
+                    || backend.contains("KowSU") || backend.contains("BakaSU")
+                    || backend.contains("MapleSU") || backend.contains("WeaveMask");
+        }
+
+        boolean isApatch() {
+            return !apdPath.isEmpty() || backend.contains("APatch") || backend.contains("FolkPatch");
+        }
+
+        boolean isMagisk() {
+            return !magiskPath.isEmpty() || backend.contains("Magisk") || backend.contains("Alpha");
+        }
+
+        String shortState() {
+            if (!granted) return "未授权";
+            if (backend == null || backend.isEmpty()) return "已 Root";
+            return backend;
+        }
+
+        String capabilityText() {
+            if (!granted) return "等待 Root 授权";
+            StringBuilder sb = new StringBuilder();
+            if (isMagisk()) sb.append("Magisk 模块 / Zygisk / DenyList");
+            if (isKsu()) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append("KSU 模块 / Action / WebUI / 元模块");
+            }
+            if (isApatch()) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append("APatch 模块 / KernelPatch");
+            }
+            if (sb.length() == 0) sb.append("通用 su 后端");
+            return sb.toString();
+        }
+
+        String kernelDisplay() {
+            if (kernelShort == null || kernelShort.isEmpty()) return "内核未知";
+            return kernelShort + " 系 · " + kernelKmi;
+        }
+
+        String kernelSupportText() {
+            return KernelCompat.supportText(kernel);
+        }
+    }
+
+    private static final String[][] KNOWN_MANAGERS = new String[][]{
+            {"com.rifsxd.ksunext", "KernelSU Next"},
+            {"com.sukisu.ultra", "SukiSU Ultra"},
+            {"com.sevenk.core", "7kimisu"},
+            {"dev.maplesu.manager", "MapleSU"},
+            {"io.milksu.manager", "MilkSU"},
+            {"com.kowx712.supermanager", "KowSU"},
+            {"com.resukisu.resukisu", "BakaSU"},
+            {"io.github.seyud.weave", "WeaveMask"},
+            {"me.bmax.apatch", "APatch"},
+            {"io.github.vvb2060.magisk", "Alpha"},
+            {"me.yuki.folk", "FolkPatch"},
+            {"com.topjohnwu.magisk", "Magisk"},
+            {"me.weishu.kernelsu", "KernelSU 系"},
+            {"io.github.huskydg.magisk", "小绿定制"}
+    };
+
+    private final Context ctx;
+
+    RootManager(Context c) {
+        this.ctx = c.getApplicationContext();
+    }
+
+    Info detect() {
+        Info info = new Info();
+        info.model = Build.MODEL == null ? "Android" : Build.MODEL;
+        info.android = Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE;
+
+        Shell.Result r = Shell.run(detectScript(), 30000L);
+        info.raw = r.out == null ? "" : r.out;
+        if (r.code == -1) info.error = r.out;
+
+        String id = section(info.raw, "@@ID");
+        info.granted = id.contains("uid=0") || id.trim().equals("0");
+
+        info.suPath = firstLine(section(info.raw, "@@SU"));
+        info.magiskPath = firstLine(section(info.raw, "@@MAGISK_PATH"));
+        info.ksudPath = firstLine(section(info.raw, "@@KSUD_PATH"));
+        info.apdPath = firstLine(section(info.raw, "@@APD_PATH"));
+        info.selinux = firstLine(section(info.raw, "@@SELINUX"));
+        info.kernel = firstLine(section(info.raw, "@@KERNEL"));
+        String boot = section(info.raw, "@@BOOT").trim();
+        for (String line : boot.split("\\n")) {
+            if (line.startsWith("verified=")) info.verifiedBoot = line.substring("verified=".length()).trim();
+            if (line.startsWith("locked=")) info.flashLocked = line.substring("locked=".length()).trim();
+        }
+        String parts = section(info.raw, "@@PARTITIONS").trim();
+        for (String line : parts.split("\\n")) {
+            String t = line.trim();
+            if (t.isEmpty()) continue;
+            if (t.startsWith("slot=")) {
+                info.slotSuffix = t.substring(5).trim();
+                continue;
+            }
+            info.bootPartitions = info.bootPartitions.isEmpty() ? t : info.bootPartitions + " " + t;
+            if (t.equals("boot")) info.hasBoot = true;
+            if (t.startsWith("init_boot")) info.hasInitBoot = true;
+            if (t.startsWith("vendor_boot")) info.hasVendorBoot = true;
+            if (t.startsWith("boot_") || t.startsWith("init_boot_") || t.startsWith("vendor_boot_"))
+                info.abPartition = true;
+        }
+        String props = section(info.raw, "@@PROPS").trim();
+        for (String line : props.split("\\n")) {
+            if (line.startsWith("android=") && line.length() > 8) info.android = line.substring(8).trim();
+            if (line.startsWith("model=") && line.length() > 6) info.model = line.substring(6).trim();
+        }
+
+        String modules = section(info.raw, "@@MODULES").trim();
+        if (!modules.isEmpty()) {
+            for (String line : modules.split("\\n")) {
+                if (!line.trim().isEmpty()) info.moduleCount++;
+            }
+        }
+
+        String magiskVersion = firstLine(section(info.raw, "@@MAGISK_VER"));
+        String ksudVersion = firstLine(section(info.raw, "@@KSUD_VER"));
+        String apdVersion = firstLine(section(info.raw, "@@APD_VER"));
+
+        if (!info.apdPath.isEmpty()) {
+            info.backend = info.apdPath.contains("folk") ? "FolkPatch" : "APatch";
+            info.version = apdVersion;
+        } else if (!info.ksudPath.isEmpty()) {
+            info.backend = "KernelSU 系";
+            info.version = ksudVersion;
+        } else if (!info.magiskPath.isEmpty()) {
+            info.backend = "Magisk";
+            info.version = magiskVersion;
+        } else if (info.granted && !info.suPath.isEmpty()) {
+            info.backend = "通用 su";
+            info.version = "";
+        } else if (info.granted) {
+            info.backend = "已 Root";
+        } else {
+            info.backend = "未检测到 Root";
+        }
+
+        // Identify the installed manager UI without asking for root.
+        List<String[]> managers = installedManagers();
+        for (String[] m : managers) {
+            if (info.managerPackage.isEmpty()) {
+                info.managerPackage = m[0];
+                info.managerLabel = m[1];
+            }
+        }
+        refineBackend(info, managers);
+
+        if (info.selinux.isEmpty()) info.selinux = readPropNoRoot("getenforce");
+        if (info.selinux.isEmpty()) info.selinux = "未知";
+        if (info.kernel.isEmpty()) info.kernel = System.getProperty("os.version", "");
+        info.kernelShort = KernelCompat.majorMinor(info.kernel);
+        info.kernelKmi = KernelCompat.kmi(info.kernel);
+        info.kernelSupported = KernelCompat.supported(info.kernel);
+        return info;
+    }
+
+    private void refineBackend(Info info, List<String[]> managers) {
+        if (info.isKsu()) {
+            String[] preference = {"KernelSU Next", "SukiSU Ultra", "7kimisu", "MapleSU",
+                    "MilkSU", "KowSU", "BakaSU", "WeaveMask", "KernelSU 系"};
+            for (String want : preference) {
+                for (String[] m : managers) {
+                    if (want.equals(m[1])) {
+                        info.backend = m[1];
+                        info.managerPackage = m[0];
+                        info.managerLabel = m[1];
+                        return;
+                    }
+                }
+            }
+        } else if (info.isApatch()) {
+            for (String[] m : managers) {
+                if ("APatch".equals(m[1]) || "FolkPatch".equals(m[1])) {
+                    info.backend = m[1];
+                    info.managerPackage = m[0];
+                    info.managerLabel = m[1];
+                    return;
+                }
+            }
+        } else if (info.isMagisk()) {
+            for (String[] m : managers) {
+                if ("Alpha".equals(m[1]) || "Magisk".equals(m[1]) || "小绿定制".equals(m[1])) {
+                    info.backend = m[1];
+                    info.managerPackage = m[0];
+                    info.managerLabel = m[1];
+                    return;
+                }
+            }
+        }
+    }
+
+    private List<String[]> installedManagers() {
+        List<String[]> out = new ArrayList<>();
+        PackageManager pm = ctx.getPackageManager();
+        for (String[] pair : KNOWN_MANAGERS) {
+            try {
+                ApplicationInfo ai = pm.getApplicationInfo(pair[0], 0);
+                String label = pm.getApplicationLabel(ai).toString();
+                out.add(new String[]{pair[0], label == null || label.length() == 0 ? pair[1] : label});
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    private static String readPropNoRoot(String cmd) {
+        Shell.Result r = Shell.runNoRoot(cmd, 4000L);
+        return firstLine(r.out);
+    }
+
+    static String section(String text, String marker) {
+        if (text == null) return "";
+        int start = text.indexOf(marker);
+        if (start < 0) return "";
+        start += marker.length();
+        if (start < text.length() && text.charAt(start) == '\n') start++;
+        int end = text.indexOf("@@", start);
+        if (end < 0) end = text.length();
+        return text.substring(start, end);
+    }
+
+    static String firstLine(String s) {
+        if (s == null) return "";
+        String[] lines = s.split("\\n");
+        for (String line : lines) {
+            String t = line.trim();
+            if (!t.isEmpty() && !t.startsWith("@@")) return t;
+        }
+        return "";
+    }
+
+    private static String detectScript() {
+        return ""
+                + "echo '@@ID'; id 2>/dev/null\n"
+                + "echo '@@SU'; command -v su 2>/dev/null; ls -l /system/bin/su /system/xbin/su /sbin/su 2>/dev/null\n"
+                + "echo '@@MAGISK_PATH'\n"
+                + "for x in /data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/adb/magisk/magisk32; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
+                + "command -v magisk 2>/dev/null\n"
+                + "echo '@@KSUD_PATH'\n"
+                + "for x in /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/ksu/bin/ksud64 /data/adb/sevenk/ksud /data/adb/sevenk/bin/ksud; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
+                + "command -v ksud 2>/dev/null\n"
+                + "echo '@@APD_PATH'\n"
+                + "for x in /data/adb/apd /data/adb/ap/bin/apd /data/adb/apatch/bin/apd /data/adb/kpatch; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
+                + "command -v apd 2>/dev/null\n"
+                + "echo '@@MAGISK_VER'\n"
+                + "for x in /data/adb/magisk/magisk /data/adb/magisk/magisk64; do [ -x \"$x\" ] && \"$x\" -v 2>/dev/null && break; done\n"
+                + "command -v magisk >/dev/null 2>&1 && magisk -v 2>/dev/null\n"
+                + "echo '@@KSUD_VER'\n"
+                + "for x in /data/adb/ksud /data/adb/ksu/bin/ksud; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
+                + "command -v ksud >/dev/null 2>&1 && ksud -V 2>/dev/null\n"
+                + "echo '@@APD_VER'\n"
+                + "for x in /data/adb/apd /data/adb/ap/bin/apd; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
+                + "echo '@@MODULES'; ls -1 /data/adb/modules 2>/dev/null\n"
+                + "echo '@@SELINUX'; getenforce 2>/dev/null\n"
+                + "echo '@@KERNEL'; uname -r 2>/dev/null\n"
+                + "echo '@@PROPS'; echo \"android=$(getprop ro.build.version.release 2>/dev/null)\"; echo \"model=$(getprop ro.product.model 2>/dev/null)\"\n"
+                + "echo '@@BOOT'; echo \"verified=$(getprop ro.boot.verifiedbootstate 2>/dev/null)\"; echo \"locked=$(getprop ro.boot.flash.locked 2>/dev/null)\"\n"
+                + "echo '@@PARTITIONS'\n"
+                + "for p in boot boot_a boot_b init_boot init_boot_a init_boot_b vendor_boot vendor_boot_a vendor_boot_b; do [ -e \"/dev/block/by-name/$p\" ] && echo \"$p\"; done\n"
+                + "echo \"slot=$(getprop ro.boot.slot_suffix 2>/dev/null)\"\n"
+                + "echo '@@PATHS'; for x in /data/adb/modules /data/adb/ksu /data/adb/ap /data/adb/magisk; do [ -e \"$x\" ] && echo \"$x\"; done\n"
+                + "echo '@@MANAGERS'; pm list packages 2>/dev/null | grep -Ei 'magisk|kernelsu|ksunext|sukisu|apatch|maplesu|milksu|kowx|sevenk|resukisu|weave|folk'\n";
+    }
+}

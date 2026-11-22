@@ -1,0 +1,420 @@
+package com.qingcheng.mask;
+
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** Settings, kernel feature control, cloud endpoint and diagnostics. */
+final class SettingsPage implements MainActivity.Page {
+
+    private final MainActivity a;
+    private LinearLayout col;
+
+    SettingsPage(MainActivity a) {
+        this.a = a;
+    }
+
+    @Override
+    public View build() {
+        col = AppUi.page(a);
+        ScrollView sv = AppUi.scroll(a, col);
+        render();
+        return sv;
+    }
+
+    @Override
+    public void refresh() {
+        if (col == null) return;
+        col.removeAllViews();
+        render();
+    }
+
+    private void render() {
+        renderHeader();
+        renderStealth();
+        renderKernelControl();
+        renderCloud();
+        renderTools();
+        renderAbout();
+    }
+
+    private void renderHeader() {
+        LinearLayout top = AppUi.row(a);
+        LinearLayout titles = AppUi.column(a);
+        titles.addView(AppUi.title(a, "设置"));
+        TextView sub = AppUi.text(a, "STEALTH · KERNEL · CLOUD · DIAGNOSTICS", 9f,
+                AppUi.ACCENT, true);
+        sub.setLetterSpacing(0.08f);
+        titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
+        top.addView(titles, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(AppUi.pill(a, "v1.0.0", AppUi.ACCENT, AppUi.ACCENT_TINT));
+        AppUi.add(col, top, 4);
+    }
+
+    private void renderStealth() {
+        boolean stealth = StealthManager.isStealth(a);
+        LinearLayout card = AppUi.card(a);
+        LinearLayout top = AppUi.row(a);
+        top.addView(AppUi.text(a, "伪 KSU 越狱模式", 15f, AppUi.TEXT, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(AppUi.pill(a, stealth ? "已开启" : "已关闭",
+                stealth ? AppUi.WARN : AppUi.OK, stealth ? AppUi.WARN_TINT : AppUi.OK_TINT));
+        card.addView(top);
+
+        card.addView(AppUi.text(a, "开启后，再次进入倾城只会显示「应用未安装」伪装页；"
+                        + "模块、隐藏、检测页全部隐藏。桌面图标保持可见。\n\n"
+                        + "恢复：拨号 *#*#9527#*#*，或伪装页连点 7 次后输入密码。",
+                11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+
+        LinearLayout row = AppUi.row(a);
+        TextView toggle = AppUi.smallAction(a, stealth ? "关闭越狱模式" : "开启越狱模式",
+                stealth ? AppUi.OK : AppUi.WARN);
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                boolean on = StealthManager.isStealth(a);
+                if (on) {
+                    a.disableStealth();
+                    a.toast("越狱模式已关闭");
+                } else {
+                    a.enableStealth();
+                }
+            }
+        });
+        row.addView(toggle, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView pwd = AppUi.smallAction(a, "修改密码", AppUi.ACCENT);
+        pwd.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.changeStealthPassword();
+            }
+        });
+        row.addView(pwd, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(row, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private void renderKernelControl() {
+        RootManager.Info info = a.root();
+        LinearLayout card = AppUi.card(a);
+        LinearLayout top = AppUi.row(a);
+        top.addView(AppUi.text(a, "内核特性开关", 15f, AppUi.TEXT, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(AppUi.pill(a, info == null ? "读取中" : info.kernelDisplay(),
+                info != null && info.kernelSupported ? AppUi.OK : AppUi.WARN,
+                info != null && info.kernelSupported ? AppUi.OK_TINT : AppUi.WARN_TINT));
+        card.addView(top);
+        card.addView(AppUi.text(a, "仅对当前内核实际支持的开关生效；KernelSU 使用 "
+                        + "ksud feature check/set/save，APatch 使用 KernelPatch 标记，"
+                        + "Magisk 使用 DenyList。\n不支持的开关会被明确跳过，不会强行刷写。",
+                10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+
+        LinearLayout r1 = AppUi.row(a);
+        TextView read = AppUi.smallAction(a, "读取特性", AppUi.ACCENT);
+        read.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ksuFeatures("读取 KSU 特性", "get");
+            }
+        });
+        r1.addView(read, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView sel = AppUi.smallAction(a, "SELinux hide", AppUi.ACCENT);
+        sel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setKsuFeature("selinux_hide", 1);
+            }
+        });
+        r1.addView(sel, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(r1, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
+
+        LinearLayout r2 = AppUi.row(a);
+        TextView umount = AppUi.smallAction(a, "Kernel umount", AppUi.ACCENT);
+        umount.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setKsuFeature("kernel_umount", 1);
+            }
+        });
+        r2.addView(umount, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView save = AppUi.smallAction(a, "保存特性", AppUi.ACCENT);
+        save.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ksuFeatures("保存 KSU 特性", "save");
+            }
+        });
+        r2.addView(save, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(r2, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+
+        LinearLayout r3 = AppUi.row(a);
+        TextView ap = AppUi.smallAction(a, "APatch 标记", AppUi.MUTED);
+        ap.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                runShell("APatch KernelPatch", "mkdir -p /data/adb/ap; "
+                        + ": > /data/adb/ap/selinux_hide; chmod 600 /data/adb/ap/selinux_hide; "
+                        + "echo '已写入 /data/adb/ap/selinux_hide'");
+            }
+        });
+        r3.addView(ap, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView deny = AppUi.smallAction(a, "Magisk DenyList", AppUi.MUTED);
+        deny.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                runDenyList();
+            }
+        });
+        r3.addView(deny, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(r3, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private void renderCloud() {
+        LinearLayout card = AppUi.card(a);
+        LinearLayout top = AppUi.row(a);
+        top.addView(AppUi.text(a, "云端仓库地址", 15f, AppUi.TEXT, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView edit = AppUi.ghost(a, "修改");
+        edit.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                editCloudBase();
+            }
+        });
+        top.addView(edit);
+        card.addView(top);
+        TextView base = AppUi.text(a, CloudManager.base(a), 10f, AppUi.MUTED, false);
+        base.setTextIsSelectable(true);
+        card.addView(base, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        TextView open = AppUi.smallAction(a, "打开模块列表", AppUi.ACCENT);
+        open.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.showCloudRepo();
+            }
+        });
+        card.addView(open, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private void renderTools() {
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "诊断工具", 15f, AppUi.TEXT, true));
+        LinearLayout r1 = AppUi.row(a);
+        TextView shell = AppUi.smallAction(a, "Root Shell", AppUi.ACCENT);
+        shell.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.showShellDialog();
+            }
+        });
+        r1.addView(shell, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView mgr = AppUi.smallAction(a, "原生管理器", AppUi.ACCENT);
+        mgr.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.openManager();
+            }
+        });
+        r1.addView(mgr, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(r1, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
+
+        LinearLayout r2 = AppUi.row(a);
+        TextView log = AppUi.smallAction(a, "查看日志", AppUi.MUTED);
+        log.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.showText("操作日志", LogStore.read(a));
+            }
+        });
+        r2.addView(log, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView clear = AppUi.smallAction(a, "清空日志", AppUi.DANGER);
+        clear.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.confirm("清空日志", "确定要删除全部操作日志吗？", new Runnable() {
+                    @Override
+                    public void run() {
+                        LogStore.clear(a);
+                        a.toast("日志已清空");
+                    }
+                });
+            }
+        });
+        r2.addView(clear, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(r2, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private void renderAbout() {
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "关于倾城", 15f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 1.0.0（versionCode 1）\n\n"
+                        + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
+                        + "KernelSU Next / SukiSU / APatch / FolkPatch 等），集中配置隐藏链路。\n\n"
+                        + "边界：APK 不能凭空获得内核 Root，也不能独立替换 boot 或注入内核模块。"
+                        + "真正的 LKM / GKI 补丁必须由对应后端和内核提供。\n\n"
+                        + "内核覆盖：探测 5.4 / 5.10 / 5.15 / 6.1 / 6.6 / 6.12 及 KMI，"
+                        + "模块安装前离线检查 zip 内的 .ko 与 KMI 标记。\n\n"
+                        + "隐藏：FuseHide / HMA-OSS / Zygisk Next / TrickyStore / KeyMint "
+                        + "均依赖真实安装的模块；缺失会明确提示。",
+                10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        TextView secret = AppUi.text(a, "密令：*#*#9527#*#*", 11f, AppUi.ACCENT, true);
+        secret.setGravity(Gravity.CENTER);
+        secret.setPadding(0, AppUi.dp(a, 8), 0, 0);
+        card.addView(secret);
+        AppUi.add(col, card, 14);
+    }
+
+    private void editCloudBase() {
+        final EditText input = new EditText(a);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setText(CloudManager.base(a));
+        input.setTextColor(AppUi.TEXT);
+        input.setBackground(AppUi.solid(a, AppUi.SURFACE_SOFT, 12, AppUi.LINE));
+        input.setPadding(AppUi.dp(a, 12), AppUi.dp(a, 10),
+                AppUi.dp(a, 12), AppUi.dp(a, 10));
+        String current = CloudManager.base(a);
+        new AlertDialog.Builder(a, R.style.QcDialog)
+                .setTitle("云端仓库地址")
+                .setMessage("需要以 http:// 或 https:// 开头，并以 / 结尾。当前：\n" + current)
+                .setView(input)
+                .setNegativeButton("恢复默认", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        CloudManager.setBase(a, CloudManager.DEFAULT_BASE);
+                        render();
+                        a.toast("已恢复默认地址");
+                    }
+                })
+                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String s = input.getText().toString().trim();
+                        if (!s.startsWith("http://") && !s.startsWith("https://")) {
+                            a.toast("地址必须以 http:// 或 https:// 开头");
+                            return;
+                        }
+                        if (!s.endsWith("/")) s = s + "/";
+                        CloudManager.setBase(a, s);
+                        render();
+                        a.toast("云端地址已更新");
+                    }
+                }).show();
+    }
+
+    private void ksuFeatures(String title, String action) {
+        String cmd = ""
+                + "KSUD=''\n"
+                + "for p in /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/sevenk/ksud; do [ -x \"$p\" ] && KSUD=\"$p\" && break; done\n"
+                + "[ -z \"$KSUD\" ] && KSUD=$(command -v ksud 2>/dev/null)\n"
+                + "if [ -z \"$KSUD\" ]; then echo '未检测到 KernelSU ksud'; exit 2; fi\n"
+                + "echo \"后端: $KSUD\"\n";
+        if ("save".equals(action)) {
+            cmd += "\"$KSUD\" feature save 2>&1\n";
+        } else {
+            cmd += "\"$KSUD\" feature get selinux_hide 2>&1\n"
+                    + "\"$KSUD\" feature get kernel_umount 2>&1\n"
+                    + "\"$KSUD\" feature get su_log 2>&1\n"
+                    + "\"$KSUD\" feature get adb_root 2>&1\n";
+        }
+        runShell(title, cmd);
+    }
+
+    private void setKsuFeature(final String name, final int value) {
+        String cmd = ""
+                + "KSUD=''\n"
+                + "for p in /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/sevenk/ksud; do [ -x \"$p\" ] && KSUD=\"$p\" && break; done\n"
+                + "[ -z \"$KSUD\" ] && KSUD=$(command -v ksud 2>/dev/null)\n"
+                + "if [ -z \"$KSUD\" ]; then echo '未检测到 KernelSU ksud'; exit 2; fi\n"
+                + "CHK=$(\"$KSUD\" feature check " + name + " 2>&1)\n"
+                + "echo \"" + name + " check: $CHK\"\n"
+                + "case \"$CHK\" in\n"
+                + "  unsupported) echo '当前内核不支持该特性，已跳过'; exit 0 ;;\n"
+                + "  managed) echo '该特性由模块托管，已跳过'; exit 0 ;;\n"
+                + "esac\n"
+                + "\"$KSUD\" feature set " + name + " " + value + " 2>&1\n"
+                + "\"$KSUD\" feature save 2>&1\n"
+                + "\"$KSUD\" feature get " + name + " 2>&1\n";
+        runShell("设置 " + name, cmd, new ShellCallback() {
+            @Override public void onResult(Shell.Result r) {
+                LogStore.add(a, "设置内核特性 " + name + "=" + value
+                        + " → " + (r.ok() ? "成功" : "失败(exit " + r.code + ")"));
+            }
+        });
+    }
+
+    private void runDenyList() {
+        String cmd = ""
+                + "MG=$(command -v magisk 2>/dev/null); [ -z \"$MG\" ] && [ -x /data/adb/magisk/magisk ] && MG=/data/adb/magisk/magisk\n"
+                + "if [ -z \"$MG\" ]; then echo '未检测到 Magisk'; exit 2; fi\n"
+                + "\"$MG\" --denylist enable 2>&1\n"
+                + "for p in " + DetectCatalog.packageListShell() + "; do \"$MG\" --denylist add \"$p\" 2>&1 || true; done\n"
+                + "echo \"DenyList 条目数: $(\"$MG\" --denylist ls 2>/dev/null | grep -c .)\"\n";
+        runShell("Magisk DenyList", cmd);
+    }
+
+    private interface ShellCallback {
+        void onResult(Shell.Result r);
+    }
+
+    private void runShell(String title, final String cmd) {
+        runShell(title, cmd, null);
+    }
+
+    private void runShell(String title, final String cmd, final ShellCallback cb) {
+        if (a.root() == null || !a.root().granted) {
+            a.toast("请先授予 Root 权限");
+            if (cb != null) cb.onResult(new Shell.Result(-1, "无 Root 授权"));
+            return;
+        }
+        a.showProgress(title, "正在执行内核命令…");
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                final Shell.Result r = Shell.run(cmd, 90000L);
+                a.dismissProgress();
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (a.alive()) a.showText(title, (r.out == null || r.out.trim().isEmpty()
+                                ? "没有输出。" : r.out) + "\n\n[exit " + r.code + "]");
+                        if (cb != null) cb.onResult(r);
+                    }
+                });
+            }
+        });
+    }
+}

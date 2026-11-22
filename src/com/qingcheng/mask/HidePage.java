@@ -1,0 +1,372 @@
+package com.qingcheng.mask;
+
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** The hide pipeline: kernel switches, Zygisk modules and attestation. */
+final class HidePage implements MainActivity.Page {
+
+    private final MainActivity a;
+    private LinearLayout col;
+    private HideManager.Status status;
+    private boolean loading;
+    private boolean applying;
+
+    HidePage(MainActivity a) {
+        this.a = a;
+    }
+
+    @Override
+    public View build() {
+        col = AppUi.page(a);
+        ScrollView sv = AppUi.scroll(a, col);
+        render();
+        loadStatus();
+        return sv;
+    }
+
+    @Override
+    public void refresh() {
+        if (col == null) return;
+        col.removeAllViews();
+        render();
+        loadStatus();
+    }
+
+    private void render() {
+        renderHeader();
+        renderOneTap();
+        if (a.root() == null || !a.root().granted) {
+            renderRootGate();
+        } else if (loading && status == null) {
+            renderLoading();
+        } else {
+            renderSteps();
+            renderMissing();
+        }
+        renderTargets();
+        renderPrinciples();
+    }
+
+    private void renderHeader() {
+        LinearLayout top = AppUi.row(a);
+        LinearLayout titles = AppUi.column(a);
+        titles.addView(AppUi.title(a, "隐藏中心"));
+        TextView sub = AppUi.text(a, "KERNEL · ZYGISK · FUSE · ATTESTATION", 9f,
+                AppUi.ACCENT, true);
+        sub.setLetterSpacing(0.08f);
+        titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
+        top.addView(titles, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(AppUi.pill(a, "20 个目标", AppUi.PINK, 0xFF3A2331));
+        AppUi.add(col, top, 4);
+    }
+
+    private void renderOneTap() {
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(AppUi.dp(a, 18), AppUi.dp(a, 17),
+                AppUi.dp(a, 18), AppUi.dp(a, 17));
+        card.setBackground(AppUi.gradient(a, new int[]{0xFF33234D, 0xFF1C172B, 0xFF15131F},
+                23, 0xFF463260));
+
+        LinearLayout top = AppUi.row(a);
+        top.addView(AppUi.text(a, "一键隐藏环境", 18f, AppUi.TEXT, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(AppUi.pill(a, "完整链路", AppUi.ACCENT, AppUi.ACCENT_TINT));
+        card.addView(top);
+
+        card.addView(AppUi.text(a, "内核开关 + Zygisk + FuseHide + HMA + TrickyStore + KeyMint。\n"
+                        + "先检测模块，再按顺序写入配置；缺失的模块会跳过并提示。",
+                11f, 0xFFC9C2DB, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+
+        TextView go = AppUi.action(a, applying ? "正在配置…" : "开始一键隐藏", true);
+        go.setMinHeight(AppUi.dp(a, 50));
+        go.setEnabled(!applying);
+        go.setAlpha(applying ? 0.65f : 1f);
+        go.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                runAll();
+            }
+        });
+        card.addView(go, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 14), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private void renderRootGate() {
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "需要内核级 Root", 15f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "隐藏配置需要 root shell 才能写入 /data/adb、FuseHide 配置和 TrickyStore target。\n\n"
+                        + "倾城不内置提权：请先由 Magisk / KernelSU / APatch 授权。",
+                11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        TextView retry = AppUi.action(a, "重新检测 Root", true);
+        retry.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.reloadRoot();
+            }
+        });
+        card.addView(retry, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private void renderLoading() {
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "正在检测隐藏模块…", 14f, AppUi.TEXT, true));
+        card.addView(AppUi.hint(a, "读取 /data/adb/modules、FuseHide 配置、TrickyStore target。"),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private void renderSteps() {
+        AppUi.add(col, AppUi.section(a, "隐藏链路"), 20);
+        String[] names = {"1 · FuseHide", "2 · Zygisk Next", "3 · HMA-OSS",
+                "4 · 内核级隐藏", "5 · TrickyStore", "6 · 隐藏 BL"};
+        final boolean readFail = status != null && !status.available;
+        if (readFail) {
+            LinearLayout warn = AppUi.card(a);
+            warn.addView(AppUi.text(a, "隐藏状态读取失败\n" + status.message,
+                    11f, AppUi.DANGER, false));
+            AppUi.add(col, warn, 12);
+        }
+        for (int i = 0; i < 6; i++) {
+            final int index = i;
+            HideManager.Step s = step(i);
+            LinearLayout card = AppUi.card(a);
+            LinearLayout top = AppUi.row(a);
+            int dot = s == null ? AppUi.FAINT
+                    : (s.configured ? AppUi.OK : (s.modulePresent ? AppUi.WARN : AppUi.DANGER));
+            TextView dotView = AppUi.text(a, "●", 10f, dot, false);
+            top.addView(dotView);
+            TextView name = AppUi.text(a, names[i], 13f, AppUi.TEXT, true);
+            top.addView(name, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 7), 0, 0, 0));
+            top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
+            String tag = readFail ? "读取失败"
+                    : (s == null ? "待检测" : (s.configured ? "已配置" : (s.modulePresent ? "待配置" : "未安装")));
+            top.addView(AppUi.pill(a, tag, dot,
+                    s != null && s.configured ? AppUi.OK_TINT
+                            : (s != null && s.modulePresent ? AppUi.WARN_TINT : AppUi.SURFACE_SOFT)));
+            card.addView(top);
+
+            TextView desc = AppUi.text(a, readFail ? status.message
+                            : (s == null ? "读取中…" : (s.desc + "\n" + s.detail)),
+                    10f, AppUi.MUTED, false);
+            card.addView(desc, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+
+            LinearLayout actions = AppUi.row(a);
+            TextView config = AppUi.smallAction(a, s != null && s.configured ? "重新配置" : "配置",
+                    AppUi.ACCENT);
+            config.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    runStep(index);
+                }
+            });
+            actions.addView(config);
+            if (s != null && !s.modulePresent && index != 3) {
+                TextView install = AppUi.smallAction(a, "安装模块", AppUi.MUTED);
+                install.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        installFor(index);
+                    }
+                });
+                actions.addView(install, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+            }
+            card.addView(actions, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+            AppUi.add(col, card, 8);
+        }
+    }
+
+    private HideManager.Step step(int i) {
+        if (status == null) return null;
+        switch (i) {
+            case 0: return status.fuse;
+            case 1: return status.zygisk;
+            case 2: return status.hma;
+            case 3: return status.kernel;
+            case 4: return status.tricky;
+            default: return status.keymint;
+        }
+    }
+
+    private void renderMissing() {
+        if (status == null) return;
+        boolean missing = !status.fuse.modulePresent || !status.zygisk.modulePresent
+                || !status.hma.modulePresent || !status.tricky.modulePresent
+                || !status.keymint.modulePresent;
+        if (!missing) return;
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "缺失的隐藏模块", 14f, AppUi.WARN, true));
+        card.addView(AppUi.text(a, "云端仓库可以直接安装；装完重启一次，再回来一键配置。",
+                10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+        TextView open = AppUi.smallAction(a, "打开模块仓库", AppUi.ACCENT);
+        open.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.showCloudRepo();
+            }
+        });
+        card.addView(open, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+        AppUi.add(col, card, 12);
+    }
+
+    private void renderTargets() {
+        LinearLayout card = AppUi.card(a);
+        LinearLayout top = AppUi.row(a);
+        top.addView(AppUi.text(a, "隐藏目标", 14f, AppUi.TEXT, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(AppUi.pill(a, "20 个包名", AppUi.PINK, 0xFF3A2331));
+        card.addView(top);
+        card.addView(AppUi.text(a, "覆盖 AnyCheck、Momo、Holmes、Hunter、NativeCheck、Play Integrity、Ruru 等。"
+                        + "FuseHide 与 TrickyStore 都会写入完整名单。",
+                10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+        TextView view = AppUi.smallAction(a, "查看 / 启动检测应用", AppUi.ACCENT);
+        view.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.showDetectTargets();
+            }
+        });
+        card.addView(view, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+        AppUi.add(col, card, 12);
+    }
+
+    private void renderPrinciples() {
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "各层负责什么", 14f, AppUi.TEXT, true));
+        String text = "• 内核级：KernelSU selinux_hide / kernel_umount、APatch KernelPatch、Magisk DenyList\n"
+                + "• Zygisk Next：仅还原挂载、匿名内存、内置链接器\n"
+                + "• FuseHide：对指定 UID 隐藏 /sdcard 路径\n"
+                + "• HMA-OSS：应用列表隔离\n"
+                + "• TrickyStore：A 模式与 target 列表，处理完整性\n"
+                + "• KeyMint / 隐藏 BL：启动状态与密钥状态伪装\n\n"
+                + "所有隐藏都依赖设备上真实存在的内核后端与模块；倾城不伪造内核，也不内置漏洞利用。";
+        card.addView(AppUi.text(a, text, 10f, AppUi.MUTED, false),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private void loadStatus() {
+        RootManager.Info info = a.root();
+        if (info == null || !info.granted) {
+            status = null;
+            loading = false;
+            return;
+        }
+        if (loading) return;
+        loading = true;
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                final HideManager.Status s = new HideManager(a).detect(a.root());
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        status = s;
+                        loading = false;
+                        render();
+                    }
+                });
+            }
+        });
+    }
+
+    private void runAll() {
+        final RootManager.Info info = a.root();
+        if (info == null || !info.granted) {
+            a.toast("请先授予 Root 权限");
+            return;
+        }
+        if (applying) return;
+        applying = true;
+        render();
+        final MainActivity.ProgressHandle ph = a.showProgress("一键隐藏",
+                "开始配置内核与 Zygisk 隐藏链路…");
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                HideManager.Result r = new HideManager(a).applyAll(new HideManager.Progress() {
+                    @Override
+                    public void step(final String line) {
+                        a.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                ph.setMessage(line);
+                            }
+                        });
+                    }
+                }, info);
+                a.dismissProgress();
+                applying = false;
+                final HideManager.Result result = r;
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        render();
+                        loadStatus();
+                        a.showText(result.ok ? "隐藏配置完成" : "隐藏配置部分完成",
+                                "完成 " + result.completed + "/6 步。\n\n" + result.log);
+                    }
+                });
+            }
+        });
+    }
+
+    private void runStep(final int index) {
+        final RootManager.Info info = a.root();
+        if (info == null || !info.granted) {
+            a.toast("请先授予 Root 权限");
+            return;
+        }
+        a.showProgress("配置隐藏", "正在执行第 " + (index + 1) + " 步…");
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                final HideManager.StepResult r = new HideManager(a).applyStep(index);
+                a.dismissProgress();
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        a.showText(r.ok ? "步骤完成" : "步骤未完成",
+                                (r.log == null || r.log.trim().isEmpty() ? "没有输出。" : r.log));
+                        loadStatus();
+                    }
+                });
+            }
+        });
+    }
+
+    private void installFor(int step) {
+        int index;
+        switch (step) {
+            case 1: index = 0; break;
+            case 2: index = 1; break;
+            case 4: index = 3; break;
+            case 5: index = 4; break;
+            default: index = 2; break;
+        }
+        a.installCloud(CloudManager.FILES[index]);
+    }
+}

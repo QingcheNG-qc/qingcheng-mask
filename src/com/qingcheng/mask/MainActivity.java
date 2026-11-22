@@ -1,0 +1,1025 @@
+package com.qingcheng.mask;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.List;
+
+/** Qingcheng: a manager/hide studio for existing kernel-level root backends. */
+public class MainActivity extends Activity {
+
+    private static final int REQ_ZIP = 4101;
+    private static final int REQ_ICON = 4102;
+    private static final int REQ_BOOT = 4103;
+
+    interface Page {
+        View build();
+
+        void refresh();
+    }
+
+    interface ZipCallback {
+        void onFile(File file);
+    }
+
+    /** File picker callback that also reports the user-visible source filename. */
+    interface BootCallback {
+        void onFile(File file, String sourceName);
+    }
+
+    interface ImageCallback {
+        void onImage(InputStream in);
+    }
+
+    interface ProgressHandle {
+        void setMessage(String message);
+
+        void dismiss();
+    }
+
+    final RootManager rootManager = new RootManager(this);
+    RootManager.Info rootInfo;
+    boolean rootLoading;
+    int tab = -1;
+
+    private FrameLayout stage;
+    private LinearLayout nav;
+    private final TextView[] navIcons = new TextView[6];
+    private final TextView[] navLabels = new TextView[6];
+    private final Page[] pages = new Page[6];
+
+    private ZipCallback zipCallback;
+    private BootCallback bootCallback;
+    private ImageCallback imageCallback;
+    private boolean installingCloud;
+    private boolean fakeGate;
+    private int unlockTaps;
+    private long lastUnlockTap;
+
+    private static final String[] NAV_ICONS = new String[]{"◆", "▤", "◈", "✓", "⚙", "↯"};
+    private static final String[] NAV_LABELS = new String[]{"首页", "模块", "隐藏", "检测", "刷机", "设置"};
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        AppUi.applyBars(this);
+        route();
+        if (!StealthManager.isStealth(this)) reloadRoot();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        route();
+        if (!StealthManager.isStealth(this)) reloadRoot();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        boolean stealth = StealthManager.isStealth(this);
+        if (stealth != fakeGate) route();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (fakeGate) {
+            moveTaskToBack(true);
+            return;
+        }
+        if (tab > 0) {
+            switchTab(0);
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private void route() {
+        if (StealthManager.isStealth(this)) {
+            // Never leave a dialog floating above the fake "app not installed" gate.
+            try {
+                for (AlertDialog d : progressDialogs) if (d.isShowing()) d.dismiss();
+                progressDialogs.clear();
+            } catch (Exception ignored) {
+            }
+            showFakeGate();
+        } else {
+            showMain();
+        }
+    }
+
+    private void showMain() {
+        fakeGate = false;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF12101D, AppUi.BG, AppUi.BG}));
+
+        stage = new FrameLayout(this);
+        LinearLayout.LayoutParams stageLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        root.addView(stage, stageLp);
+
+        nav = buildNav();
+        root.addView(nav, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, AppUi.dp(this, 62)));
+
+        setContentView(root);
+        if (tab < 0) tab = 0;
+        switchTab(tab);
+    }
+
+    private LinearLayout buildNav() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(AppUi.dp(this, 8), AppUi.dp(this, 6),
+                AppUi.dp(this, 8), AppUi.dp(this, 6));
+        bar.setBackground(AppUi.solid(this, 0xFF111119, 0, AppUi.LINE));
+        bar.setElevation(AppUi.dp(this, 12));
+
+        for (int i = 0; i < 6; i++) {
+            final int index = i;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            item.setClickable(true);
+            item.setFocusable(true);
+            item.setBackground(AppUi.ripple(this, Color.TRANSPARENT, 16, 0, AppUi.RIPPLE));
+
+            TextView icon = AppUi.text(this, NAV_ICONS[i], 17f, AppUi.FAINT, false);
+            icon.setGravity(Gravity.CENTER);
+            TextView label = AppUi.text(this, NAV_LABELS[i], 10f, AppUi.FAINT, true);
+            label.setGravity(Gravity.CENTER);
+            item.addView(icon);
+            item.addView(label, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 2), 0, 0));
+            item.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchTab(index);
+                }
+            });
+            navIcons[i] = icon;
+            navLabels[i] = label;
+            bar.addView(item, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        }
+        return bar;
+    }
+
+    void switchTab(int index) {
+        if (index < 0 || index > 5 || stage == null) return;
+        tab = index;
+        for (int i = 0; i < 6; i++) {
+            int color = i == index ? AppUi.ACCENT : AppUi.FAINT;
+            if (navIcons[i] != null) navIcons[i].setTextColor(color);
+            if (navLabels[i] != null) navLabels[i].setTextColor(color);
+        }
+        Page page = pages[index];
+        if (page == null) {
+            page = createPage(index);
+            pages[index] = page;
+        }
+        stage.removeAllViews();
+        View v = page.build();
+        stage.addView(v, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        page.refresh();
+    }
+
+    private Page createPage(int index) {
+        switch (index) {
+            case 1:
+                return new ModulesPage(this);
+            case 2:
+                return new HidePage(this);
+            case 3:
+                return new CheckPage(this);
+            case 4:
+                return new FlashPage(this);
+            case 5:
+                return new SettingsPage(this);
+            default:
+                return new HomePage(this);
+        }
+    }
+
+    void reloadRoot() {
+        if (rootLoading) return;
+        rootLoading = true;
+        refreshVisible();
+        runBg(new Runnable() {
+            @Override
+            public void run() {
+                final RootManager.Info info = rootManager.detect();
+                post(new Runnable() {
+                    @Override
+                    public void run() {
+                        rootInfo = info;
+                        rootLoading = false;
+                        LogStore.add(MainActivity.this, "Root 检测：" + info.backend
+                                + " / 内核 " + info.kernelShort + " / " + info.kernelKmi);
+                        refreshVisible();
+                    }
+                });
+            }
+        });
+    }
+
+    private void refreshVisible() {
+        if (tab >= 0 && tab < pages.length && pages[tab] != null) {
+            pages[tab].refresh();
+        }
+    }
+
+    void refreshPage(int index) {
+        if (index >= 0 && index < pages.length && pages[index] != null) {
+            pages[index].refresh();
+        }
+    }
+
+    RootManager.Info root() {
+        return rootInfo;
+    }
+
+    boolean rootLoading() {
+        return rootLoading;
+    }
+
+    void toast(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+    }
+
+    void runBg(Runnable r) {
+        Thread t = new Thread(r, "qingcheng-bg");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    void post(Runnable r) {
+        runOnUiThread(r);
+    }
+
+    // ------------------------------------------------------------------
+    // Stealth / fake-KSU jailbreak facade
+    // ------------------------------------------------------------------
+
+    private void showFakeGate() {
+        fakeGate = true;
+        stage = null;
+        nav = null;
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        root.setPadding(AppUi.dp(this, 34), AppUi.dp(this, 34),
+                AppUi.dp(this, 34), AppUi.dp(this, 34));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF101018, AppUi.BG}));
+
+        ImageView icon = AppUi.avatar(this, 78);
+        icon.setAlpha(0.66f);
+        root.addView(icon);
+
+        TextView title = AppUi.text(this, "应用未安装", 25f, AppUi.TEXT, true);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 24), 0, 0));
+
+        TextView body = AppUi.text(this,
+                "此应用已被系统停用，或安装包不完整。\n请从系统设置中确认应用状态。",
+                13f, AppUi.MUTED, false);
+        body.setGravity(Gravity.CENTER);
+        body.setLineSpacing(AppUi.dp(this, 5), 1f);
+        root.addView(body, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 12), 0, 0));
+
+        TextView code = AppUi.text(this, "错误代码：INSTALL_FAILED_INVALID_APK", 10f, AppUi.FAINT, false);
+        code.setGravity(Gravity.CENTER);
+        root.addView(code, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 30), 0, 0));
+
+        TextView footer = AppUi.text(this, "系统组件", 9f, 0xFF3A3748, false);
+        footer.setGravity(Gravity.CENTER);
+        root.addView(footer, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 64), 0, 0));
+
+        View.OnClickListener listener = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                long now = System.currentTimeMillis();
+                if (now - lastUnlockTap > 4000L) unlockTaps = 0;
+                lastUnlockTap = now;
+                unlockTaps++;
+                if (unlockTaps >= 7) {
+                    unlockTaps = 0;
+                    askPassword();
+                }
+            }
+        };
+        root.setOnClickListener(listener);
+        icon.setOnClickListener(listener);
+        title.setOnClickListener(listener);
+        body.setOnClickListener(listener);
+        footer.setOnClickListener(listener);
+
+        setContentView(root);
+    }
+
+    private void askPassword() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(AppUi.dp(this, 22), AppUi.dp(this, 18),
+                AppUi.dp(this, 22), AppUi.dp(this, 8));
+        TextView hint = AppUi.hint(this, "输入越狱密码以恢复倾城。默认密码：qingcheng");
+        box.addView(hint);
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setHint("越狱密码");
+        input.setTextColor(AppUi.TEXT);
+        input.setHintTextColor(AppUi.FAINT);
+        input.setBackground(AppUi.solid(this, AppUi.SURFACE_SOFT, 12, AppUi.LINE));
+        input.setPadding(AppUi.dp(this, 12), AppUi.dp(this, 10),
+                AppUi.dp(this, 12), AppUi.dp(this, 10));
+        box.addView(input, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 14), 0, 0));
+
+        AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
+                .setTitle("恢复倾城")
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("解锁", null)
+                .create();
+        d.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface dialog) {
+                final AlertDialog ad = (AlertDialog) dialog;
+                ad.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        String pwd = input.getText().toString();
+                        if (pwd.equals(StealthManager.password(MainActivity.this))) {
+                            StealthManager.setStealth(MainActivity.this, false);
+                            LogStore.add(MainActivity.this, "越狱模式已通过密码关闭");
+                            ad.dismiss();
+                            toast("倾城的越狱模式已关闭");
+                            showMain();
+                        } else {
+                            toast("密码不正确");
+                        }
+                    }
+                });
+            }
+        });
+        d.show();
+        try {
+            d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        } catch (Exception ignored) {
+        }
+    }
+
+    void enableStealth() {
+        StealthManager.setStealth(this, true);
+        LogStore.add(this, "越狱隐身模式已开启（伪 KSU 管理形态）");
+        showFakeGate();
+    }
+
+    void disableStealth() {
+        StealthManager.setStealth(this, false);
+        showMain();
+    }
+
+    void changeStealthPassword() {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setHint("新密码（留空恢复默认）");
+        input.setTextColor(AppUi.TEXT);
+        input.setHintTextColor(AppUi.FAINT);
+        input.setBackground(AppUi.solid(this, AppUi.SURFACE_SOFT, 12, AppUi.LINE));
+        input.setPadding(AppUi.dp(this, 12), AppUi.dp(this, 10),
+                AppUi.dp(this, 12), AppUi.dp(this, 10));
+        new AlertDialog.Builder(this, R.style.QcDialog)
+                .setTitle("设置越狱密码")
+                .setView(input)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String p = input.getText().toString().trim();
+                        StealthManager.setPassword(MainActivity.this, p);
+                        toast("越狱密码已更新");
+                    }
+                }).show();
+    }
+
+    // ------------------------------------------------------------------
+    // File picking and module installation
+    // ------------------------------------------------------------------
+
+    void pickModuleZip(ZipCallback cb) {
+        zipCallback = cb;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        try {
+            startActivityForResult(i, REQ_ZIP);
+        } catch (Exception e) {
+            toast("没有可用的文件选择器");
+        }
+    }
+
+    /** Pick a stock boot.img for the on-device KernelPatch engine. */
+    void pickBootImg(BootCallback cb) {
+        bootCallback = cb;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        try {
+            startActivityForResult(i, REQ_BOOT);
+        } catch (Exception e) {
+            toast("没有可用的文件选择器");
+        }
+    }
+
+    void pickModuleIcon(ImageCallback cb) {
+        imageCallback = cb;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        try {
+            startActivityForResult(i, REQ_ICON);
+        } catch (Exception e) {
+            toast("没有可用的图片选择器");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            // Clear pending callbacks on cancel too, otherwise a stale callback can fire later.
+            zipCallback = null;
+            bootCallback = null;
+            imageCallback = null;
+            return;
+        }
+        final Uri uri = data.getData();
+        if (requestCode == REQ_ZIP) {
+            final ZipCallback cb = zipCallback;
+            zipCallback = null;
+            if (cb == null) return;
+            showProgress("准备模块", "正在读取安装包…");
+            runBg(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        File f = new File(getCacheDir(), "picked_module.zip");
+                        copyUri(uri, f);
+                        dismissProgress();
+                        if (cb != null) {
+                            final File file = f;
+                            post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    cb.onFile(file);
+                                }
+                            });
+                        }
+                    } catch (final Exception e) {
+                        dismissProgress();
+                        post(new Runnable() {
+                            @Override
+                            public void run() {
+                                showText("读取失败", e.getMessage() == null ? "无法读取文件" : e.getMessage());
+                            }
+                        });
+                    }
+                }
+            });
+        } else if (requestCode == REQ_BOOT) {
+            final BootCallback cb = bootCallback;
+            bootCallback = null;
+            if (cb == null) return;
+            final String sourceName = displayName(uri);
+            showProgress("准备镜像", "正在读取 " + sourceName + "…");
+            runBg(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        File f = new File(getCacheDir(), "picked_boot.img");
+                        copyUri(uri, f);
+                        dismissProgress();
+                        final File file = f;
+                        post(new Runnable() {
+                            @Override
+                            public void run() {
+                                cb.onFile(file, sourceName);
+                            }
+                        });
+                    } catch (final Exception e) {
+                        dismissProgress();
+                        post(new Runnable() {
+                            @Override
+                            public void run() {
+                                showText("读取失败",
+                                        e.getMessage() == null ? "无法读取 boot.img" : e.getMessage());
+                            }
+                        });
+                    }
+                }
+            });
+        } else if (requestCode == REQ_ICON) {
+            final ImageCallback cb = imageCallback;
+            imageCallback = null;
+            if (cb == null) return;
+            InputStream in = null;
+            try {
+                in = getContentResolver().openInputStream(uri);
+                if (in == null) throw new Exception("图片内容为空");
+                cb.onImage(in);
+            } catch (Exception e) {
+                toast("读取图片失败：" + (e.getMessage() == null ? "未知错误" : e.getMessage()));
+            } finally {
+                if (in != null) {
+                    try { in.close(); } catch (Exception ignored) { }
+                }
+            }
+        }
+    }
+
+    /** Best-effort display name from a content Uri, used to identify boot vs init_boot. */
+    private String displayName(Uri uri) {
+        try {
+            android.database.Cursor c = getContentResolver().query(uri, null, null, null, null);
+            if (c != null) {
+                try {
+                    int idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                    if (idx >= 0 && c.moveToFirst()) {
+                        String n = c.getString(idx);
+                        if (n != null && !n.isEmpty()) return n;
+                    }
+                } finally {
+                    c.close();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        String last = uri.getLastPathSegment();
+        return last == null || last.isEmpty() ? "boot.img" : last;
+    }
+
+    private void copyUri(Uri uri, File out) throws Exception {
+        InputStream in = getContentResolver().openInputStream(uri);
+        if (in == null) throw new Exception("无法打开文件");
+        try {
+            FileOutputStream fos = new FileOutputStream(out);
+            try {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+                fos.flush();
+            } finally {
+                fos.close();
+            }
+        } finally {
+            in.close();
+        }
+    }
+
+    void installModuleFile(final File file, String source) {
+        final RootManager.Info info = rootInfo;
+        if (info == null || !info.granted) {
+            showText("需要 Root", "安装模块需要 Magisk / KernelSU / APatch 提供的 Root 授权。\n\n"
+                    + "倾城不内置提权漏洞，请先在设备上的内核级 Root 后端中授权本应用。");
+            return;
+        }
+        final ModuleManager.ZipInfo zi = ModuleManager.inspect(file, info);
+        if (!zi.valid) {
+            showText("不是有效模块", zi.warning);
+            return;
+        }
+        StringBuilder msg = new StringBuilder();
+        msg.append("模块：").append(zi.name == null || zi.name.isEmpty() ? zi.id : zi.name);
+        if (!zi.version.isEmpty()) msg.append("\n版本：").append(zi.version);
+        msg.append("\nID：").append(zi.id);
+        msg.append("\n后端：").append(info.backend);
+        msg.append("\n内核：").append(info.kernelDisplay());
+        msg.append("\n\n兼容性：");
+        msg.append(zi.warning.isEmpty() ? "未发现明显冲突，安装由内核后端处理。" : "⚠ " + zi.warning);
+        if (zi.customize) msg.append("\n\n包含 customize.sh，安装脚本会由后端执行。");
+        msg.append("\n\n安装完成通常需要重启才能挂载。");
+
+        final String message = msg.toString();
+        new AlertDialog.Builder(this, R.style.QcDialog)
+                .setTitle("安装模块")
+                .setMessage(message)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("继续安装", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        doInstall(file, info, zi);
+                    }
+                }).show();
+    }
+
+    private void doInstall(final File file, final RootManager.Info info, final ModuleManager.ZipInfo zi) {
+        final ProgressHandle ph = showProgress("正在安装",
+                "交给 " + info.backend + " 后端处理…\n模块脚本可能要执行几十秒。");
+        runBg(new Runnable() {
+            @Override
+            public void run() {
+                final ModuleManager.InstallResult r = ModuleManager.install(MainActivity.this, info, file);
+                dismissProgress();
+                LogStore.add(MainActivity.this, "安装模块 " + zi.id + "："
+                        + (r.ok ? "成功（" + r.backend + "）" : "失败"));
+                post(new Runnable() {
+                    @Override
+                    public void run() {
+                        showText(r.ok ? "安装完成" : "安装失败",
+                                (r.ok ? "后端：" + r.backend + "\n\n" : "") + r.log);
+                        refreshPage(1);
+                        reloadRoot();
+                    }
+                });
+            }
+        });
+    }
+
+    void installCloud(final CloudManager.FileDef def) {
+        if (installingCloud) {
+            toast("正在下载或安装，请稍候");
+            return;
+        }
+        if (rootInfo == null || !rootInfo.granted) {
+            showText("需要 Root", "请先授予倾城 Root 权限，再安装云端模块。");
+            return;
+        }
+        installingCloud = true;
+        final ProgressHandle ph = showProgress("云端模块", "准备下载 " + def.title + "…");
+        runBg(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    File f = CloudManager.download(MainActivity.this, def, new CloudManager.Progress() {
+                        @Override
+                        public void progress(final String message) {
+                            post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    ph.setMessage(message);
+                                }
+                            });
+                        }
+                    });
+                    dismissProgress();
+                    final File file = f;
+                    post(new Runnable() {
+                        @Override
+                        public void run() {
+                            installingCloud = false;
+                            if (alive()) installModuleFile(file, "云端");
+                        }
+                    });
+                } catch (final Exception e) {
+                    dismissProgress();
+                    post(new Runnable() {
+                        @Override
+                        public void run() {
+                            installingCloud = false;
+                            if (alive()) showText("下载失败",
+                                    e.getMessage() == null ? "未知错误" : e.getMessage()
+                                            + "\n\n云端地址：" + CloudManager.base(MainActivity.this));
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    void showCloudRepo() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(AppUi.dp(this, 18), AppUi.dp(this, 12),
+                AppUi.dp(this, 18), AppUi.dp(this, 8));
+        TextView hint = AppUi.hint(this, "来源：" + CloudManager.base(this)
+                + "\n可安装模块；下载后由当前内核后端执行安装脚本。");
+        box.addView(hint);
+        for (final CloudManager.FileDef def : CloudManager.FILES) {
+            LinearLayout row = AppUi.row(this);
+            row.setPadding(0, AppUi.dp(this, 9), 0, AppUi.dp(this, 9));
+            LinearLayout col = AppUi.column(this);
+            TextView title = AppUi.text(this, def.title, 14f, AppUi.TEXT, true);
+            TextView desc = AppUi.text(this, def.desc, 11f, AppUi.MUTED, false);
+            col.addView(title);
+            col.addView(desc, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 3), 0, 0));
+            row.addView(col, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            TextView btn = AppUi.smallAction(this, "安装", AppUi.ACCENT);
+            btn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    installCloud(def);
+                }
+            });
+            row.addView(btn);
+            box.addView(row);
+        }
+        new AlertDialog.Builder(this, R.style.QcDialog)
+                .setTitle("云端模块仓库")
+                .setView(new ScrollView(this) {{
+                    addView(box);
+                }})
+                .setNegativeButton("关闭", null)
+                .show();
+    }
+
+    void showDetectTargets() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(AppUi.dp(this, 18), AppUi.dp(this, 10),
+                AppUi.dp(this, 18), AppUi.dp(this, 8));
+        for (final DetectCatalog.Entry e : DetectCatalog.APPS) {
+            boolean installed = DetectCatalog.installed(this, e.pkg);
+            LinearLayout row = AppUi.row(this);
+            row.setPadding(0, AppUi.dp(this, 8), 0, AppUi.dp(this, 8));
+            LinearLayout col = AppUi.column(this);
+            col.addView(AppUi.text(this, e.name, 13f, AppUi.TEXT, true));
+            col.addView(AppUi.text(this, e.pkg, 10f, AppUi.FAINT, false));
+            row.addView(col, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            TextView tag = AppUi.pill(this, installed ? "已安装" : "未安装",
+                    installed ? AppUi.OK : AppUi.FAINT, installed ? AppUi.OK_TINT : AppUi.SURFACE_SOFT);
+            row.addView(tag);
+            if (installed) {
+                row.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (!DetectCatalog.launch(MainActivity.this, e.pkg)) toast("无法启动");
+                    }
+                });
+            }
+            box.addView(row);
+        }
+        new AlertDialog.Builder(this, R.style.QcDialog)
+                .setTitle("隐藏目标 · 20 个检测应用")
+                .setView(new ScrollView(this) {{
+                    addView(box);
+                }})
+                .setNegativeButton("关闭", null)
+                .show();
+    }
+
+    void showShellDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(AppUi.dp(this, 20), AppUi.dp(this, 12),
+                AppUi.dp(this, 20), AppUi.dp(this, 8));
+        final EditText cmd = new EditText(this);
+        cmd.setText("id");
+        cmd.setTextColor(AppUi.TEXT);
+        cmd.setHintTextColor(AppUi.FAINT);
+        cmd.setBackground(AppUi.solid(this, AppUi.SURFACE_SOFT, 12, AppUi.LINE));
+        cmd.setPadding(AppUi.dp(this, 10), AppUi.dp(this, 8),
+                AppUi.dp(this, 10), AppUi.dp(this, 8));
+        box.addView(cmd);
+        final TextView out = AppUi.text(this, "输出会显示在这里。", 11f, AppUi.MUTED, false);
+        out.setPadding(0, AppUi.dp(this, 12), 0, AppUi.dp(this, 4));
+        out.setTextIsSelectable(true);
+        final boolean[] running = {false};
+        box.addView(new ScrollView(this) {{
+            addView(out);
+        }}, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                AppUi.dp(MainActivity.this, 220)));
+        final AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
+                .setTitle("Root Shell")
+                .setView(box)
+                .setNegativeButton("关闭", null)
+                .setPositiveButton("执行", null)
+                .create();
+        d.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface dialog) {
+                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (running[0]) {
+                            toast("命令仍在执行，请稍候");
+                            return;
+                        }
+                        final String c = cmd.getText().toString();
+                        if (c.trim().isEmpty()) {
+                            toast("请输入命令");
+                            return;
+                        }
+                        running[0] = true;
+                        d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                        out.setText("执行中…");
+                        runBg(new Runnable() {
+                            @Override
+                            public void run() {
+                                final Shell.Result r = Shell.run(c, 60000L);
+                                post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        running[0] = false;
+                                        if (!alive()) return;
+                                        d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                                        out.setText("$ " + c + "\n\n" + (r.out == null ? "" : r.out)
+                                                + "\n[exit " + r.code + "]");
+                                    }
+                                });
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        d.show();
+    }
+
+    // ------------------------------------------------------------------
+    // Dialogs, clipboard and misc helpers
+    // ------------------------------------------------------------------
+
+    private final java.util.List<AlertDialog> progressDialogs =
+            new java.util.concurrent.CopyOnWriteArrayList<AlertDialog>();
+
+    boolean alive() {
+        return !isFinishing() && !isDestroyed();
+    }
+
+    ProgressHandle showProgress(String title, String message) {
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(AppUi.dp(this, 26), AppUi.dp(this, 20),
+                AppUi.dp(this, 26), AppUi.dp(this, 18));
+        ProgressBar bar = new ProgressBar(this);
+        bar.setIndeterminate(true);
+        box.addView(bar);
+        final TextView text = AppUi.text(this, message, 12f, AppUi.MUTED, false);
+        text.setGravity(Gravity.CENTER);
+        box.addView(text, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 12), 0, 0));
+        final AlertDialog dialog = new AlertDialog.Builder(this, R.style.QcDialog)
+                .setTitle(title)
+                .setView(box)
+                .setCancelable(false)
+                .create();
+        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface d) {
+                progressDialogs.remove(dialog);
+            }
+        });
+        progressDialogs.add(dialog);
+        dialog.show();
+        return new ProgressHandle() {
+            @Override
+            public void setMessage(final String message) {
+                post(new Runnable() {
+                    @Override public void run() {
+                        if (alive()) text.setText(message);
+                    }
+                });
+            }
+
+            @Override
+            public void dismiss() {
+                dismissOne(dialog);
+            }
+        };
+    }
+
+    private void dismissOne(final AlertDialog dialog) {
+        post(new Runnable() {
+            @Override public void run() {
+                try {
+                    if (dialog != null && dialog.isShowing()) dialog.dismiss();
+                } catch (Exception ignored) {
+                }
+                progressDialogs.remove(dialog);
+            }
+        });
+    }
+
+    void dismissProgress() {
+        post(new Runnable() {
+            @Override public void run() {
+                for (AlertDialog d : progressDialogs) {
+                    try {
+                        if (d.isShowing()) d.dismiss();
+                    } catch (Exception ignored) {
+                    }
+                }
+                progressDialogs.clear();
+            }
+        });
+    }
+
+    void showText(String title, String body) {
+        if (!alive()) return;
+        TextView t = AppUi.text(this, body == null ? "" : body, 12f, AppUi.TEXT, false);
+        t.setTextIsSelectable(true);
+        ScrollView sv = new ScrollView(this);
+        sv.setPadding(AppUi.dp(this, 20), AppUi.dp(this, 8),
+                AppUi.dp(this, 20), AppUi.dp(this, 8));
+        sv.addView(t);
+        new AlertDialog.Builder(this, R.style.QcDialog)
+                .setTitle(title)
+                .setView(sv)
+                .setPositiveButton("关闭", null)
+                .show();
+    }
+
+    void confirm(String title, String message, final Runnable yes) {
+        if (!alive()) return;
+        new AlertDialog.Builder(this, R.style.QcDialog)
+                .setTitle(title)
+                .setMessage(message)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        yes.run();
+                    }
+                }).show();
+    }
+
+    void copy(String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("qingcheng", text));
+            toast("已复制");
+        } catch (Exception e) {
+            toast("复制失败");
+        }
+    }
+
+    void openManager() {
+        RootManager.Info info = rootInfo;
+        String pkg = info == null ? "" : info.managerPackage;
+        if (pkg == null || pkg.isEmpty()) {
+            toast("未找到原生 Root 管理器");
+            return;
+        }
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i != null) {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + pkg));
+            startActivity(i);
+        } catch (Exception e) {
+            toast("无法打开 " + pkg);
+        }
+    }
+
+    static String oneLine(String s) {
+        if (s == null) return "";
+        String t = s.trim();
+        int nl = t.indexOf('\n');
+        if (nl >= 0) t = t.substring(0, nl).trim();
+        return t;
+    }
+
+    static String tail(String s, int max) {
+        if (s == null) return "";
+        if (s.length() <= max) return s;
+        return "…\n" + s.substring(s.length() - max);
+    }
+}

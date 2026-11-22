@@ -1,0 +1,401 @@
+package com.qingcheng.mask;
+
+import android.app.AlertDialog;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Environment self-check: backend, kernel, modules and hide-chain verification. */
+final class CheckPage implements MainActivity.Page {
+
+    private static final int OK = 0;
+    private static final int WARN = 1;
+    private static final int FAIL = 2;
+
+    private final MainActivity a;
+    private LinearLayout col;
+    private boolean checking;
+    private String report = "";
+    private final List<Item> items = new ArrayList<>();
+    private long checkTime;
+
+    CheckPage(MainActivity a) {
+        this.a = a;
+    }
+
+    private static final class Item {
+        final String name;
+        final int level;
+        final String detail;
+
+        Item(String name, int level, String detail) {
+            this.name = name;
+            this.level = level;
+            this.detail = detail == null ? "" : detail;
+        }
+    }
+
+    @Override
+    public View build() {
+        col = AppUi.page(a);
+        ScrollView sv = AppUi.scroll(a, col);
+        render();
+        return sv;
+    }
+
+    @Override
+    public void refresh() {
+        if (col == null) return;
+        col.removeAllViews();
+        render();
+    }
+
+    private void render() {
+        renderHeader();
+        renderSummary();
+        renderActions();
+        renderResults();
+        renderTargets();
+        renderLog();
+    }
+
+    private void renderHeader() {
+        LinearLayout top = AppUi.row(a);
+        LinearLayout titles = AppUi.column(a);
+        titles.addView(AppUi.title(a, "环境自查"));
+        TextView sub = AppUi.text(a, "KERNEL · BACKEND · MODULE · HIDE CHAIN", 9f,
+                AppUi.ACCENT, true);
+        sub.setLetterSpacing(0.08f);
+        titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
+        top.addView(titles, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        RootManager.Info info = a.root();
+        top.addView(AppUi.pill(a,
+                info == null ? "读取中" : (info.granted ? "Root 已连接" : "未授权"),
+                info != null && info.granted ? AppUi.OK : AppUi.WARN,
+                info != null && info.granted ? AppUi.OK_TINT : AppUi.WARN_TINT));
+        AppUi.add(col, top, 4);
+    }
+
+    private void renderSummary() {
+        int ok = 0;
+        int warn = 0;
+        int fail = 0;
+        for (Item i : items) {
+            if (i.level == OK) ok++;
+            else if (i.level == WARN) warn++;
+            else fail++;
+        }
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(AppUi.dp(a, 18), AppUi.dp(a, 17), AppUi.dp(a, 18), AppUi.dp(a, 17));
+        card.setBackground(AppUi.gradient(a, new int[]{0xFF2A2148, 0xFF191525, 0xFF12101B},
+                23, 0xFF3B2D58));
+
+        card.addView(AppUi.text(a, checkTime == 0 ? "尚未执行自查"
+                : "上次自查 " + new java.text.SimpleDateFormat("MM-dd HH:mm:ss",
+                java.util.Locale.US).format(new java.util.Date(checkTime)),
+                10f, AppUi.MUTED, false));
+
+        LinearLayout row = AppUi.row(a);
+        row.addView(stat("正常", String.valueOf(ok), AppUi.OK), new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(stat("注意", String.valueOf(warn), AppUi.WARN), new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(stat("缺失", String.valueOf(fail), AppUi.DANGER), new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(row, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private View stat(String label, String value, int color) {
+        LinearLayout box = AppUi.column(a);
+        box.setGravity(Gravity.CENTER);
+        TextView v = AppUi.text(a, value, 22f, color, true);
+        v.setGravity(Gravity.CENTER);
+        box.addView(v);
+        TextView l = AppUi.text(a, label, 10f, AppUi.MUTED, false);
+        l.setGravity(Gravity.CENTER);
+        box.addView(l);
+        return box;
+    }
+
+    private void renderActions() {
+        TextView run = AppUi.action(a, checking ? "正在检查…" : "运行完整自查", true);
+        run.setEnabled(!checking);
+        run.setAlpha(checking ? 0.65f : 1f);
+        run.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                runCheck();
+            }
+        });
+        AppUi.add(col, run, 14);
+
+        LinearLayout row = AppUi.row(a);
+        TextView copy = AppUi.smallAction(a, "复制报告", AppUi.ACCENT);
+        copy.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (report.isEmpty()) a.toast("请先运行自查");
+                else a.copy(report);
+            }
+        });
+        row.addView(copy, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView log = AppUi.smallAction(a, "操作日志", AppUi.MUTED);
+        log.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showLog();
+            }
+        });
+        row.addView(log, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+        TextView view = AppUi.smallAction(a, "查看报告", AppUi.MUTED);
+        view.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showReportDialog();
+            }
+        });
+        row.addView(view, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+        AppUi.add(col, row, 8);
+    }
+
+    private void renderResults() {
+        AppUi.add(col, AppUi.section(a, "检查明细"), 20);
+        if (items.isEmpty()) {
+            LinearLayout card = AppUi.card(a);
+            card.setGravity(Gravity.CENTER);
+            card.addView(AppUi.text(a, "点击上方按钮开始检查", 13f, AppUi.TEXT, true));
+            card.addView(AppUi.text(a, "会读取 Root 后端、内核 KMI、模块目录与隐藏配置。\n"
+                    + "不会修改任何系统文件。", 10f, AppUi.MUTED, false),
+                    AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+            AppUi.add(col, card, 8);
+            return;
+        }
+        for (Item i : items) {
+            LinearLayout card = AppUi.card(a);
+            card.setPadding(AppUi.dp(a, 14), AppUi.dp(a, 12), AppUi.dp(a, 14), AppUi.dp(a, 12));
+            LinearLayout top = AppUi.row(a);
+            int color = i.level == OK ? AppUi.OK : (i.level == WARN ? AppUi.WARN : AppUi.DANGER);
+            top.addView(AppUi.text(a, "●", 10f, color, false));
+            top.addView(AppUi.text(a, i.name, 13f, AppUi.TEXT, true),
+                    AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 7), 0, 0, 0));
+            top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
+            String tag = i.level == OK ? "正常" : (i.level == WARN ? "注意" : "缺失");
+            top.addView(AppUi.pill(a, tag, color,
+                    i.level == OK ? AppUi.OK_TINT : (i.level == WARN ? AppUi.WARN_TINT : AppUi.DANGER_TINT)));
+            card.addView(top);
+            if (!i.detail.isEmpty()) {
+                TextView d = AppUi.text(a, i.detail, 10f, AppUi.MUTED, false);
+                d.setTextIsSelectable(true);
+                card.addView(d, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+            }
+            AppUi.add(col, card, 8);
+        }
+    }
+
+    private void renderTargets() {
+        int n = DetectCatalog.installedCount(a);
+        LinearLayout card = AppUi.card(a);
+        LinearLayout top = AppUi.row(a);
+        top.addView(AppUi.text(a, "检测应用覆盖", 14f, AppUi.TEXT, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(AppUi.pill(a, n + " / 20", AppUi.PINK, 0xFF3A2331));
+        card.addView(top);
+        card.addView(AppUi.text(a, "隐藏规则覆盖全部 20 个包名，无论本机是否已安装。",
+                10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+        TextView view = AppUi.smallAction(a, "查看目标列表", AppUi.ACCENT);
+        view.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.showDetectTargets();
+            }
+        });
+        card.addView(view, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private void renderLog() {
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "最近操作", 14f, AppUi.TEXT, true));
+        String log = LogStore.read(a);
+        String[] lines = log.split("\\n");
+        StringBuilder tail = new StringBuilder();
+        int from = Math.max(0, lines.length - 6);
+        for (int i = from; i < lines.length; i++) {
+            if (tail.length() > 0) tail.append('\n');
+            tail.append(lines[i]);
+        }
+        TextView t = AppUi.text(a, tail.toString(), 10f, AppUi.MUTED, false);
+        t.setTextIsSelectable(true);
+        card.addView(t, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        AppUi.add(col, card, 12);
+    }
+
+    private void showLog() {
+        a.showText("操作日志", LogStore.read(a));
+    }
+
+    private void runCheck() {
+        if (checking) return;
+        checking = true;
+        render();
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                RootManager.Info info = a.root();
+                if (info == null) info = a.rootManager.detect();
+                final List<Item> result = evaluate(info);
+                final String text = buildReport(info, result);
+                final long now = System.currentTimeMillis();
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        items.clear();
+                        items.addAll(result);
+                        report = text;
+                        checkTime = now;
+                        checking = false;
+                        LogStore.add(a, "环境自查完成：" + count(result, OK) + " 正常 / "
+                                + count(result, WARN) + " 注意 / " + count(result, FAIL) + " 缺失");
+                        render();
+                    }
+                });
+            }
+        });
+    }
+
+    private static int count(List<Item> list, int level) {
+        int n = 0;
+        for (Item i : list) if (i.level == level) n++;
+        return n;
+    }
+
+    private List<Item> evaluate(RootManager.Info info) {
+        List<Item> out = new ArrayList<>();
+
+        out.add(new Item("Root 授权", info != null && info.granted ? OK : FAIL,
+                info == null ? "未检测到 Root 环境"
+                        : (info.granted ? info.backend + " · " + info.suPath : "请先在原生管理器授权倾城")));
+
+        String kernel = info == null ? "" : info.kernel;
+        String kmi = info == null ? "未知" : info.kernelKmi;
+        out.add(new Item("内核兼容性", info != null && info.kernelSupported ? OK : WARN,
+                KernelCompat.supportText(kernel)));
+
+        RootManager.Info dev = info;
+        String parts = dev == null ? "" : dev.bootPartitions;
+        out.add(new Item("启动分区", !parts.isEmpty() ? OK : WARN,
+                parts.isEmpty() ? "未能读取 /dev/block/by-name（需要 Root）"
+                        : parts + (dev.slotSuffix.isEmpty() ? "" : "\n当前槽位 " + dev.slotSuffix)
+                        + "\nKernelPatch 引擎只修 boot.img；"
+                        + (dev.hasInitBoot ? "本机有 init_boot（7KSU 的 LKM 路线才用它）"
+                        : "本机无 init_boot")));
+
+        out.add(new Item("KMI 映射", !"未知".equals(kmi) ? OK : WARN,
+                "当前 " + (info == null ? "未知" : info.kernelDisplay())
+                        + "；.ko 模块安装前会按此匹配"));
+
+        String selinux = info == null ? "" : info.selinux;
+        out.add(new Item("SELinux", !selinux.isEmpty() && !"未知".equals(selinux) ? OK : WARN,
+                selinux.isEmpty() ? "未能读取" : selinux));
+
+        String boot = info == null ? "" : RootManager.section(info.raw, "@@BOOT").trim();
+        String locked = value(boot, "locked=");
+        String verified = value(boot, "verified=");
+        boolean unlocked = "0".equals(locked) || "unlocked".equalsIgnoreCase(verified);
+        out.add(new Item("启动状态", unlocked ? WARN : OK,
+                boot.isEmpty() ? "未能读取启动属性"
+                        : "locked=" + (locked.isEmpty() ? "?" : locked)
+                        + " · verified=" + (verified.isEmpty() ? "?" : verified)
+                        + (unlocked ? "；建议配合 TrickyStore / KeyMint 隐藏" : "")));
+
+        out.add(new Item("后端路径", info == null ? FAIL : (info.granted ? OK : WARN),
+                info == null ? "无" : "SU " + (info.suPath.isEmpty() ? "—" : info.suPath)
+                        + "\nKSU " + (info.ksudPath.isEmpty() ? "—" : info.ksudPath)
+                        + "\nAPatch " + (info.apdPath.isEmpty() ? "—" : info.apdPath)
+                        + "\nMagisk " + (info.magiskPath.isEmpty() ? "—" : info.magiskPath)));
+
+        int modules = info == null ? 0 : info.moduleCount;
+        out.add(new Item("已安装模块", modules > 0 ? OK : WARN,
+                modules + " 个；模块目录 /data/adb/modules"
+                        + (modules > 0 ? "" : "（隐藏链路需要单独安装模块）")));
+
+        HideManager.Status hs = new HideManager(a).detect(info);
+        if (info == null || !info.granted || !hs.available) {
+            out.add(new Item("隐藏链路", FAIL, hs.message));
+        } else {
+            out.add(new Item("FuseHide", hs.fuse.configured ? OK
+                            : (hs.fuse.modulePresent ? WARN : FAIL), hs.fuse.detail));
+            out.add(new Item("Zygisk Next", hs.zygisk.configured ? OK
+                            : (hs.zygisk.modulePresent ? WARN : FAIL), hs.zygisk.detail));
+            out.add(new Item("HMA-OSS", hs.hma.configured ? OK
+                            : (hs.hma.modulePresent ? WARN : FAIL), hs.hma.detail));
+            out.add(new Item("内核级隐藏", hs.kernel.configured ? OK : WARN, hs.kernel.detail));
+            out.add(new Item("SELinux 隐藏", hs.selinuxHide ? OK : WARN, hs.selinuxHideDetail));
+            out.add(new Item("TrickyStore", hs.tricky.configured ? OK
+                            : (hs.tricky.modulePresent ? WARN : FAIL), hs.tricky.detail));
+            out.add(new Item("隐藏 BL", hs.keymint.configured ? OK
+                            : (hs.keymint.modulePresent ? WARN : FAIL), hs.keymint.detail));
+        }
+
+        int targets = DetectCatalog.installedCount(a);
+        out.add(new Item("检测应用", targets == 0 ? OK : WARN,
+                targets == 0 ? "本机未安装 20 个目标检测应用"
+                        : "本机已安装 " + targets + " 个，建议逐个启动验证隐藏效果"));
+        return out;
+    }
+
+    private static String value(String text, String key) {
+        for (String line : text.split("\\n")) {
+            String t = line.trim();
+            if (t.startsWith(key)) return t.substring(key.length()).trim();
+        }
+        return "";
+    }
+
+    private String buildReport(RootManager.Info info, List<Item> result) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("倾城 1.0.0 · 环境自查报告\n");
+        sb.append("时间：").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
+                java.util.Locale.US).format(new java.util.Date())).append('\n');
+        sb.append("设备：").append(info == null ? "未知" : info.model).append('\n');
+        sb.append("Android：").append(info == null ? "未知" : info.android).append('\n');
+        sb.append("内核：").append(info == null ? "未知" : info.kernelDisplay()).append('\n');
+        sb.append("后端：").append(info == null ? "未知" : info.backend).append('\n');
+        sb.append('\n');
+        for (Item i : result) {
+            String tag = i.level == OK ? "[正常] " : (i.level == WARN ? "[注意] " : "[缺失] ");
+            sb.append(tag).append(i.name).append("：")
+                    .append(i.detail.replace('\n', ' ')).append('\n');
+        }
+        sb.append("\n说明：倾城不内置提权漏洞；内核级 Root 由设备已有的 "
+                + "Magisk / KernelSU / APatch 提供。\n");
+        return sb.toString();
+    }
+
+    private void showReportDialog() {
+        new AlertDialog.Builder(a, R.style.QcDialog)
+                .setTitle("自查报告")
+                .setMessage(report.isEmpty() ? "请先运行自查" : report)
+                .setPositiveButton("关闭", null)
+                .show();
+    }
+}
