@@ -13,6 +13,7 @@ echo " APatch Boot Image Unpatcher"
 echo "****************************"
 
 BOOTIMAGE=$1
+shift 1   # remaining "$@" are optional kptools args (do not re-pass the image path)
 
 [ -e "$BOOTIMAGE" ] || { echo "- $BOOTIMAGE does not exist!"; exit 1; }
 

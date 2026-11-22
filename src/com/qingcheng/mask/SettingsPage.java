@@ -15,6 +15,7 @@ final class SettingsPage implements MainActivity.Page {
 
     private final MainActivity a;
     private LinearLayout col;
+    private boolean checkingUpdate;
 
     SettingsPage(MainActivity a) {
         this.a = a;
@@ -36,11 +37,14 @@ final class SettingsPage implements MainActivity.Page {
     }
 
     private void render() {
+        if (col == null) return;
+        col.removeAllViews(); // render() is also called directly after async loads; always redraw from scratch
         renderHeader();
         renderStealth();
         renderKernelControl();
         renderCloud();
         renderTools();
+        renderUpdate();
         renderAbout();
     }
 
@@ -55,7 +59,7 @@ final class SettingsPage implements MainActivity.Page {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "v1.0.0", AppUi.ACCENT, AppUi.ACCENT_TINT));
+        top.addView(AppUi.pill(a, "v" + UpdateManager.VERSION, AppUi.ACCENT, AppUi.ACCENT_TINT));
         AppUi.add(col, top, 4);
     }
 
@@ -277,10 +281,71 @@ final class SettingsPage implements MainActivity.Page {
         AppUi.add(col, card, 14);
     }
 
+    private void renderUpdate() {
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "版本更新", 15f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "当前 v" + UpdateManager.VERSION
+                        + " · 启动时自动检查，也可手动检查 Gitee 发布页。",
+                10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        TextView check = AppUi.smallAction(a, checkingUpdate ? "检查中…" : "检查更新", AppUi.ACCENT);
+        check.setEnabled(!checkingUpdate);
+        check.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                doCheckUpdate();
+            }
+        });
+        card.addView(check, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    private void doCheckUpdate() {
+        if (checkingUpdate) return;
+        checkingUpdate = true;
+        render();
+        final MainActivity.ProgressHandle ph = a.showUpdateProgress("检查更新", "正在连接 Gitee 发布页…");
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    final UpdateManager.Info info = UpdateManager.check();
+                    ph.dismiss();
+                    a.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            checkingUpdate = false;
+                            render();
+                            if (!a.alive() || StealthManager.isStealth(a)) return;
+                            if (UpdateManager.newer(info.version)) {
+                                UpdateManager.prompt(a, info);
+                            } else {
+                                a.showText("已是最新版本", "当前 v" + UpdateManager.VERSION
+                                        + "，发布页最新版本为 " + info.version + "。");
+                            }
+                        }
+                    });
+                } catch (final Exception e) {
+                    ph.dismiss();
+                    a.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            checkingUpdate = false;
+                            render();
+                            if (!a.alive() || StealthManager.isStealth(a)) return;
+                            a.showText("检查失败", e.getMessage() == null ? "无法连接发布页" : e.getMessage());
+                        }
+                    });
+                }
+            }
+        });
+    }
+
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 1.0.0（versionCode 1）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 1）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），集中配置隐藏链路。\n\n"
                         + "边界：APK 不能凭空获得内核 Root，也不能独立替换 boot 或注入内核模块。"
@@ -322,17 +387,34 @@ final class SettingsPage implements MainActivity.Page {
                 .setPositiveButton("保存", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        String s = input.getText().toString().trim();
-                        if (!s.startsWith("http://") && !s.startsWith("https://")) {
+                        final String s0 = input.getText().toString().trim();
+                        if (!s0.startsWith("http://") && !s0.startsWith("https://")) {
                             a.toast("地址必须以 http:// 或 https:// 开头");
                             return;
                         }
-                        if (!s.endsWith("/")) s = s + "/";
-                        CloudManager.setBase(a, s);
-                        render();
-                        a.toast("云端地址已更新");
+                        final String s = s0.endsWith("/") ? s0 : s0 + "/";
+                        if (s.startsWith("http://")) {
+                            new AlertDialog.Builder(a, R.style.QcDialog)
+                                    .setTitle("明文传输风险")
+                                    .setMessage("http:// 可被同一网络监听并替换模块 ZIP，而模块脚本会以 Root 执行。仍要保存吗？")
+                                    .setNegativeButton("取消", null)
+                                    .setPositiveButton("仍要保存", new DialogInterface.OnClickListener() {
+                                        @Override
+                                        public void onClick(DialogInterface d, int w) {
+                                            saveCloudBase(s);
+                                        }
+                                    }).show();
+                            return;
+                        }
+                        saveCloudBase(s);
                     }
                 }).show();
+    }
+
+    private void saveCloudBase(String s) {
+        CloudManager.setBase(a, s);
+        render();
+        a.toast("云端地址已更新");
     }
 
     private void ksuFeatures(String title, String action) {

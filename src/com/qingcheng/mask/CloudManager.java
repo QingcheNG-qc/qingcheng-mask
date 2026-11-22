@@ -74,6 +74,8 @@ final class CloudManager {
     static File download(Context c, FileDef def, Progress progress) throws Exception {
         File out = new File(c.getCacheDir(), "cloud_" + def.file);
         if (out.exists()) out.delete();
+        final long MAX_BYTES = 100L * 1024 * 1024;
+        boolean ok = false;
         HttpURLConnection conn = null;
         InputStream in = null;
         FileOutputStream fos = null;
@@ -98,6 +100,7 @@ final class CloudManager {
             while ((n = in.read(buf)) > 0) {
                 fos.write(buf, 0, n);
                 got += n;
+                if (got > MAX_BYTES) throw new Exception("下载结果超过 100 MB 上限，已中止");
                 if (total > 0) {
                     int pct = (int) (got * 100 / total);
                     if (pct / 5 != last / 5) {
@@ -111,12 +114,13 @@ final class CloudManager {
             fos.flush();
             if (out.length() < 4096) throw new Exception("下载结果过小，可能不是有效模块");
             byte[] magic = new byte[4];
-            java.io.FileInputStream check = new java.io.FileInputStream(out);
-            int m = check.read(magic);
-            check.close();
-            if (m < 4 || magic[0] != 'P' || magic[1] != 'K') {
-                throw new Exception("下载结果不是 ZIP，可能被云端拦截");
+            try (java.io.FileInputStream check = new java.io.FileInputStream(out)) {
+                int m = check.read(magic);
+                if (m < 4 || magic[0] != 'P' || magic[1] != 'K') {
+                    throw new Exception("下载结果不是 ZIP，可能被云端拦截");
+                }
             }
+            ok = true;
             return out;
         } finally {
             try {
@@ -128,6 +132,7 @@ final class CloudManager {
             } catch (Exception ignored) {
             }
             if (conn != null) conn.disconnect();
+            if (!ok) out.delete(); // never leave a partial/verification-failed ZIP behind
         }
     }
 }

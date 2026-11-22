@@ -67,7 +67,9 @@ final class LkmPatchEngine {
         String n = sourceName == null ? "" : sourceName.toLowerCase(Locale.ROOT);
         if (n.contains("init_boot") || n.contains("init-boot")) return "init_boot";
         if (n.contains("vendor_boot") || n.contains("vendor-boot")) return "vendor_boot";
-        if (n.endsWith(".img") || n.contains("boot")) return "boot";
+        // Only an unambiguous exact name is trusted; "something.img" or any name that
+        // merely contains "boot" must go through the partition picker (hard-brick risk).
+        if (n.equals("boot.img") || n.equals("boot")) return "boot";
         return null;
     }
 

@@ -154,7 +154,9 @@ final class HideManager {
         log.append(tail);
         say(progress, log, tail);
         LogStore.add(ctx, "一键隐藏：" + ok + "/6 步完成，跳过 " + skipped + " 步");
-        return new Result(ok >= 3 && failed == 0, ok, log.toString());
+        // A skipped step means the corresponding module is not installed: the hide chain is
+        // incomplete. Only report full success when every step actually ran and none failed.
+        return new Result(failed == 0 && skipped == 0 && ok == 6, ok, log.toString());
     }
 
     StepResult applyStep(int index) {

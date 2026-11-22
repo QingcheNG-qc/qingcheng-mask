@@ -63,6 +63,8 @@ final class ModulesPage implements MainActivity.Page {
     }
 
     private void render() {
+        if (col == null) return;
+        col.removeAllViews(); // render() is also called directly after async loads; always redraw from scratch
         renderHeader();
         renderTabs();
         if (superuserTab) renderSuperuser();
@@ -249,6 +251,24 @@ final class ModulesPage implements MainActivity.Page {
         return card;
     }
 
+    /** Decode a custom module icon downsampled to the view size to avoid OOM on huge images. */
+    private static Bitmap decodeIcon(java.io.File f, int targetPx) {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getAbsolutePath(), bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+        int sample = 1;
+        int max = Math.max(bounds.outWidth, bounds.outHeight);
+        while (max / (sample * 2) >= targetPx) sample *= 2;
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        try {
+            return BitmapFactory.decodeFile(f.getAbsolutePath(), opts);
+        } catch (OutOfMemoryError e) {
+            return null;
+        }
+    }
+
     private View moduleCard(final ModuleInfo m) {
         LinearLayout card = AppUi.card(a);
         card.setPadding(AppUi.dp(a, 13), AppUi.dp(a, 13),
@@ -262,7 +282,7 @@ final class ModulesPage implements MainActivity.Page {
         icon.setLayoutParams(ilp);
         java.io.File custom = ModuleManager.iconFile(a, m.id);
         Bitmap bmp = null;
-        if (custom.isFile()) bmp = BitmapFactory.decodeFile(custom.getAbsolutePath());
+        if (custom.isFile()) bmp = decodeIcon(custom, AppUi.dp(a, 84));
         if (bmp != null) {
             icon.setImageBitmap(bmp);
             icon.setBackground(AppUi.solid(a, AppUi.SURFACE_SOFT, 11, AppUi.LINE));

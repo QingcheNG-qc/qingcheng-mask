@@ -161,34 +161,34 @@ final class ModuleManager {
         boolean inProp = false;
         for (String raw : lines) {
             String line = raw;
-            if (line.equals("@@BEGIN")) {
-                cur = new ModuleInfo();
-                prop = new StringBuilder();
-                inProp = false;
+            if (cur == null) {
+                if (line.equals("@@BEGIN")) {
+                    cur = new ModuleInfo();
+                    prop = new StringBuilder();
+                    inProp = false;
+                }
                 continue;
             }
-            if (cur == null) continue;
+            // module.prop is untrusted: while inside it, every line is data except the
+            // real terminator. A crafted prop containing @@END/@@BEGIN must not be able
+            // to forge records (an empty dir would later become root-level /disable).
+            if (inProp) {
+                if (line.equals("@@PROP_END")) inProp = false;
+                else prop.append(line).append('\n');
+                continue;
+            }
             if (line.equals("@@PROP_BEGIN")) {
                 inProp = true;
-                continue;
-            }
-            if (line.equals("@@PROP_END")) {
-                inProp = false;
-                continue;
-            }
-            if (line.equals("@@END")) {
-                finish(cur, prop == null ? "" : prop.toString());
-                list.add(cur);
+            } else if (line.equals("@@END")) {
+                if (validDir(cur.dir)) {
+                    finish(cur, prop == null ? "" : prop.toString());
+                    list.add(cur);
+                }
                 cur = null;
                 prop = null;
-                continue;
-            }
-            if (inProp) {
-                prop.append(line).append('\n');
-                continue;
-            }
-            if (line.startsWith("DIR=")) cur.dir = line.substring(4);
-            else if (line.startsWith("FLAGS=")) {
+            } else if (line.startsWith("DIR=")) {
+                cur.dir = line.substring(4);
+            } else if (line.startsWith("FLAGS=")) {
                 String flags = line.substring(6);
                 cur.disabled = flags.contains("D");
                 cur.removePending = flags.contains("R");
@@ -232,7 +232,15 @@ final class ModuleManager {
         }
     }
 
+    /** Only accept real module directories; never let a forged record reach root shell paths. */
+    private static boolean validDir(String dir) {
+        final String root = "/data/adb/modules/";
+        return dir != null && dir.startsWith(root) && dir.length() > root.length()
+                && !dir.contains("\n") && !dir.contains("..");
+    }
+
     static boolean setEnabled(ModuleInfo m, boolean enabled) {
+        if (m == null || !validDir(m.dir)) return false;
         String cmd = enabled
                 ? "rm -f " + Shell.quote(m.dir + "/disable")
                 : "touch " + Shell.quote(m.dir + "/disable");
@@ -241,11 +249,13 @@ final class ModuleManager {
     }
 
     static boolean markRemove(ModuleInfo m) {
+        if (m == null || !validDir(m.dir)) return false;
         Shell.Result r = Shell.run("touch " + Shell.quote(m.dir + "/remove"), 15000L);
         return r.ok();
     }
 
     static Shell.Result runAction(ModuleInfo m) {
+        if (m == null || !validDir(m.dir)) return new Shell.Result(-1, "模块目录无效");
         return Shell.run("cd " + Shell.quote(m.dir) + " && [ -f action.sh ] && sh action.sh", 120000L);
     }
 
@@ -260,9 +270,11 @@ final class ModuleManager {
         List<String[]> attempts = new ArrayList<>();
         String z = Shell.quote(zip.getAbsolutePath());
 
-        if (!info.magiskPath.isEmpty()) attempts.add(new String[]{"Magisk", info.magiskPath + " --install-module " + z});
-        if (!info.ksudPath.isEmpty()) attempts.add(new String[]{"KernelSU", info.ksudPath + " module install " + z});
-        if (!info.apdPath.isEmpty()) attempts.add(new String[]{"APatch", info.apdPath + " module install " + z});
+        // Backend paths can come from `command -v`; quote them so a path with spaces or
+        // shell metacharacters cannot alter the root command.
+        if (!info.magiskPath.isEmpty()) attempts.add(new String[]{"Magisk", Shell.quote(info.magiskPath) + " --install-module " + z});
+        if (!info.ksudPath.isEmpty()) attempts.add(new String[]{"KernelSU", Shell.quote(info.ksudPath) + " module install " + z});
+        if (!info.apdPath.isEmpty()) attempts.add(new String[]{"APatch", Shell.quote(info.apdPath) + " module install " + z});
         if (info.magiskPath.isEmpty()) attempts.add(new String[]{"Magisk", "magisk --install-module " + z});
         if (info.ksudPath.isEmpty()) attempts.add(new String[]{"KernelSU", "ksud module install " + z});
         if (info.apdPath.isEmpty()) attempts.add(new String[]{"APatch", "apd module install " + z});
@@ -290,9 +302,7 @@ final class ModuleManager {
                 || s.contains("install failed")
                 || s.contains("failed to install")
                 || s.contains("not a valid module")
-                || s.contains("module.prop not found")
-                || s.contains("unsupported")
-                || s.contains("no such file");
+                || s.contains("module.prop not found");
     }
 
     static File iconFile(Context c, String id) {

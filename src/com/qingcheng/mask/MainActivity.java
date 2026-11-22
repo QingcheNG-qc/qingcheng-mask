@@ -7,6 +7,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -62,7 +63,9 @@ public class MainActivity extends Activity {
         void dismiss();
     }
 
-    final RootManager rootManager = new RootManager(this);
+    // Must be created after Activity.attach(): calling getApplicationContext() from a
+    // field initializer happens during construction and throws NPE on mBase.
+    RootManager rootManager;
     RootManager.Info rootInfo;
     boolean rootLoading;
     int tab = -1;
@@ -87,9 +90,20 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        rootManager = new RootManager(getApplicationContext());
         AppUi.applyBars(this);
         route();
-        if (!StealthManager.isStealth(this)) reloadRoot();
+        if (!StealthManager.isStealth(this)) {
+            reloadRoot();
+            autoCheckUpdate(); // silent background check; only prompts when a newer release exists
+            // Ask only in normal mode: a system permission dialog above the fake gate would
+            // reveal the real app name. Secret-code notifications are a fallback, not required.
+            if (android.os.Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7788);
+            }
+        }
     }
 
     @Override
@@ -126,8 +140,11 @@ public class MainActivity extends Activity {
             try {
                 for (AlertDialog d : progressDialogs) if (d.isShowing()) d.dismiss();
                 progressDialogs.clear();
+                for (AlertDialog d : overlayDialogs) if (d.isShowing()) d.dismiss();
+                overlayDialogs.clear();
             } catch (Exception ignored) {
             }
+            updateCancelToken++; // invalidate any in-flight update download/install callback
             showFakeGate();
         } else {
             showMain();
@@ -528,7 +545,7 @@ public class MainActivity extends Activity {
             bootCallback = null;
             if (cb == null) return;
             final String sourceName = displayName(uri);
-            showProgress("准备镜像", "正在读取 " + sourceName + "…");
+            showProgress("准备镜像", "正在读取 " + (sourceName == null ? "镜像" : sourceName) + "…");
             runBg(new Runnable() {
                 @Override
                 public void run() {
@@ -591,8 +608,10 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) {
         }
+        // Never fabricate a trustworthy-looking name: an unknown image must be forced
+        // through the partition picker instead of silently assumed to be boot.
         String last = uri.getLastPathSegment();
-        return last == null || last.isEmpty() ? "boot.img" : last;
+        return last == null || last.isEmpty() ? null : last;
     }
 
     private void copyUri(Uri uri, File out) throws Exception {
@@ -656,7 +675,7 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 final ModuleManager.InstallResult r = ModuleManager.install(MainActivity.this, info, file);
-                dismissProgress();
+                ph.dismiss(); // only this operation's dialog, never other active progress dialogs
                 LogStore.add(MainActivity.this, "安装模块 " + zi.id + "："
                         + (r.ok ? "成功（" + r.backend + "）" : "失败"));
                 post(new Runnable() {
@@ -698,7 +717,7 @@ public class MainActivity extends Activity {
                             });
                         }
                     });
-                    dismissProgress();
+                    ph.dismiss();
                     final File file = f;
                     post(new Runnable() {
                         @Override
@@ -708,7 +727,7 @@ public class MainActivity extends Activity {
                         }
                     });
                 } catch (final Exception e) {
-                    dismissProgress();
+                    ph.dismiss();
                     post(new Runnable() {
                         @Override
                         public void run() {
@@ -866,17 +885,150 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------
+    // Update check (Gitee releases)
+    // ------------------------------------------------------------------
+
+    /** Called once per launch; network work is off the UI thread and failures are silent. */
+    void autoCheckUpdate() {
+        runBg(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    final UpdateManager.Info info = UpdateManager.check();
+                    if (!UpdateManager.newer(info.version)) return;
+                    SharedPreferences sp = getSharedPreferences("qingcheng_update", MODE_PRIVATE);
+                    long last = sp.getLong(info.version, 0L);
+                    if (System.currentTimeMillis() - last < 24L * 60 * 60 * 1000) return;
+                    sp.edit().putLong(info.version, System.currentTimeMillis()).apply();
+                    post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (alive() && !StealthManager.isStealth(MainActivity.this)) {
+                                UpdateManager.prompt(MainActivity.this, info);
+                            }
+                        }
+                    });
+                } catch (Exception ignored) {
+                    // Offline / Gitee unavailable: never disturb normal use.
+                }
+            }
+        });
+    }
+
+    void startUpdateDownload(final UpdateManager.Info info) {
+        if (downloadingUpdate || StealthManager.isStealth(this)) return;
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
+                    .setTitle("需要安装未知应用权限")
+                    .setMessage("Android 8 及以上需要允许本应用安装 APK。请在设置中开启“允许安装未知应用”后重试。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("去设置", new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, int which) {
+                            try {
+                                Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                        Uri.parse("package:" + getPackageName()));
+                                startActivity(i);
+                            } catch (Exception e) {
+                                toast("无法打开安装权限设置");
+                            }
+                        }
+                    }).create();
+            trackDialog(d);
+            d.show();
+            return;
+        }
+        downloadingUpdate = true;
+        final int token = updateCancelToken;
+        final ProgressHandle ph = showUpdateProgress("下载更新", "正在连接 Gitee 发布页…");
+        runBg(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    final File apk = UpdateManager.download(MainActivity.this, info,
+                            new UpdateManager.Progress() {
+                                @Override
+                                public void onProgress(final String message) {
+                                    post(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            ph.setMessage(message);
+                                        }
+                                    });
+                                }
+                            });
+                    ph.dismiss();
+                    post(new Runnable() {
+                        @Override
+                        public void run() {
+                            downloadingUpdate = false;
+                            if (token == updateCancelToken && alive()
+                                    && !StealthManager.isStealth(MainActivity.this)) {
+                                installUpdateApk(apk);
+                            }
+                        }
+                    });
+                } catch (final Exception e) {
+                    ph.dismiss();
+                    post(new Runnable() {
+                        @Override
+                        public void run() {
+                            downloadingUpdate = false;
+                            if (token == updateCancelToken && alive()
+                                    && !StealthManager.isStealth(MainActivity.this)) {
+                                showText("更新失败",
+                                        e.getMessage() == null ? "下载失败" : e.getMessage());
+                            }
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private void installUpdateApk(File apk) {
+        if (StealthManager.isStealth(this)) return;
+        if (apk == null || !apk.isFile()) {
+            toast("更新包不存在");
+            return;
+        }
+        Uri uri = Uri.parse("content://" + ApkProvider.AUTHORITY + "/" + apk.getName());
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(uri, "application/vnd.android.package-archive");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(i);
+        } catch (Exception e) {
+            showText("无法安装更新", e.getMessage() == null ? "系统拒绝了安装请求" : e.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Dialogs, clipboard and misc helpers
     // ------------------------------------------------------------------
 
     private final java.util.List<AlertDialog> progressDialogs =
             new java.util.concurrent.CopyOnWriteArrayList<AlertDialog>();
+    /** Normal dialogs and update dialogs must never survive a switch into stealth mode. */
+    private final java.util.List<AlertDialog> overlayDialogs =
+            new java.util.concurrent.CopyOnWriteArrayList<AlertDialog>();
+    private volatile int updateCancelToken;
+    private boolean downloadingUpdate;
 
     boolean alive() {
         return !isFinishing() && !isDestroyed();
     }
 
     ProgressHandle showProgress(String title, String message) {
+        return showProgress(title, message, true);
+    }
+
+    /** Update downloads use their own handle: other operations' global dismiss must not close it. */
+    ProgressHandle showUpdateProgress(String title, String message) {
+        return showProgress(title, message, false);
+    }
+
+    private ProgressHandle showProgress(String title, String message, final boolean tracked) {
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
@@ -894,13 +1046,14 @@ public class MainActivity extends Activity {
                 .setView(box)
                 .setCancelable(false)
                 .create();
+        final java.util.List<AlertDialog> owner = tracked ? progressDialogs : overlayDialogs;
         dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override
             public void onDismiss(DialogInterface d) {
-                progressDialogs.remove(dialog);
+                owner.remove(dialog);
             }
         });
-        progressDialogs.add(dialog);
+        owner.add(dialog);
         dialog.show();
         return new ProgressHandle() {
             @Override
@@ -953,16 +1106,18 @@ public class MainActivity extends Activity {
         sv.setPadding(AppUi.dp(this, 20), AppUi.dp(this, 8),
                 AppUi.dp(this, 20), AppUi.dp(this, 8));
         sv.addView(t);
-        new AlertDialog.Builder(this, R.style.QcDialog)
+        AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
                 .setTitle(title)
                 .setView(sv)
                 .setPositiveButton("关闭", null)
-                .show();
+                .create();
+        trackDialog(d);
+        d.show();
     }
 
     void confirm(String title, String message, final Runnable yes) {
         if (!alive()) return;
-        new AlertDialog.Builder(this, R.style.QcDialog)
+        AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
                 .setTitle(title)
                 .setMessage(message)
                 .setNegativeButton("取消", null)
@@ -971,7 +1126,20 @@ public class MainActivity extends Activity {
                     public void onClick(DialogInterface dialog, int which) {
                         yes.run();
                     }
-                }).show();
+                }).create();
+        trackDialog(d);
+        d.show();
+    }
+
+    /** Register a normal dialog so switching into stealth can dismiss it. */
+    void trackDialog(final AlertDialog dialog) {
+        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface d) {
+                overlayDialogs.remove(dialog);
+            }
+        });
+        overlayDialogs.add(dialog);
     }
 
     void copy(String text) {

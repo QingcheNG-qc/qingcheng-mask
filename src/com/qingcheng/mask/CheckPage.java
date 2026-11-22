@@ -56,6 +56,8 @@ final class CheckPage implements MainActivity.Page {
     }
 
     private void render() {
+        if (col == null) return;
+        col.removeAllViews(); // render() is also called directly after async loads; always redraw from scratch
         renderHeader();
         renderSummary();
         renderActions();
@@ -373,7 +375,7 @@ final class CheckPage implements MainActivity.Page {
 
     private String buildReport(RootManager.Info info, List<Item> result) {
         StringBuilder sb = new StringBuilder();
-        sb.append("倾城 1.0.0 · 环境自查报告\n");
+        sb.append("倾城 ").append(UpdateManager.VERSION).append(" · 环境自查报告\n");
         sb.append("时间：").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
                 java.util.Locale.US).format(new java.util.Date())).append('\n');
         sb.append("设备：").append(info == null ? "未知" : info.model).append('\n');

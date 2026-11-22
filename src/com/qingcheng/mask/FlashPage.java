@@ -62,6 +62,8 @@ final class FlashPage implements MainActivity.Page {
     }
 
     private void render() {
+        if (col == null) return;
+        col.removeAllViews(); // render() is also called directly after async loads; always redraw from scratch
         renderHeader();
         renderEngine();
         renderDevice();
@@ -215,13 +217,11 @@ final class FlashPage implements MainActivity.Page {
 
     /** SHA-256 of the generated image so the user can verify it after pulling to a PC. */
     private static String sha256(java.io.File f) {
-        try {
+        try (java.io.InputStream in = new java.io.FileInputStream(f)) {
             java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
-            java.io.InputStream in = new java.io.FileInputStream(f);
             byte[] buf = new byte[16384];
             int n;
             while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
-            in.close();
             byte[] d = md.digest();
             StringBuilder sb = new StringBuilder();
             for (byte b : d) sb.append(String.format("%02x", b & 0xff));
@@ -258,7 +258,7 @@ final class FlashPage implements MainActivity.Page {
         final String[] parts = new String[]{"boot", "init_boot", "vendor_boot"};
         new AlertDialog.Builder(a)
                 .setTitle("确认目标分区")
-                .setMessage("无法从文件名「" + sourceName + "」判断这是哪个启动分区。"
+                .setMessage("无法从文件名「" + (sourceName == null ? "未知" : sourceName) + "」判断这是哪个启动分区。"
                         + "\n\n刷错分区会导致设备无法启动。请选择该镜像原本所属的分区：")
                 .setItems(parts, new DialogInterface.OnClickListener() {
                     @Override
@@ -297,7 +297,7 @@ final class FlashPage implements MainActivity.Page {
                         a.pickBootImg(new MainActivity.BootCallback() {
                             @Override
                             public void onFile(final java.io.File file, String sourceName) {
-                                final String name = sourceName == null ? "boot.img" : sourceName;
+                                final String name = sourceName; // null forces the partition picker
                                 resolvePartition(name, new PartitionCallback() {
                                     @Override public void onPartition(final String part) {
                                         a.showProgress(title, "正在注入 " + part + "…");
@@ -528,7 +528,7 @@ final class FlashPage implements MainActivity.Page {
                         a.pickBootImg(new MainActivity.BootCallback() {
                             @Override
                             public void onFile(final java.io.File file, String sourceName) {
-                                final String name = sourceName == null ? "boot.img" : sourceName;
+                                final String name = sourceName; // null forces the partition picker
                                 // No filename-based blocking: inspect the image and route automatically.
                                 // But the target partition must be explicit, never a silent default.
                                 resolvePartition(name, new PartitionCallback() {
@@ -686,7 +686,8 @@ final class FlashPage implements MainActivity.Page {
 
         String[][] rows = new String[][]{
                 {"机型", empty(dev.model) ? "读取中…" : dev.brand + " " + dev.model},
-                {"Android", empty(dev.android) ? "—" : dev.android + "（安全补丁 " + empty(dev.patch) + "）"},
+                {"Android", empty(dev.android) ? "—" : dev.android
+                        + (empty(dev.patch) ? "" : "（安全补丁 " + dev.patch + "）")},
                 {"内核", empty(dev.kernel) ? "—" : KernelCompat.display(dev.kernel)},
                 {"A/B 槽位", empty(dev.slot) ? "非 A/B 或未知" : "当前 " + dev.slot},
                 {"动态分区", "1".equals(dev.dynamic) ? "是" : "否 / 未知"},

@@ -57,6 +57,22 @@ final class Shell {
         return "'" + value.replace("'", "'\\''") + "'";
     }
 
+    /** Process.isAlive()/destroyForcibly() are API 26+ but minSdk is 24. */
+    static boolean alive(Process p) {
+        if (android.os.Build.VERSION.SDK_INT >= 26) return p.isAlive();
+        try {
+            p.exitValue();
+            return false;
+        } catch (IllegalThreadStateException e) {
+            return true;
+        }
+    }
+
+    static void kill(Process p) {
+        if (android.os.Build.VERSION.SDK_INT >= 26) p.destroyForcibly();
+        else p.destroy();
+    }
+
     private static Result exec(String[] command, long timeoutMs) {
         return exec(command, null, timeoutMs);
     }
@@ -88,14 +104,14 @@ final class Shell {
                         return;
                     }
                     if (done.get()) return;
-                    if (fp.isAlive()) fp.destroy();
+                    if (alive(fp)) fp.destroy();
                     try {
                         Thread.sleep(1500L);
                     } catch (InterruptedException ignored) {
                         return;
                     }
                     if (done.get()) return;
-                    if (fp.isAlive()) fp.destroyForcibly();
+                    if (alive(fp)) kill(fp);
                     try {
                         pipe[0].close();
                     } catch (Exception ignored) {
@@ -129,7 +145,7 @@ final class Shell {
                 } catch (Exception ignored) {
                 }
             }
-            if (p != null && p.isAlive()) p.destroyForcibly();
+            if (p != null && alive(p)) kill(p);
         }
     }
 }

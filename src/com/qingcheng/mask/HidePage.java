@@ -39,6 +39,8 @@ final class HidePage implements MainActivity.Page {
     }
 
     private void render() {
+        if (col == null) return;
+        col.removeAllViews(); // render() is also called directly after async loads; always redraw from scratch
         renderHeader();
         renderOneTap();
         if (a.root() == null || !a.root().granted) {
@@ -170,6 +172,7 @@ final class HidePage implements MainActivity.Page {
             LinearLayout actions = AppUi.row(a);
             TextView config = AppUi.smallAction(a, s != null && s.configured ? "重新配置" : "配置",
                     AppUi.ACCENT);
+            config.setEnabled(!applying); // no concurrent writes while 一键隐藏 is running
             config.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -179,6 +182,7 @@ final class HidePage implements MainActivity.Page {
             actions.addView(config);
             if (s != null && !s.modulePresent && index != 3) {
                 TextView install = AppUi.smallAction(a, "安装模块", AppUi.MUTED);
+                install.setEnabled(!applying);
                 install.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -319,11 +323,11 @@ final class HidePage implements MainActivity.Page {
                     }
                 }, info);
                 a.dismissProgress();
-                applying = false;
                 final HideManager.Result result = r;
                 a.post(new Runnable() {
                     @Override
                     public void run() {
+                        applying = false; // reset on UI thread so buttons are enabled with the redraw
                         render();
                         loadStatus();
                         a.showText(result.ok ? "隐藏配置完成" : "隐藏配置部分完成",
@@ -335,6 +339,7 @@ final class HidePage implements MainActivity.Page {
     }
 
     private void runStep(final int index) {
+        if (applying) return; // never write the same config files concurrently with 一键隐藏
         final RootManager.Info info = a.root();
         if (info == null || !info.granted) {
             a.toast("请先授予 Root 权限");

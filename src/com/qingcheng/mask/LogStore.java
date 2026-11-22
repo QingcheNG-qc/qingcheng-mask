@@ -38,13 +38,11 @@ final class LogStore {
     static String read(Context c) {
         File f = new File(c.getFilesDir(), "qingcheng.log");
         if (!f.exists()) return "暂无操作日志。";
-        try {
-            FileInputStream in = new FileInputStream(f);
+        try (FileInputStream in = new FileInputStream(f)) {
             byte[] data = new byte[(int) f.length()];
             int off = 0;
             int n;
             while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) off += n;
-            in.close();
             String s = new String(data, 0, off, "UTF-8");
             return s.length() == 0 ? "暂无操作日志。" : s;
         } catch (Exception e) {

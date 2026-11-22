@@ -3,7 +3,7 @@
 # APatch Boot Image Patcher
 #######################################################################################
 #
-# Usage: boot_patch.sh <superkey> <bootimage> [ARGS_PASS_TO_KPTOOLS]
+# Usage: boot_patch.sh <superkey> <bootimage> <flash_to_device:true|false> [ARGS_PASS_TO_KPTOOLS]
 #
 # This script should be placed in a directory with the following files:
 #
@@ -30,7 +30,7 @@ echo "****************************"
 SUPERKEY="$1"
 BOOTIMAGE=$2
 FLASH_TO_DEVICE=$3
-shift 2
+shift 3
 
 [ -z "$SUPERKEY" ] && { >&2 echo "- SuperKey empty!"; exit 1; }
 [ -e "$BOOTIMAGE" ] || { >&2 echo "- $BOOTIMAGE does not exist!"; exit 1; }
@@ -48,7 +48,7 @@ patch_rc=$?
 set +x
   if [ $patch_rc -ne 0 ]; then
     >&2 echo "- Unpack error: $patch_rc"
-    exit $?
+    exit $patch_rc
   fi
 fi
 
@@ -56,7 +56,7 @@ if [ ! $(./kptools -i kernel -f | grep CONFIG_KALLSYMS=y) ]; then
 	echo "- Patcher has Aborted!"
 	echo "- APatch requires CONFIG_KALLSYMS to be Enabled."
 	echo "- But your kernel seems NOT enabled it."
-	exit 0
+	exit 1
 fi
 
 if [  $(./kptools -i kernel -l | grep patched=false) ]; then
@@ -78,11 +78,12 @@ set +x
 
 if [ $patch_rc -ne 0 ]; then
   >&2 echo "- Patch kernel error: $patch_rc"
-  exit $?
+  exit $patch_rc
 fi
 
 echo "- Repacking boot image"
 ./kptools repack "$BOOTIMAGE"
+repack_rc=$?
 
 if [ ! $(./kptools -i kernel.ori -f | grep CONFIG_KALLSYMS_ALL=y) ]; then
 	echo "- Detected CONFIG_KALLSYMS_ALL is not set!"
@@ -90,9 +91,9 @@ if [ ! $(./kptools -i kernel.ori -f | grep CONFIG_KALLSYMS_ALL=y) ]; then
 	echo "- Make sure you have original boot image backup."
 fi
 
-if [ $? -ne 0 ]; then
-  >&2 echo "- Repack error: $?"
-  exit $?
+if [ $repack_rc -ne 0 ]; then
+  >&2 echo "- Repack error: $repack_rc"
+  exit $repack_rc
 fi
 
 if [ "$FLASH_TO_DEVICE" = "true" ]; then
@@ -100,9 +101,10 @@ if [ "$FLASH_TO_DEVICE" = "true" ]; then
   if [ -b "$BOOTIMAGE" ] || [ -c "$BOOTIMAGE" ] && [ -f "new-boot.img" ]; then
     echo "- Flashing new boot image"
     flash_image new-boot.img "$BOOTIMAGE"
-    if [ $? -ne 0 ]; then
-      >&2 echo "- Flash error: $?"
-      exit $?
+    flash_rc=$?
+    if [ $flash_rc -ne 0 ]; then
+      >&2 echo "- Flash error: $flash_rc"
+      exit $flash_rc
     fi
   fi
 
