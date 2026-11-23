@@ -244,9 +244,10 @@ final class RootManager {
         PackageManager pm = ctx.getPackageManager();
         for (String[] pair : KNOWN_MANAGERS) {
             try {
-                ApplicationInfo ai = pm.getApplicationInfo(pair[0], 0);
-                String label = pm.getApplicationLabel(ai).toString();
-                out.add(new String[]{pair[0], label == null || label.length() == 0 ? pair[1] : label});
+                pm.getApplicationInfo(pair[0], 0);
+                // Keep the canonical label here: refineBackend() matches against these names.
+                // A device-localized or user-renamed app label would break backend detection.
+                out.add(new String[]{pair[0], pair[1]});
             } catch (Exception ignored) {
             }
         }

@@ -264,7 +264,7 @@ final class ModuleManager {
         if (zip == null || !zip.isFile()) {
             return new InstallResult(false, "安装包不存在。", "");
         }
-        if (!info.granted) {
+        if (info == null || !info.granted) {
             return new InstallResult(false, "尚未获得 Root 授权，无法安装模块。", "");
         }
         List<String[]> attempts = new ArrayList<>();

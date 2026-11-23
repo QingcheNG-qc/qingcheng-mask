@@ -72,9 +72,9 @@ public class MainActivity extends Activity {
 
     private FrameLayout stage;
     private LinearLayout nav;
-    private final TextView[] navIcons = new TextView[6];
-    private final TextView[] navLabels = new TextView[6];
-    private final Page[] pages = new Page[6];
+    private final TextView[] navIcons = new TextView[4];
+    private final TextView[] navLabels = new TextView[4];
+    private final Page[] pages = new Page[4];
 
     private ZipCallback zipCallback;
     private BootCallback bootCallback;
@@ -84,8 +84,8 @@ public class MainActivity extends Activity {
     private int unlockTaps;
     private long lastUnlockTap;
 
-    private static final String[] NAV_ICONS = new String[]{"◆", "▤", "◈", "✓", "⚙", "↯"};
-    private static final String[] NAV_LABELS = new String[]{"首页", "模块", "隐藏", "检测", "刷机", "设置"};
+    private static final String[] NAV_ICONS = new String[]{"◆", "▤", "◈", "⚙"};
+    private static final String[] NAV_LABELS = new String[]{"面具", "模块", "功能", "设置"};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -96,13 +96,6 @@ public class MainActivity extends Activity {
         if (!StealthManager.isStealth(this)) {
             reloadRoot();
             autoCheckUpdate(); // silent background check; only prompts when a newer release exists
-            // Ask only in normal mode: a system permission dialog above the fake gate would
-            // reveal the real app name. Secret-code notifications are a fallback, not required.
-            if (android.os.Build.VERSION.SDK_INT >= 33
-                    && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7788);
-            }
         }
     }
 
@@ -170,6 +163,9 @@ public class MainActivity extends Activity {
         setContentView(root);
         if (tab < 0) tab = 0;
         switchTab(tab);
+        // The first launch may have been in stealth mode, where Root detection is skipped.
+        // Detect it as soon as the real UI is shown so no page stays stuck on "未授权".
+        if (rootInfo == null && !rootLoading) reloadRoot();
     }
 
     private LinearLayout buildNav() {
@@ -181,7 +177,7 @@ public class MainActivity extends Activity {
         bar.setBackground(AppUi.solid(this, 0xFF111119, 0, AppUi.LINE));
         bar.setElevation(AppUi.dp(this, 12));
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < NAV_ICONS.length; i++) {
             final int index = i;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
@@ -212,9 +208,9 @@ public class MainActivity extends Activity {
     }
 
     void switchTab(int index) {
-        if (index < 0 || index > 5 || stage == null) return;
+        if (index < 0 || index >= NAV_ICONS.length || stage == null) return;
         tab = index;
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < NAV_ICONS.length; i++) {
             int color = i == index ? AppUi.ACCENT : AppUi.FAINT;
             if (navIcons[i] != null) navIcons[i].setTextColor(color);
             if (navLabels[i] != null) navLabels[i].setTextColor(color);
@@ -231,20 +227,30 @@ public class MainActivity extends Activity {
         page.refresh();
     }
 
+    /** Open the Functions page and select a sub-tab (0 = one-tap hide, 1 = self-check). */
+    void openFunctions(int subTab) {
+        switchTab(2);
+        Page p = pages[2];
+        if (p instanceof FunctionsPage) ((FunctionsPage) p).focus(subTab);
+    }
+
+    /** Trigger the existing one-tap hide configuration pipeline from the mask page. */
+    void runOneTapHide() {
+        switchTab(2);
+        Page p = pages[2];
+        if (p instanceof FunctionsPage) ((FunctionsPage) p).runHide();
+    }
+
     private Page createPage(int index) {
         switch (index) {
             case 1:
                 return new ModulesPage(this);
             case 2:
-                return new HidePage(this);
+                return new FunctionsPage(this);
             case 3:
-                return new CheckPage(this);
-            case 4:
-                return new FlashPage(this);
-            case 5:
                 return new SettingsPage(this);
             default:
-                return new HomePage(this);
+                return new MaskPage(this);
         }
     }
 
@@ -415,6 +421,9 @@ public class MainActivity extends Activity {
                 });
             }
         });
+        // This dialog is intentionally allowed above the fake gate; still track it so a
+        // later route/dismiss pass never leaves a stale window behind.
+        trackDialog(d);
         d.show();
         try {
             d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
@@ -442,7 +451,7 @@ public class MainActivity extends Activity {
         input.setBackground(AppUi.solid(this, AppUi.SURFACE_SOFT, 12, AppUi.LINE));
         input.setPadding(AppUi.dp(this, 12), AppUi.dp(this, 10),
                 AppUi.dp(this, 12), AppUi.dp(this, 10));
-        new AlertDialog.Builder(this, R.style.QcDialog)
+        AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
                 .setTitle("设置越狱密码")
                 .setView(input)
                 .setNegativeButton("取消", null)
@@ -453,7 +462,8 @@ public class MainActivity extends Activity {
                         StealthManager.setPassword(MainActivity.this, p);
                         toast("越狱密码已更新");
                     }
-                }).show();
+                }).create();
+        trackAndShow(d);
     }
 
     // ------------------------------------------------------------------
@@ -512,14 +522,14 @@ public class MainActivity extends Activity {
             final ZipCallback cb = zipCallback;
             zipCallback = null;
             if (cb == null) return;
-            showProgress("准备模块", "正在读取安装包…");
+            final ProgressHandle ph = showProgress("准备模块", "正在读取安装包…");
             runBg(new Runnable() {
                 @Override
                 public void run() {
                     try {
                         File f = new File(getCacheDir(), "picked_module.zip");
                         copyUri(uri, f);
-                        dismissProgress();
+                        ph.dismiss();
                         if (cb != null) {
                             final File file = f;
                             post(new Runnable() {
@@ -530,7 +540,7 @@ public class MainActivity extends Activity {
                             });
                         }
                     } catch (final Exception e) {
-                        dismissProgress();
+                        ph.dismiss();
                         post(new Runnable() {
                             @Override
                             public void run() {
@@ -545,14 +555,15 @@ public class MainActivity extends Activity {
             bootCallback = null;
             if (cb == null) return;
             final String sourceName = displayName(uri);
-            showProgress("准备镜像", "正在读取 " + (sourceName == null ? "镜像" : sourceName) + "…");
+            final ProgressHandle ph = showProgress("准备镜像",
+                    "正在读取 " + (sourceName == null ? "镜像" : sourceName) + "…");
             runBg(new Runnable() {
                 @Override
                 public void run() {
                     try {
                         File f = new File(getCacheDir(), "picked_boot.img");
                         copyUri(uri, f);
-                        dismissProgress();
+                        ph.dismiss();
                         final File file = f;
                         post(new Runnable() {
                             @Override
@@ -561,7 +572,7 @@ public class MainActivity extends Activity {
                             }
                         });
                     } catch (final Exception e) {
-                        dismissProgress();
+                        ph.dismiss();
                         post(new Runnable() {
                             @Override
                             public void run() {
@@ -633,6 +644,7 @@ public class MainActivity extends Activity {
     }
 
     void installModuleFile(final File file, String source) {
+        if (StealthManager.isStealth(this)) return; // never install behind the fake gate
         final RootManager.Info info = rootInfo;
         if (info == null || !info.granted) {
             showText("需要 Root", "安装模块需要 Magisk / KernelSU / APatch 提供的 Root 授权。\n\n"
@@ -656,7 +668,7 @@ public class MainActivity extends Activity {
         msg.append("\n\n安装完成通常需要重启才能挂载。");
 
         final String message = msg.toString();
-        new AlertDialog.Builder(this, R.style.QcDialog)
+        AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
                 .setTitle("安装模块")
                 .setMessage(message)
                 .setNegativeButton("取消", null)
@@ -665,7 +677,8 @@ public class MainActivity extends Activity {
                     public void onClick(DialogInterface dialog, int which) {
                         doInstall(file, info, zi);
                     }
-                }).show();
+                }).create();
+        trackAndShow(d);
     }
 
     private void doInstall(final File file, final RootManager.Info info, final ModuleManager.ZipInfo zi) {
@@ -771,13 +784,14 @@ public class MainActivity extends Activity {
             row.addView(btn);
             box.addView(row);
         }
-        new AlertDialog.Builder(this, R.style.QcDialog)
+        AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
                 .setTitle("云端模块仓库")
                 .setView(new ScrollView(this) {{
                     addView(box);
                 }})
                 .setNegativeButton("关闭", null)
-                .show();
+                .create();
+        trackAndShow(d);
     }
 
     void showDetectTargets() {
@@ -807,13 +821,14 @@ public class MainActivity extends Activity {
             }
             box.addView(row);
         }
-        new AlertDialog.Builder(this, R.style.QcDialog)
+        AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
                 .setTitle("隐藏目标 · 20 个检测应用")
                 .setView(new ScrollView(this) {{
                     addView(box);
                 }})
                 .setNegativeButton("关闭", null)
-                .show();
+                .create();
+        trackAndShow(d);
     }
 
     void showShellDialog() {
@@ -881,6 +896,7 @@ public class MainActivity extends Activity {
                 });
             }
         });
+        trackDialog(d);
         d.show();
     }
 
@@ -1029,6 +1045,19 @@ public class MainActivity extends Activity {
     }
 
     private ProgressHandle showProgress(String title, String message, final boolean tracked) {
+        if (fakeGate) {
+            // A background operation finished after stealth was enabled. Never draw a dialog
+            // on top of the fake "app not installed" gate; callers still get a safe handle.
+            return new ProgressHandle() {
+                @Override
+                public void setMessage(String message) {
+                }
+
+                @Override
+                public void dismiss() {
+                }
+            };
+        }
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
@@ -1099,7 +1128,7 @@ public class MainActivity extends Activity {
     }
 
     void showText(String title, String body) {
-        if (!alive()) return;
+        if (!alive() || fakeGate) return;
         TextView t = AppUi.text(this, body == null ? "" : body, 12f, AppUi.TEXT, false);
         t.setTextIsSelectable(true);
         ScrollView sv = new ScrollView(this);
@@ -1116,7 +1145,7 @@ public class MainActivity extends Activity {
     }
 
     void confirm(String title, String message, final Runnable yes) {
-        if (!alive()) return;
+        if (!alive() || fakeGate) return;
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
                 .setTitle(title)
                 .setMessage(message)
@@ -1140,6 +1169,13 @@ public class MainActivity extends Activity {
             }
         });
         overlayDialogs.add(dialog);
+    }
+
+    /** Show a regular dialog and register it for the stealth cleanup pass. */
+    void trackAndShow(final AlertDialog dialog) {
+        if (dialog == null || !alive()) return;
+        trackDialog(dialog);
+        dialog.show();
     }
 
     void copy(String text) {

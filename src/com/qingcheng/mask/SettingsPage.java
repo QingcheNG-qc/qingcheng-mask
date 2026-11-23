@@ -16,6 +16,9 @@ final class SettingsPage implements MainActivity.Page {
     private final MainActivity a;
     private LinearLayout col;
     private boolean checkingUpdate;
+    private boolean hideStatusLoading;
+    private boolean suppressSwitch;
+    private Boolean selinuxHide;
 
     SettingsPage(MainActivity a) {
         this.a = a;
@@ -26,6 +29,7 @@ final class SettingsPage implements MainActivity.Page {
         col = AppUi.page(a);
         ScrollView sv = AppUi.scroll(a, col);
         render();
+        loadHideStatus();
         return sv;
     }
 
@@ -34,6 +38,29 @@ final class SettingsPage implements MainActivity.Page {
         if (col == null) return;
         col.removeAllViews();
         render();
+        loadHideStatus();
+    }
+
+    /** Cache the real SELinux hide state so the KSU-style switch starts in the right position. */
+    private void loadHideStatus() {
+        RootManager.Info info = a.root();
+        if (info == null || !info.granted || hideStatusLoading) return;
+        hideStatusLoading = true;
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                final HideManager.Status status = new HideManager(a).detect(a.root());
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        hideStatusLoading = false;
+                        if (!a.alive()) return;
+                        selinuxHide = status != null && status.available && status.selinuxHide;
+                        render();
+                    }
+                });
+            }
+        });
     }
 
     private void render() {
@@ -74,8 +101,8 @@ final class SettingsPage implements MainActivity.Page {
         card.addView(top);
 
         card.addView(AppUi.text(a, "开启后，再次进入倾城只会显示「应用未安装」伪装页；"
-                        + "模块、隐藏、检测页全部隐藏。桌面图标保持可见。\n\n"
-                        + "恢复：拨号 *#*#9527#*#*，或伪装页连点 7 次后输入密码。",
+                        + "模块、功能页全部隐藏。桌面图标保持可见。\n\n"
+                        + "恢复：在伪装页连点 7 次后输入密码（默认 qingcheng）。拨号盘密令已删除。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
@@ -136,17 +163,48 @@ final class SettingsPage implements MainActivity.Page {
         });
         r1.addView(read, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView sel = AppUi.smallAction(a, "SELinux hide", AppUi.ACCENT);
-        sel.setOnClickListener(new View.OnClickListener() {
+        TextView save = AppUi.smallAction(a, "保存特性", AppUi.ACCENT);
+        save.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                setKsuFeature("selinux_hide", 1);
+                ksuFeatures("保存 KSU 特性", "save");
             }
         });
-        r1.addView(sel, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
-                AppUi.dp(a, 8), 0, 0, 0));
+        r1.addView(save, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
         card.addView(r1, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+
+        // KSU-style switch: SELinux hide is now a real toggle, not a one-way button.
+        card.addView(AppUi.toggleRow(a, "隐藏 SL（SELinux hide）",
+                "开启后内核向检测应用报告原始 SELinux 状态；当前内核不支持时会自动跳过。",
+                selinuxHide != null && selinuxHide,
+                new android.widget.CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
+                        if (suppressSwitch) return;
+                        if (a.root() == null || !a.root().granted) {
+                            a.toast("请先授予 Root 权限");
+                            revertSwitch(button, !checked);
+                            return;
+                        }
+                        final boolean want = checked;
+                        final android.widget.CompoundButton sw = button;
+                        setKsuFeature("selinux_hide", want ? 1 : 0, new Runnable() {
+                            @Override
+                            public void run() {
+                                selinuxHide = want;
+                                render();
+                            }
+                        }, new Runnable() {
+                            @Override
+                            public void run() {
+                                revertSwitch(sw, !want);
+                            }
+                        });
+                    }
+                }), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
 
         LinearLayout r2 = AppUi.row(a);
         TextView umount = AppUi.smallAction(a, "Kernel umount", AppUi.ACCENT);
@@ -158,20 +216,19 @@ final class SettingsPage implements MainActivity.Page {
         });
         r2.addView(umount, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView save = AppUi.smallAction(a, "保存特性", AppUi.ACCENT);
-        save.setOnClickListener(new View.OnClickListener() {
+        TextView deny = AppUi.smallAction(a, "Magisk DenyList", AppUi.MUTED);
+        deny.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                ksuFeatures("保存 KSU 特性", "save");
+                runDenyList();
             }
         });
-        r2.addView(save, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
-                AppUi.dp(a, 8), 0, 0, 0));
+        r2.addView(deny, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
         card.addView(r2, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
 
-        LinearLayout r3 = AppUi.row(a);
-        TextView ap = AppUi.smallAction(a, "APatch 标记", AppUi.MUTED);
+        TextView ap = AppUi.smallAction(a, "写入 APatch KernelPatch 标记", AppUi.MUTED);
         ap.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -180,18 +237,7 @@ final class SettingsPage implements MainActivity.Page {
                         + "echo '已写入 /data/adb/ap/selinux_hide'");
             }
         });
-        r3.addView(ap, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView deny = AppUi.smallAction(a, "Magisk DenyList", AppUi.MUTED);
-        deny.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                runDenyList();
-            }
-        });
-        r3.addView(deny, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
-                AppUi.dp(a, 8), 0, 0, 0));
-        card.addView(r3, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+        card.addView(ap, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
         AppUi.add(col, card, 14);
     }
@@ -356,10 +402,11 @@ final class SettingsPage implements MainActivity.Page {
                         + "均依赖真实安装的模块；缺失会明确提示。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-        TextView secret = AppUi.text(a, "密令：*#*#9527#*#*", 11f, AppUi.ACCENT, true);
-        secret.setGravity(Gravity.CENTER);
-        secret.setPadding(0, AppUi.dp(a, 8), 0, 0);
-        card.addView(secret);
+        TextView pwd = AppUi.text(a, "恢复方式：伪装页连点 7 次后输入密码（默认 qingcheng）",
+                11f, AppUi.ACCENT, true);
+        pwd.setGravity(Gravity.CENTER);
+        pwd.setPadding(0, AppUi.dp(a, 8), 0, 0);
+        card.addView(pwd);
         AppUi.add(col, card, 14);
     }
 
@@ -372,7 +419,7 @@ final class SettingsPage implements MainActivity.Page {
         input.setPadding(AppUi.dp(a, 12), AppUi.dp(a, 10),
                 AppUi.dp(a, 12), AppUi.dp(a, 10));
         String current = CloudManager.base(a);
-        new AlertDialog.Builder(a, R.style.QcDialog)
+        AlertDialog outer = new AlertDialog.Builder(a, R.style.QcDialog)
                 .setTitle("云端仓库地址")
                 .setMessage("需要以 http:// 或 https:// 开头，并以 / 结尾。当前：\n" + current)
                 .setView(input)
@@ -394,7 +441,7 @@ final class SettingsPage implements MainActivity.Page {
                         }
                         final String s = s0.endsWith("/") ? s0 : s0 + "/";
                         if (s.startsWith("http://")) {
-                            new AlertDialog.Builder(a, R.style.QcDialog)
+                            AlertDialog warn = new AlertDialog.Builder(a, R.style.QcDialog)
                                     .setTitle("明文传输风险")
                                     .setMessage("http:// 可被同一网络监听并替换模块 ZIP，而模块脚本会以 Root 执行。仍要保存吗？")
                                     .setNegativeButton("取消", null)
@@ -403,12 +450,14 @@ final class SettingsPage implements MainActivity.Page {
                                         public void onClick(DialogInterface d, int w) {
                                             saveCloudBase(s);
                                         }
-                                    }).show();
+                                    }).create();
+                            a.trackAndShow(warn);
                             return;
                         }
                         saveCloudBase(s);
                     }
-                }).show();
+                }).create();
+        a.trackAndShow(outer);
     }
 
     private void saveCloudBase(String s) {
@@ -435,7 +484,20 @@ final class SettingsPage implements MainActivity.Page {
         runShell(title, cmd);
     }
 
+    /** Revert a KSU-style switch without re-entering its checked-change listener. */
+    private void revertSwitch(android.widget.CompoundButton sw, boolean value) {
+        if (sw == null) return;
+        suppressSwitch = true;
+        sw.setChecked(value);
+        suppressSwitch = false;
+    }
+
     private void setKsuFeature(final String name, final int value) {
+        setKsuFeature(name, value, null, null);
+    }
+
+    private void setKsuFeature(final String name, final int value, final Runnable onSuccess,
+                               final Runnable onNotApplied) {
         String cmd = ""
                 + "KSUD=''\n"
                 + "for p in /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/sevenk/ksud; do [ -x \"$p\" ] && KSUD=\"$p\" && break; done\n"
@@ -452,8 +514,19 @@ final class SettingsPage implements MainActivity.Page {
                 + "\"$KSUD\" feature get " + name + " 2>&1\n";
         runShell("设置 " + name, cmd, new ShellCallback() {
             @Override public void onResult(Shell.Result r) {
+                String out = r.out == null ? "" : r.out;
+                boolean skipped = out.contains("unsupported") || out.contains("managed")
+                        || out.contains("不受当前内核支持") || out.contains("已跳过");
                 LogStore.add(a, "设置内核特性 " + name + "=" + value
-                        + " → " + (r.ok() ? "成功" : "失败(exit " + r.code + ")"));
+                        + " → " + (skipped ? "已跳过" : r.ok() ? "成功" : "失败(exit " + r.code + ")"));
+                if (skipped) {
+                    a.toast("当前内核不支持或已由模块托管，已跳过");
+                    if (onNotApplied != null) onNotApplied.run();
+                } else if (r.ok()) {
+                    if (onSuccess != null) onSuccess.run();
+                } else if (onNotApplied != null) {
+                    onNotApplied.run();
+                }
             }
         });
     }
@@ -482,12 +555,12 @@ final class SettingsPage implements MainActivity.Page {
             if (cb != null) cb.onResult(new Shell.Result(-1, "无 Root 授权"));
             return;
         }
-        a.showProgress(title, "正在执行内核命令…");
+        final MainActivity.ProgressHandle ph = a.showProgress(title, "正在执行内核命令…");
         a.runBg(new Runnable() {
             @Override
             public void run() {
                 final Shell.Result r = Shell.run(cmd, 90000L);
-                a.dismissProgress();
+                ph.dismiss();
                 a.post(new Runnable() {
                     @Override
                     public void run() {

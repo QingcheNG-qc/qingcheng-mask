@@ -307,8 +307,8 @@ final class CheckPage implements MainActivity.Page {
         out.add(new Item("启动分区", !parts.isEmpty() ? OK : WARN,
                 parts.isEmpty() ? "未能读取 /dev/block/by-name（需要 Root）"
                         : parts + (dev.slotSuffix.isEmpty() ? "" : "\n当前槽位 " + dev.slotSuffix)
-                        + "\nKernelPatch 引擎只修 boot.img；"
-                        + (dev.hasInitBoot ? "本机有 init_boot（7KSU 的 LKM 路线才用它）"
+                        + "\n修补前必须确认目标分区，刷回时写回同一分区；"
+                        + (dev.hasInitBoot ? "本机有 init_boot（纯 ramdisk 时走独家 LKM 注入）"
                         : "本机无 init_boot")));
 
         out.add(new Item("KMI 映射", !"未知".equals(kmi) ? OK : WARN,
@@ -394,10 +394,11 @@ final class CheckPage implements MainActivity.Page {
     }
 
     private void showReportDialog() {
-        new AlertDialog.Builder(a, R.style.QcDialog)
+        AlertDialog d = new AlertDialog.Builder(a, R.style.QcDialog)
                 .setTitle("自查报告")
                 .setMessage(report.isEmpty() ? "请先运行自查" : report)
                 .setPositiveButton("关闭", null)
-                .show();
+                .create();
+        a.trackAndShow(d);
     }
 }

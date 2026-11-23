@@ -13,26 +13,22 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Kernel-level LKM patch engine extracted from the supplied 7KSU / 7kimisu APK.
+ * ARM64 ramdisk injector used by the Qingcheng exclusive patch (5.x / 6.x kernels).
  *
- * The bundled libksud.so is the real ARM64 ksud CLI (KernelSU user-space, Rust boot-patch code).
- * Its offline command can inject either its embedded sevenk.ko or a caller-supplied .ko into
- * boot / init_boot / vendor_boot ramdisks:
+ * The bundled libksud.so is the real ARM64 ksud CLI. Its offline boot-patch command injects a
+ * caller-supplied KMI-matched kernelpatch.ko into boot / init_boot / vendor_boot ramdisks:
  *
- *   ksud kernel boot-patch -b <image> -o <dir> --partition <part> [--kmi <kmi>] [--lkm <ko>]
+ *   ksud kernel boot-patch -b <image> -o <dir> --partition <part> --lkm <ko>
  *
- * Two modes are exposed:
- *   1) 7KSU embedded mode: compatible with boot / init_boot / vendor_boot, but root is granted by
- *      the 7KSU manager package.
- *   2) Qingcheng hybrid mode: pass our own KMI-matched kernelpatch.ko via --lkm, so root is
- *      unlocked by our own SuperKey. Experimental: whether the 7KSU ksuinit bootstrap will load a
- *      non-KernelSU module depends on the device/kernel; the log reports the exact result.
+ * Root is unlocked by the SuperKey compiled into our own kernelpatch.ko. The embedded sevenk.ko
+ * route is intentionally not exposed: this app must not create a root chain owned by another
+ * manager. The injector is only a tool; the kernel module and its key are Qingcheng's.
  */
 final class LkmPatchEngine {
 
     static final String[] KMIS = new String[]{
             "android12-5.10", "android13-5.10", "android13-5.15", "android14-5.15",
-            "android14-6.1", "android15-6.6", "android16-6.12", "android17-6.18"
+            "android14-6.1", "android15-6.6", "android16-6.12"
     };
 
     private LkmPatchEngine() {
@@ -73,12 +69,7 @@ final class LkmPatchEngine {
         return null;
     }
 
-    /** 7KSU embedded LKM (sevenk.ko) mode. */
-    static PatchEngine.Result patch(Context c, File image, String partition, String kmi) {
-        return patchInternal(c, image, partition, kmi, null, "qingcheng_7ksu");
-    }
-
-    /** Qingcheng hybrid: inject our own kernelpatch.ko with the 7KSU bootstrap. */
+    /** Qingcheng exclusive patch: inject our own KMI-matched kernelpatch.ko. */
     static PatchEngine.Result patchWithOwnKo(Context c, File image, String partition,
                                              String kernelRelease) {
         String ko = PatchEngine.matchKo(kernelRelease);
@@ -103,7 +94,7 @@ final class LkmPatchEngine {
     private static PatchEngine.Result patchInternal(Context c, File image, String partition,
                                                     String kmi, File ownKo, String prefix) {
         File exe = ksud(c);
-        if (exe == null) return new PatchEngine.Result(false, "缺少 7KSU LKM 引擎（需要 arm64 设备）", null);
+        if (exe == null) return new PatchEngine.Result(false, "缺少 ARM64 ramdisk 注入引擎（需要 arm64 设备）", null);
         if (image == null || !image.exists()) return new PatchEngine.Result(false, "镜像不存在", null);
         if (partition == null || partition.trim().isEmpty())
             return new PatchEngine.Result(false, "未确认目标分区，禁止修补（请显式选择 boot / init_boot / vendor_boot）", null);
@@ -167,12 +158,8 @@ final class LkmPatchEngine {
                 copy(patched, finalOut);
                 log.append("\n[完成] 镜像：").append(finalOut.getAbsolutePath()).append('\n');
                 log.append("目标分区：").append(part).append("（必须刷回同一分区）\n");
-                if (ownKo == null) {
-                    log.append("该镜像注入 7KSU sevenk.ko，Root 授权由 7KSU 管理器控制。\n");
-                } else {
-                    log.append("该镜像注入 ").append(ownKo.getName())
-                            .append("，Root 授权由倾城 SuperKey 控制。\n");
-                }
+                log.append("该镜像注入 ").append(ownKo.getName())
+                        .append("，Root 授权由倾城 SuperKey 控制。\n");
                 return new PatchEngine.Result(true, log.toString(), finalOut);
             }
             return fail(log, "修补失败：ksud 未成功执行或输出目录未生成有效镜像。请查看上方日志确认分区/KMI 参数。");
@@ -225,7 +212,7 @@ final class LkmPatchEngine {
         InputStream is = null;
         try {
             is = new FileInputStream(f);
-            byte[] m = new byte[8];
+            byte[] m = new byte[16];
             int n = 0;
             while (n < m.length) {
                 int r = is.read(m, n, m.length - n);
@@ -233,9 +220,8 @@ final class LkmPatchEngine {
                 n += r;
             }
             if (n < 8) return false;
-            String magic = new String(m, 0, 8, "US-ASCII");
-            return magic.equals("ANDROID!") || magic.startsWith("ANDROID")
-                    || magic.equals("VENDORBOOT");
+            String magic = new String(m, 0, n, "US-ASCII");
+            return magic.startsWith("ANDROID!") || magic.startsWith("VENDORBOOT");
         } catch (Exception e) {
             return false;
         } finally {

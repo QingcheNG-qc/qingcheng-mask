@@ -81,6 +81,9 @@ final class UpdateManager {
             if (info.version.isEmpty() || info.url == null || info.url.isEmpty()) {
                 throw new Exception("发布信息中没有可用安装包");
             }
+            if (info.sha256 == null || info.sha256.isEmpty()) {
+                throw new Exception("发布说明中缺少 SHA-256 校验值，已中止更新");
+            }
             return info;
         } finally {
             if (conn != null) conn.disconnect();

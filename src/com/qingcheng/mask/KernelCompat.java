@@ -28,6 +28,31 @@ final class KernelCompat {
         return m.group(1) + "." + m.group(2);
     }
 
+    /** Kernel major version, or -1 when it cannot be read. */
+    static int major(String kernelRelease) {
+        String v = majorMinor(kernelRelease);
+        if (v.isEmpty()) return -1;
+        int dot = v.indexOf('.');
+        if (dot <= 0) return -1;
+        try {
+            return Integer.parseInt(v.substring(0, dot));
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** 4.x and older use the FP (kptools kernel injection) route. */
+    static boolean isLegacyFamily(String kernelRelease) {
+        int major = major(kernelRelease);
+        return major > 0 && major <= 4;
+    }
+
+    /** 5.x / 6.x kernels can use the Qingcheng exclusive KMI patch. */
+    static boolean isModernFamily(String kernelRelease) {
+        int major = major(kernelRelease);
+        return major >= 5 && major <= 6;
+    }
+
     static String kmi(String kernelRelease) {
         String v = majorMinor(kernelRelease);
         if (v.isEmpty()) return "未知";

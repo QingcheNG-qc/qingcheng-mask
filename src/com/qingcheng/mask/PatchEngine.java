@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -38,6 +39,9 @@ final class PatchEngine {
             this.output = output;
         }
     }
+
+    /** Default SuperKey used by the fixed FP / exclusive boot-injection routes. */
+    static final String DEFAULT_SUPERKEY = "qingcheng123";
 
     private static final String[] KO_ASSETS = new String[]{
             "android12-5.10_kernelpatch.ko",
@@ -255,6 +259,120 @@ final class PatchEngine {
             return new Result(true, log.toString(), out);
         } catch (Exception e) {
             return fail(log, "异常：" + e.getMessage());
+        }
+    }
+
+    /** FP route for 4.x and older kernels: kptools kernel injection + repack. */
+    static Result fpPatch(Context c, File image, String partition, String kernelRelease) {
+        StringBuilder log = new StringBuilder();
+        log.append("[引擎] FP 修补方式 · 4 系及以下内核\n");
+        log.append("[内核] ")
+                .append(kernelRelease == null || kernelRelease.isEmpty() ? "未知" : kernelRelease)
+                .append(" · ").append(KernelCompat.kmi(kernelRelease)).append('\n');
+        log.append("[授权] 使用倾城固定 SuperKey。\n");
+        Result r = patchBoot(c, image, DEFAULT_SUPERKEY,
+                image == null ? "image" : image.getName(), partition);
+        log.append(r.log == null ? "" : r.log).append('\n');
+        if (!r.ok || r.output == null || !r.output.isFile() || r.output.length() == 0) {
+            return fail(log, "FP 修补未生成有效镜像，请查看上方日志。");
+        }
+        String magic = bootMagic(r.output);
+        if (!(magic.startsWith("ANDROID!") || magic.startsWith("VENDORBOOT"))) {
+            return fail(log, "输出文件魔数无效（" + (magic.isEmpty() ? "空" : magic)
+                    + "），已阻断，禁止刷入。");
+        }
+        log.append("[校验] 镜像魔数 ").append(magic).append("，大小 ")
+                .append(r.output.length()).append(" 字节\n");
+        String hash = sha256(r.output);
+        if (!hash.isEmpty()) log.append("[校验] SHA-256 ").append(hash).append('\n');
+        return new Result(true, log.toString(), r.output);
+    }
+
+    /**
+     * Qingcheng exclusive patch for 5.x / 6.x kernels.
+     *
+     * Upgraded route: pick a KMI-matched kernelpatch.ko, inject it into the chosen boot-family
+     * image with the bundled ARM64 ramdisk injector, then verify the output magic, size and
+     * SHA-256 before the result is accepted. The SuperKey is the one compiled into the .ko.
+     */
+    static Result exclusivePatch(Context c, File image, String partition, String kernelRelease) {
+        StringBuilder log = new StringBuilder();
+        int major = KernelCompat.major(kernelRelease);
+        if (!(major >= 5 && major <= 6)) {
+            return fail(log, "独家补丁仅适用于 5.x / 6.x 内核（当前："
+                    + (kernelRelease == null || kernelRelease.isEmpty() ? "未知" : kernelRelease)
+                    + "）。4.x 及更低内核请使用 FP 修补方式。");
+        }
+        String ko = matchKo(kernelRelease);
+        log.append("[引擎] 倾城独家补丁【进行大升级】 · 5/6 系\n");
+        log.append("[内核] ").append(kernelRelease).append(" · ").append(KernelCompat.kmi(kernelRelease)).append('\n');
+
+        Result r;
+        if (ko != null && lkmAvailable(kernelRelease)) {
+            boolean exact = koMatchesKernel(ko, kernelRelease);
+            log.append("[路线] 独家 KMI LKM 注入\n");
+            log.append("[模块] ").append(ko)
+                    .append(exact ? "（精确匹配）" : "（同内核小版本回退，请留意兼容性）").append('\n');
+            log.append("[授权] SuperKey 来自预编译 kernelpatch.ko，不是界面输入值。\n");
+            r = LkmPatchEngine.patchWithOwnKo(c, image, partition, kernelRelease);
+        } else {
+            // 5.x / 6.x kernels without a bundled KMI .ko still belong to the exclusive route.
+            // Fall back to boot injection instead of loading an unrelated module.
+            log.append("[路线] 无匹配预编译 .ko，改用独家 Boot 注入（不加载不匹配模块）\n");
+            log.append("[授权] 使用倾城固定 SuperKey。\n");
+            r = patchBoot(c, image, DEFAULT_SUPERKEY,
+                    image == null ? "image" : image.getName(), partition);
+        }
+        log.append(r.log == null ? "" : r.log).append('\n');
+        if (!r.ok || r.output == null || !r.output.isFile() || r.output.length() == 0) {
+            return fail(log, "独家补丁未生成有效镜像，请查看上方注入器日志。");
+        }
+        String magic = bootMagic(r.output);
+        if (!(magic.startsWith("ANDROID!") || magic.startsWith("VENDORBOOT"))) {
+            return fail(log, "输出文件魔数无效（" + (magic.isEmpty() ? "空" : magic)
+                    + "），已阻断，禁止刷入。");
+        }
+        String hash = sha256(r.output);
+        log.append("[校验] 镜像魔数 ").append(magic).append("，大小 ")
+                .append(r.output.length()).append(" 字节\n");
+        if (!hash.isEmpty()) log.append("[校验] SHA-256 ").append(hash).append('\n');
+        log.append("[完成] 请刷回源分区 ").append(partition)
+                .append("；刷入前务必备份原分区。\n");
+        return new Result(true, log.toString(), r.output);
+    }
+
+    /** SHA-256 of a file, empty string on IO/algorithm failure. */
+    static String sha256(File f) {
+        if (f == null || !f.isFile()) return "";
+        try (InputStream in = new FileInputStream(f)) {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            byte[] d = md.digest();
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(String.format("%02x", b & 0xff));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Boot-family magic prefix. VENDORBOOT is 10 bytes, so read more than the 8-byte ANDROID!. */
+    static String bootMagic(File f) {
+        if (f == null || !f.isFile()) return "";
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] m = new byte[16];
+            int n = 0;
+            while (n < m.length) {
+                int r = in.read(m, n, m.length - n);
+                if (r < 0) break;
+                n += r;
+            }
+            if (n < 8) return "";
+            return new String(m, 0, n, "US-ASCII");
+        } catch (Exception e) {
+            return "";
         }
     }
 

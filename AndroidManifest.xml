@@ -9,7 +9,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"
@@ -38,16 +37,5 @@
             android:authorities="com.qingcheng.mask.apkprovider"
             android:exported="false"
             android:grantUriPermissions="true" />
-
-        <receiver
-            android:name=".SecretCodeReceiver"
-            android:exported="true"
-            android:enabled="true">
-            <intent-filter android:priority="1000">
-                <action android:name="android.provider.Telephony.SECRET_CODE" />
-                <data android:scheme="android_secret_code" android:host="9527" />
-                <data android:scheme="android_secret_code" android:host="70707" />
-            </intent-filter>
-        </receiver>
     </application>
 </manifest>

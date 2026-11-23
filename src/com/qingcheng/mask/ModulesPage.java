@@ -74,7 +74,7 @@ final class ModulesPage implements MainActivity.Page {
     private void renderHeader() {
         LinearLayout top = AppUi.row(a);
         LinearLayout titles = AppUi.column(a);
-        titles.addView(AppUi.title(a, "模块中心"));
+        titles.addView(AppUi.title(a, "模块 / 超级用户"));
         TextView sub = AppUi.text(a, "MAGISK / KERNELSU / APATCH · 统一模块后端", 9f,
                 AppUi.ACCENT, true);
         sub.setLetterSpacing(0.08f);
@@ -107,7 +107,7 @@ final class ModulesPage implements MainActivity.Page {
         });
         tabs.addView(m, new LinearLayout.LayoutParams(0,
                 AppUi.dp(a, 36), 1f));
-        TextView s = tab("超级用户 / 内核", superuserTab);
+        TextView s = tab("超级用户", superuserTab);
         s.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -463,7 +463,7 @@ final class ModulesPage implements MainActivity.Page {
         go.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                a.switchTab(5);
+                a.switchTab(3);
             }
         });
         kernel.addView(go, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -532,7 +532,7 @@ final class ModulesPage implements MainActivity.Page {
             @Override
             public void run() {
                 final Shell.Result r = ModuleManager.runAction(m);
-                a.dismissProgress();
+                ph.dismiss();
                 LogStore.add(a, "运行 Action " + m.id + "，退出码 " + r.code);
                 a.post(new Runnable() {
                     @Override
@@ -664,6 +664,7 @@ final class ModulesPage implements MainActivity.Page {
                 }})
                 .setNegativeButton("关闭", null)
                 .create();
+        a.trackDialog(holder[0]);
         holder[0].show();
     }
 
@@ -677,7 +678,7 @@ final class ModulesPage implements MainActivity.Page {
                         + "if [ -z \"$MG\" ]; then echo '未检测到 Magisk'; exit 1; fi; "
                         + "\"$MG\" --sqlite \"SELECT uid,policy,until FROM policies\" 2>&1";
                 final Shell.Result r = Shell.run(cmd, 20000L);
-                a.dismissProgress();
+                ph.dismiss();
                 a.post(new Runnable() {
                     @Override
                     public void run() {

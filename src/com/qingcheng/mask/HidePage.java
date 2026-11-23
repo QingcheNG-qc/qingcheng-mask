@@ -297,7 +297,8 @@ final class HidePage implements MainActivity.Page {
         });
     }
 
-    private void runAll() {
+    /** Exposed so the mask page can trigger one-tap hide with a temporary Root. */
+    void runAll() {
         final RootManager.Info info = a.root();
         if (info == null || !info.granted) {
             a.toast("请先授予 Root 权限");
@@ -322,7 +323,7 @@ final class HidePage implements MainActivity.Page {
                         });
                     }
                 }, info);
-                a.dismissProgress();
+                ph.dismiss();
                 final HideManager.Result result = r;
                 a.post(new Runnable() {
                     @Override
@@ -345,15 +346,20 @@ final class HidePage implements MainActivity.Page {
             a.toast("请先授予 Root 权限");
             return;
         }
-        a.showProgress("配置隐藏", "正在执行第 " + (index + 1) + " 步…");
+        applying = true; // serialize every hide config write, not just the one-tap pipeline
+        render();
+        final MainActivity.ProgressHandle ph = a.showProgress("配置隐藏",
+                "正在执行第 " + (index + 1) + " 步…");
         a.runBg(new Runnable() {
             @Override
             public void run() {
                 final HideManager.StepResult r = new HideManager(a).applyStep(index);
-                a.dismissProgress();
+                ph.dismiss();
                 a.post(new Runnable() {
                     @Override
                     public void run() {
+                        applying = false;
+                        render();
                         a.showText(r.ok ? "步骤完成" : "步骤未完成",
                                 (r.log == null || r.log.trim().isEmpty() ? "没有输出。" : r.log));
                         loadStatus();

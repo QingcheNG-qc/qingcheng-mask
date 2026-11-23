@@ -12,7 +12,9 @@ import android.view.View;
 import android.view.Window;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.CompoundButton;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 /** Shared dark "Qingcheng" visual language. */
@@ -148,6 +150,29 @@ final class AppUi {
         t.setClickable(true);
         t.setFocusable(true);
         return t;
+    }
+
+    /** KSU-style settings row: label + description on the left, real Switch on the right. */
+    static LinearLayout toggleRow(Context c, CharSequence label, CharSequence sub,
+                                  boolean checked, CompoundButton.OnCheckedChangeListener listener) {
+        LinearLayout row = row(c);
+        row.setPadding(0, dp(c, 6), 0, dp(c, 6));
+        LinearLayout col = column(c);
+        col.addView(text(c, label, 13f, TEXT, true));
+        if (sub != null && sub.length() > 0) {
+            col.addView(text(c, sub, 10f, FAINT, false),
+                    margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 0, dp(c, 2), 0, 0));
+        }
+        row.addView(col, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Switch sw = new Switch(c);
+        sw.setChecked(checked);
+        sw.setClickable(true);
+        sw.setOnCheckedChangeListener(listener);
+        row.addView(sw, margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(c, 12), 0, 0, 0));
+        return row;
     }
 
     static LinearLayout card(Context c) {
