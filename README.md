@@ -1,11 +1,12 @@
 # 倾城 · Qingcheng Mask
 
-> 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供 Boot 修补、LKM 注入、Root 直刷与环境隐藏能力。
+> 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 版本：`1.0.0`
+- 版本：`1.0.0`（versionCode 1）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
+- 许可证：GPL-3.0
 
 ---
 
@@ -21,39 +22,56 @@
 
 ## 功能概览
 
-### 六个主页面
+### 四个主页面
 
-1. **首页** — 设备状态、Root 后端、内核 KMI、模块/检测统计、快捷入口、云端仓库精选。
-2. **模块中心** — 扫描 `/data/adb/modules`，解析 `module.prop`，支持启用/禁用、标记卸载、Action、详情、自定义图标；ZIP 安装前离线检查 `.ko` / KMI / WebUI / Zygisk；在 Magisk / KernelSU / APatch 三后端间自动回退。
-3. **隐藏中心** — 一键配置 6 步链路：FuseHide、Zygisk Next、HMA-OSS、内核级隐藏、TrickyStore、隐藏 BL；每步可单独配置，检测缺失模块并引导云端安装。
-4. **环境自查** — Root、内核 3.18–6.12、KMI、SELinux、启动状态、启动分区与 A/B 槽位、后端路径、模块数、隐藏链路状态、20 个检测目标覆盖；可复制完整报告。
-5. **刷机向导** — 探测机型、Android 版本、内核、A/B 槽位、Bootloader 状态；三套修补引擎 + 一键 Root 直刷。
-6. **设置** — 主题色/透明度、内核特性开关（SELinux hide、kernel umount 等）、Root Shell、双密令与解锁密码、检查更新。
+1. **面具** —— KSU 风格首页，使用专属 JPG 背景图（仅此页，不影响图标和其他页面）。顶部「未安装」状态卡点击进入，包含：
+   1. 选择并修补一个文件
+   2. 直接安装
+   3. 安装到其他槽位
+
+   卡片下方展示机型 / Android / 内核 / KMI / Root 后端 / 槽位等信息，并提供三种模式：
+
+   - 寄生模式：由其他管理器授予 Root
+   - 工作中：刷入镜像后的内核级 Root
+   - 越狱模式：保留 KSU 原本的越狱形态，可被其他提权工具提权，**不创造漏洞**
+
+   下方还有「临时 Root · 越狱工具」快捷区：临时 root 隐藏（移植自原倾城一键隐藏）、一键配置隐藏、环境自查、打开功能页。
+2. **模块 / 超级用户** —— 扫描 `/data/adb/modules`，解析 `module.prop`，支持启用/禁用、标记卸载、Action、详情、自定义图标；ZIP 安装前离线检查 `.ko` / KMI / WebUI / Zygisk；超级用户页展示后端、SU 路径、原生管理器入口与内核能力。
+3. **功能** —— 一键隐藏（FuseHide、Zygisk Next、HMA-OSS、内核级隐藏、TrickyStore、隐藏 BL）与环境自查，两个子标签页共存在同一页。
+4. **设置** —— 隐藏 SL（SELinux hide）KSU 风格开关、其他内核特性、云端地址、Root Shell、日志、版本检查与更新、密码修改。
+
+### 修补与安装
+
+- **4 系及以下内核**：走 **FP 修补方式**（`kptools` 解包 → 内核注入 → 重打包）。
+- **5 / 6 系内核**：走 **倾城独家补丁【进行大升级】**。优先使用 KMI 匹配的预编译 `kernelpatch.ko` 经 ramdisk 注入器写入；没有匹配 `.ko` 时自动回退到 Boot 注入，绝不加载不匹配的模块。
+- 已移除 7KSU 修补入口；`libksud.so` 仅作为 ARM64 ramdisk 注入工具使用，不再注入七公里苏自带的 `sevenk.ko`。
+- 输出镜像会校验魔数（`ANDROID!` / `VENDORBOOT`）、大小与 SHA-256，失败即阻断。
+- LKM 仅覆盖已打包 KMI：`5.10 / 5.15 / 6.1 / 6.6 / 6.12`；低内核使用 Boot 修补。
+- **直接安装 / 安装到其他槽位**（需设备已 Root 且 BL 解锁）：二次确认、校验镜像魔数、**写入前自动完整备份原分区**、写回校验；不自动重启、不自动切槽。全新未 Root 设备必须用电脑 fastboot。
+
+### 临时 Root 隐藏
+
+移植自原「倾城一键隐藏」应用。面具页点击「临时 root 隐藏」后：
+
+- 要求 Android 10+ 与已授权 Root（可来自外部提权工具的临时 Root）。
+- 从云端依次下载并校验三个模块：`temp_1_zygisk.zip`、`temp_2_hma.zip`、`temp_3_fusehide.zip`。
+- 自动识别并使用 Magisk / KernelSU / APatch 的模块安装命令，不改动 boot 分区。
+- 重启后生效；在原生 Root 管理器删除 Zygisk Next、HMA-OSS、FuseHide 三个模块即可恢复。
+- 该路线不创建 Root，只是使用已经存在的 Root 授权。
+
+### 隐身与密码
+
+- **拨号盘密令已删除**，没有 `*#*#9527#*#*` / `*#*#70707#*#*` 入口。
+- 默认解锁密码：`qingcheng`，可在设置页修改。
+- 开启越狱伪装后，再次进入应用只显示「应用未安装」；在伪装页连点 7 次后输入密码恢复。
+- 隐身模式不检查更新、不弹窗、不安装 APK；切换到隐身会作废在飞下载并清理弹窗。
 
 ### 检查更新
 
-- 启动 App 时会在后台静默查询 Gitee 发布页（`releases/latest`），仅在发现更高版本时弹窗；同一版本 24 小时内不重复提醒，离线时不影响正常使用。
+- 启动 App 时后台静默查询 Gitee 发布页（`releases/latest`），仅在发现更高版本时弹窗；同一版本 24 小时内不重复提醒，离线时不影响正常使用。
 - 设置页底部也有「检查更新」按钮，可手动查询并立即下载安装。
 - 下载走 HTTPS，限制 200 MB 上限，校验 APK 魔数，并与发布说明中的 `SHA-256:` 行比对（发布新版本时务必同步更新该哈希）；安装使用应用内 `content://` Provider，兼容 Android 7+。Android 8+ 需先授权「安装未知应用」。
-- 切换密令进入隐身模式时，会清理更新相关弹窗并作废在飞下载，不会在伪装页上方暴露真实应用。
-- 升级安装时系统仍会校验签名，证书 SHA-256 必须与下方一致，否则无法覆盖安装。
-
-### 三套内核补丁引擎
-
-| 引擎 | 用途 | 前提 |
-|---|---|---|
-| **智能修补（kptools）** | 探测镜像含内核 + `CONFIG_KALLSYMS=y` 后，用 KernelPatch 工具链注入 | ARM64 设备 |
-| **7KSU LKM 注入** | 纯 ramdisk 镜像走 `libksud.so` 注入 `kernelpatch.ko` | ARM64，需匹配 KMI |
-| **自带 ko 打包** | 按 KMI 将预编译 `kernelpatch.ko` 打成可安装模块 | 已 Root |
-
-- 内核 Root 支持范围：KernelPatch 官方 `3.18–6.12`。
-- LKM 仅覆盖已打包 KMI：`5.10 / 5.15 / 6.1 / 6.6 / 6.12`；`4.x / 3.18` 只能走 Boot 修补。
-- **一键直刷**（需设备已 Root 且 BL 解锁）：写入当前槽或 A/B 另一槽，强制先备份原分区、校验镜像魔数、写回校验，不自动重启/不自动切槽。全新未 Root 设备必须用电脑 fastboot。
-
-### 密令与伪装
-
-- 双密令：`*#*#9527#*#*`、`*#*#70707#*#*`，切换伪 KSU 隐身页。
-- 默认解锁密码：`qingcheng`。
+- 升级安装时系统仍会校验签名，证书 SHA-256 必须一致，否则无法覆盖安装。
 
 ---
 
@@ -67,11 +85,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 产物：`qingcheng-mask-v1.0.0.apk`
 
-> **签名说明**：仓库**不含** `keystore.jks`（签名私钥）。构建脚本依赖同名文件才能签名。请自备密钥，并修改 `build.ps1` 中的签名配置（第 163–191 行：`keystore.jks` 检查、`expectedCert` 证书哈希断言、`alias` / `storepass` / `keypass`）——否则固定的原证书哈希校验会拦下你的新密钥。**切勿把私钥提交进仓库。**
+> **签名说明**：仓库**不含** `keystore.jks`（签名私钥）。构建脚本依赖同名文件才能签名。请自备密钥，并修改 `build.ps1` 中的签名配置（第 163–191 行：`keystore.jks` 检查、`expectedCert` 证书哈希断言、`alias` / `storepass` / `keypass`），否则固定的原证书哈希校验会拦下你的新密钥。**切勿把私钥提交进仓库。**
 >
 > **打包说明**：`build.ps1` 手动以正斜杠路径打包 `assets/patch/**`，规避 Windows aapt2 把 `assets/patch/kpimg` 写成反斜杠导致 AssetManager 无法读取的问题。请保留此脚本的打包方式。
 >
-> **图标说明**：`res/` 中已包含生成好的各密度 mipmap 图标，可直接构建。`icon_source.png`（原始私人照片）与 `make_icons.ps1` 的源图不随仓库分发；如需换图标，自备一张图片放到 `icon_source.png` 后运行 `make_icons.ps1` 即可。
+> **图标说明**：`res/` 中已包含生成好的各密度 mipmap 图标，可直接构建。`icon_source.png` 与 `make_icons.ps1` 的源图不随仓库分发。
+>
+> **背景图说明**：`res/drawable-nodpi/mask_page_bg.jpg` 仅作为「面具」页背景，已加暗色遮罩保证文字可读；不会用作桌面图标，也不会影响其他页面。
 
 ---
 
@@ -81,11 +101,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ├── AndroidManifest.xml
 ├── build.ps1              # 编译 / 打包 / 签名脚本
 ├── make_icons.ps1         # 从源图生成自适应图标
-├── src/com/qingcheng/mask/# 22 个 Java 类
-├── res/                   # 布局、图标、raw 配置脚本
+├── src/com/qingcheng/mask/# 24 个 Java 类
+├── res/                   # 图标、面具页背景、主题、raw 配置脚本
 ├── assets/patch/          # kpimg、boot 修补脚本、预编译 .ko
 ├── lib/arm64-v8a/         # libkptools.so、libksud.so（ELF machine=183）
-├── DELIVERY.md            # 交付说明与实测记录
+├── DELIVERY.md            # 交付说明与复查记录
 ├── LICENSE                # GPL-3.0
 └── .gitignore
 ```
@@ -100,7 +120,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - [APatch](https://github.com/bmax121/APatch)
 - [Magisk](https://github.com/topjohnwu/Magisk)
 - [KernelPatch](https://github.com/bmax121/KernelPatch)
-- [7KSU / 7kimisu](https://github.com/7kimisu)
+- [7kimisu](https://github.com/7kimisu)（注入器组件历史来源）
 - Zygisk Next、HMA-OSS、TrickyStore、FuseHide 等隐藏生态项目
 
 > 由于包含上述 GPL 项目的代码与预编译组件，本项目按 **GPL-3.0** 发布。
@@ -110,8 +130,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ## 已知限制
 
 - Windows 主机无法直接执行 ARM64 的 `libkptools.so` / `libksud.so`；真实注入、重打包、刷回与 Root 授权需在 arm64 Android 真机或等效环境验证。
-- `--lkm` 注入自定义 `kernelpatch.ko` 后，`ksuinit` 能否加载非 KernelSU 模块尚未在全部机型上验证；`CONFIG_KALLSYMS_ALL=y` 的设备属 APatch 上游标注的 initial support 范围。
+- `--lkm` 注入自定义 `kernelpatch.ko` 后，引导程序能否加载非 KernelSU 模块尚未在全部机型上验证；`CONFIG_KALLSYMS_ALL=y` 的设备属 APatch 上游标注的 initial support 范围。
 - 云端下载未做 SHA-256 校验（取决于上游是否提供哈希）。
+- 内核 Root 只能来自启动镜像修补或 KMI 匹配的 LKM；未解锁 Bootloader 的设备不能通过本 App 获得内核 Root。
 
 ---
 
