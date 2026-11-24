@@ -12,6 +12,8 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
@@ -68,6 +70,7 @@ public class MainActivity extends Activity {
     RootManager rootManager;
     RootManager.Info rootInfo;
     boolean rootLoading;
+    int currentMode = StealthManager.MODE_UNINSTALLED;
     int tab = -1;
 
     private FrameLayout stage;
@@ -84,6 +87,22 @@ public class MainActivity extends Activity {
     private int unlockTaps;
     private long lastUnlockTap;
 
+    private boolean modeKnown;
+    private boolean modePolling;
+    private final Handler modeHandler = new Handler(Looper.getMainLooper());
+    private final Runnable modePoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!modePolling || !alive() || StealthManager.isStealth(MainActivity.this)) return;
+            // Keep watching until Root appears. Once a mode is known, no repeated shell work
+            // is needed unless the user flashes or explicitly reloads Root.
+            if (!rootLoading && (rootInfo == null || !rootInfo.granted || !modeKnown)) {
+                reloadRoot();
+            }
+            modeHandler.postDelayed(this, 4000L);
+        }
+    };
+
     private static final String[] NAV_ICONS = new String[]{"◆", "▤", "◈", "⚙"};
     private static final String[] NAV_LABELS = new String[]{"面具", "模块", "功能", "设置"};
 
@@ -95,6 +114,7 @@ public class MainActivity extends Activity {
         route();
         if (!StealthManager.isStealth(this)) {
             reloadRoot();
+            startModePolling();
             autoCheckUpdate(); // silent background check; only prompts when a newer release exists
         }
     }
@@ -104,7 +124,10 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         route();
-        if (!StealthManager.isStealth(this)) reloadRoot();
+        if (!StealthManager.isStealth(this)) {
+            reloadRoot();
+            startModePolling();
+        }
     }
 
     @Override
@@ -112,6 +135,14 @@ public class MainActivity extends Activity {
         super.onResume();
         boolean stealth = StealthManager.isStealth(this);
         if (stealth != fakeGate) route();
+        if (stealth) stopModePolling();
+        else startModePolling();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        stopModePolling();
     }
 
     @Override
@@ -129,6 +160,7 @@ public class MainActivity extends Activity {
 
     private void route() {
         if (StealthManager.isStealth(this)) {
+            stopModePolling();
             // Never leave a dialog floating above the fake "app not installed" gate.
             try {
                 for (AlertDialog d : progressDialogs) if (d.isShowing()) d.dismiss();
@@ -269,6 +301,7 @@ public class MainActivity extends Activity {
                         rootLoading = false;
                         LogStore.add(MainActivity.this, "Root 检测：" + info.backend
                                 + " / 内核 " + info.kernelShort + " / " + info.kernelKmi);
+                        applyDetectedMode(info);
                         refreshVisible();
                     }
                 });
@@ -294,6 +327,49 @@ public class MainActivity extends Activity {
 
     boolean rootLoading() {
         return rootLoading;
+    }
+
+    /** Mode is derived from Root state, never from a user toggle. */
+    int currentMaskMode() {
+        return currentMode;
+    }
+
+    private void applyDetectedMode(RootManager.Info info) {
+        int next = StealthManager.mode(this, info);
+        if (modeKnown && next == currentMode) return;
+        boolean firstDetection = !modeKnown;
+        currentMode = next;
+        modeKnown = true;
+        String label = modeLabel(next);
+        LogStore.add(this, "模式自动检测：" + label);
+        if (!firstDetection && !StealthManager.isStealth(this) && stage != null) {
+            // An external escalation tool can grant Root while the app is open. Bring the
+            // mask home forward so the state change is immediately visible.
+            if (tab != 0) switchTab(0);
+            else refreshVisible();
+            toast("已自动切换到" + label);
+        } else {
+            refreshVisible();
+        }
+    }
+
+    private static String modeLabel(int mode) {
+        if (mode == StealthManager.MODE_PARASITIC) return "寄生模式";
+        if (mode == StealthManager.MODE_WORKING) return "工作中";
+        if (mode == StealthManager.MODE_JAILBREAK) return "越狱模式";
+        return "未安装";
+    }
+
+    private void startModePolling() {
+        if (modePolling || StealthManager.isStealth(this)) return;
+        modePolling = true;
+        modeHandler.removeCallbacks(modePoll);
+        modeHandler.post(modePoll);
+    }
+
+    private void stopModePolling() {
+        modePolling = false;
+        modeHandler.removeCallbacks(modePoll);
     }
 
     void toast(String text) {
@@ -381,11 +457,11 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(AppUi.dp(this, 22), AppUi.dp(this, 18),
                 AppUi.dp(this, 22), AppUi.dp(this, 8));
-        TextView hint = AppUi.hint(this, "输入越狱密码以恢复倾城。默认密码：qingcheng");
+        TextView hint = AppUi.hint(this, "输入伪装密码以恢复倾城。默认密码：qingcheng");
         box.addView(hint);
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setHint("越狱密码");
+        input.setHint("伪装密码");
         input.setTextColor(AppUi.TEXT);
         input.setHintTextColor(AppUi.FAINT);
         input.setBackground(AppUi.solid(this, AppUi.SURFACE_SOFT, 12, AppUi.LINE));
@@ -410,10 +486,12 @@ public class MainActivity extends Activity {
                         String pwd = input.getText().toString();
                         if (pwd.equals(StealthManager.password(MainActivity.this))) {
                             StealthManager.setStealth(MainActivity.this, false);
-                            LogStore.add(MainActivity.this, "越狱模式已通过密码关闭");
+                            LogStore.add(MainActivity.this, "伪装模式已通过密码关闭");
                             ad.dismiss();
-                            toast("倾城的越狱模式已关闭");
+                            toast("伪装模式已关闭");
                             showMain();
+                            startModePolling();
+                            if (rootInfo == null && !rootLoading) reloadRoot();
                         } else {
                             toast("密码不正确");
                         }
@@ -433,13 +511,15 @@ public class MainActivity extends Activity {
 
     void enableStealth() {
         StealthManager.setStealth(this, true);
-        LogStore.add(this, "越狱隐身模式已开启（伪 KSU 管理形态）");
+        LogStore.add(this, "伪装模式已开启（应用未安装）");
         showFakeGate();
     }
 
     void disableStealth() {
         StealthManager.setStealth(this, false);
         showMain();
+        startModePolling();
+        if (rootInfo == null && !rootLoading) reloadRoot();
     }
 
     void changeStealthPassword() {
@@ -452,7 +532,7 @@ public class MainActivity extends Activity {
         input.setPadding(AppUi.dp(this, 12), AppUi.dp(this, 10),
                 AppUi.dp(this, 12), AppUi.dp(this, 10));
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
-                .setTitle("设置越狱密码")
+                .setTitle("设置伪装密码")
                 .setView(input)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("保存", new DialogInterface.OnClickListener() {
@@ -460,7 +540,7 @@ public class MainActivity extends Activity {
                     public void onClick(DialogInterface dialog, int which) {
                         String p = input.getText().toString().trim();
                         StealthManager.setPassword(MainActivity.this, p);
-                        toast("越狱密码已更新");
+                        toast("伪装密码已更新");
                     }
                 }).create();
         trackAndShow(d);

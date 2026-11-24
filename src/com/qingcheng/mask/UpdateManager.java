@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 /** Checks the public Gitee release feed and downloads the published APK. */
 final class UpdateManager {
 
-    static final String VERSION = "1.0.0";
+    static final String VERSION = "1.0.1";
     private static final String API =
             "https://gitee.com/api/v5/repos/z20121226/qingcheng-mask/releases/latest";
     private static final long MAX_JSON = 256L * 1024;
@@ -46,7 +46,7 @@ final class UpdateManager {
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(20000);
             conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", "QingchengManager/1.0");
+            conn.setRequestProperty("User-Agent", "QingchengManager/" + VERSION);
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) throw new Exception("检查失败，HTTP " + code);
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
@@ -176,7 +176,7 @@ final class UpdateManager {
             conn.setConnectTimeout(20000);
             conn.setReadTimeout(60000);
             conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", "QingchengManager/1.0");
+            conn.setRequestProperty("User-Agent", "QingchengManager/" + VERSION);
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) throw new Exception("下载失败，HTTP " + code);
             long total = conn.getContentLength();

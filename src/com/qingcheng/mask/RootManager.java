@@ -57,6 +57,12 @@ final class RootManager {
             return !magiskPath.isEmpty() || backend.contains("Magisk") || backend.contains("Alpha");
         }
 
+        /** True when Root comes from a recognised manager rather than an ad-hoc escalation tool. */
+        boolean hasKnownManager() {
+            return isMagisk() || isKsu() || isApatch()
+                    || (managerPackage != null && !managerPackage.isEmpty());
+        }
+
         String shortState() {
             if (!granted) return "未授权";
             if (backend == null || backend.isEmpty()) return "已 Root";

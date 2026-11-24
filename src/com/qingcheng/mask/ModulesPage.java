@@ -74,7 +74,7 @@ final class ModulesPage implements MainActivity.Page {
     private void renderHeader() {
         LinearLayout top = AppUi.row(a);
         LinearLayout titles = AppUi.column(a);
-        titles.addView(AppUi.title(a, "模块 / 超级用户"));
+        titles.addView(AppUi.title(a, "模块 / 内核级"));
         TextView sub = AppUi.text(a, "MAGISK / KERNELSU / APATCH · 统一模块后端", 9f,
                 AppUi.ACCENT, true);
         sub.setLetterSpacing(0.08f);
@@ -107,7 +107,7 @@ final class ModulesPage implements MainActivity.Page {
         });
         tabs.addView(m, new LinearLayout.LayoutParams(0,
                 AppUi.dp(a, 36), 1f));
-        TextView s = tab("超级用户", superuserTab);
+        TextView s = tab("内核级", superuserTab);
         s.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

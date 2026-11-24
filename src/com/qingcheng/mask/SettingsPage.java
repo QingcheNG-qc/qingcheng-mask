@@ -94,20 +94,22 @@ final class SettingsPage implements MainActivity.Page {
         boolean stealth = StealthManager.isStealth(a);
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "伪 KSU 越狱模式", 15f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "伪装模式（应用未安装）", 15f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, stealth ? "已开启" : "已关闭",
                 stealth ? AppUi.WARN : AppUi.OK, stealth ? AppUi.WARN_TINT : AppUi.OK_TINT));
         card.addView(top);
 
-        card.addView(AppUi.text(a, "开启后，再次进入倾城只会显示「应用未安装」伪装页；"
+        card.addView(AppUi.text(a, "这里只控制进入应用时的伪装页，不是面具页的「越狱模式」。\n"
+                        + "越狱模式由外部提权状态自动检测，无法手动切换。\n\n"
+                        + "开启后，再次进入倾城只会显示「应用未安装」伪装页；"
                         + "模块、功能页全部隐藏。桌面图标保持可见。\n\n"
                         + "恢复：在伪装页连点 7 次后输入密码（默认 qingcheng）。拨号盘密令已删除。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
         LinearLayout row = AppUi.row(a);
-        TextView toggle = AppUi.smallAction(a, stealth ? "关闭越狱模式" : "开启越狱模式",
+        TextView toggle = AppUi.smallAction(a, stealth ? "关闭伪装" : "开启伪装",
                 stealth ? AppUi.OK : AppUi.WARN);
         toggle.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -115,7 +117,7 @@ final class SettingsPage implements MainActivity.Page {
                 boolean on = StealthManager.isStealth(a);
                 if (on) {
                     a.disableStealth();
-                    a.toast("越狱模式已关闭");
+                    a.toast("伪装模式已关闭");
                 } else {
                     a.enableStealth();
                 }
@@ -123,7 +125,7 @@ final class SettingsPage implements MainActivity.Page {
         });
         row.addView(toggle, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView pwd = AppUi.smallAction(a, "修改密码", AppUi.ACCENT);
+        TextView pwd = AppUi.smallAction(a, "修改伪装密码", AppUi.ACCENT);
         pwd.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -391,7 +393,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 1）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 2）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），集中配置隐藏链路。\n\n"
                         + "边界：APK 不能凭空获得内核 Root，也不能独立替换 boot 或注入内核模块。"

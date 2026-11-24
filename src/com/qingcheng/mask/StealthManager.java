@@ -3,17 +3,22 @@ package com.qingcheng.mask;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-/** Application-level "fake KSU / jailbreak" camouflage state. */
+/** Application-level camouflage state and auto-detected operating mode. */
 final class StealthManager {
 
+    /** No qualified Root yet: the mask hero stays "未安装". */
+    static final int MODE_UNINSTALLED = 3;
+    /** Root granted by an external manager such as Magisk / KernelSU / APatch. */
     static final int MODE_PARASITIC = 0;
+    /** This app's patched image is installed and owns kernel-level Root. */
     static final int MODE_WORKING = 1;
+    /** Temporary Root granted by an external escalation tool, without a known manager. */
     static final int MODE_JAILBREAK = 2;
 
     private static final String PREFS = "qingcheng_prefs";
     private static final String KEY_STEALTH = "stealth_enabled";
     private static final String KEY_PASSWORD = "stealth_password";
-    private static final String KEY_MODE = "mask_mode";
+    private static final String KEY_KERNEL_INSTALLED = "kernel_root_installed";
     private static final String DEFAULT_PASSWORD = "qingcheng";
 
     private StealthManager() {
@@ -41,14 +46,23 @@ final class StealthManager {
         prefs(c).edit().putString(KEY_PASSWORD, p).apply();
     }
 
-    /** Selected mask operating mode: parasitic / working / jailbreak. */
-    static int mode(Context c) {
-        int m = prefs(c).getInt(KEY_MODE, MODE_PARASITIC);
-        return (m == MODE_WORKING || m == MODE_JAILBREAK) ? m : MODE_PARASITIC;
+    /**
+     * Derive the operating mode from the live Root state. The mode is never chosen by the user:
+     * "越狱模式" is a real detected state, while the "应用未安装" facade is an independent
+     * camouflage toggle handled by {@link #isStealth(Context)}.
+     */
+    static int mode(Context c, RootManager.Info info) {
+        if (info == null || !info.granted) return MODE_UNINSTALLED;
+        if (kernelInstalled(c)) return MODE_WORKING;
+        if (!info.hasKnownManager()) return MODE_JAILBREAK;
+        return MODE_PARASITIC;
     }
 
-    static void setMode(Context c, int mode) {
-        if (mode != MODE_PARASITIC && mode != MODE_WORKING && mode != MODE_JAILBREAK) return;
-        prefs(c).edit().putInt(KEY_MODE, mode).apply();
+    static boolean kernelInstalled(Context c) {
+        return prefs(c).getBoolean(KEY_KERNEL_INSTALLED, false);
+    }
+
+    static void setKernelInstalled(Context c, boolean installed) {
+        prefs(c).edit().putBoolean(KEY_KERNEL_INSTALLED, installed).apply();
     }
 }

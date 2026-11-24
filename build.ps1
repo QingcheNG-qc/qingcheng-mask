@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.0.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.1.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.0.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.1.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,8 +34,8 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="1"') {
-    throw 'AndroidManifest.xml versionCode must be 1 for this release'
+if ($manifest -notmatch 'android:versionCode="2"') {
+    throw 'AndroidManifest.xml versionCode must be 2 for this release'
 }
 
 $srcAll = Get-ChildItem -Recurse -File "$root\src" -Filter *.java | ForEach-Object { Get-Content $_.FullName -Raw }

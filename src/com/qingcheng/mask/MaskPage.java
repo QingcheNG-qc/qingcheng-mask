@@ -97,7 +97,7 @@ final class MaskPage implements MainActivity.Page {
     // ------------------------------------------------------------------
 
     private void renderHero() {
-        int mode = StealthManager.mode(a);
+        int mode = a.currentMaskMode();
         LinearLayout hero = new LinearLayout(a);
         hero.setOrientation(LinearLayout.VERTICAL);
         hero.setPadding(AppUi.dp(a, 19), AppUi.dp(a, 18), AppUi.dp(a, 19), AppUi.dp(a, 18));
@@ -151,17 +151,20 @@ final class MaskPage implements MainActivity.Page {
     }
 
     private static String modeName(int mode) {
+        if (mode == StealthManager.MODE_PARASITIC) return "寄生模式";
         if (mode == StealthManager.MODE_WORKING) return "工作中";
         if (mode == StealthManager.MODE_JAILBREAK) return "越狱模式";
-        return "寄生模式";
+        return "未安装";
     }
 
     private static String modeHint(int mode) {
+        if (mode == StealthManager.MODE_PARASITIC)
+            return "寄生模式 · 由外部管理器授予 Root";
         if (mode == StealthManager.MODE_WORKING)
             return "工作中 · 已刷入镜像的内核级 Root";
         if (mode == StealthManager.MODE_JAILBREAK)
-            return "越狱模式 · 可被其他提权工具提权，不内置漏洞";
-        return "寄生模式 · 由其他管理器授予 Root";
+            return "越狱模式 · 外部提权工具提供临时 Root，不内置漏洞";
+        return "未安装 · 等待检测 Root 或选择修补 / 安装";
     }
 
     private void showPatchMenu() {
@@ -499,7 +502,7 @@ final class MaskPage implements MainActivity.Page {
                     public void run() {
                         if (!a.alive()) return;
                         if (result.ok) {
-                            StealthManager.setMode(a, StealthManager.MODE_WORKING);
+                            StealthManager.setKernelInstalled(a, true);
                             LogStore.add(a, "镜像已刷入 " + partition);
                             a.reloadRoot();
                         }
@@ -516,18 +519,23 @@ final class MaskPage implements MainActivity.Page {
     // ------------------------------------------------------------------
 
     private void renderModes() {
-        AppUi.add(col, AppUi.section(a, "未安装 · 三种模式"), 20);
-        final int current = StealthManager.mode(a);
-        addModeCard(1, "寄生模式", "其他管理器给 Root。倾城只做统一管理，不接管引导链。",
+        AppUi.add(col, AppUi.section(a, "模式 · 自动检测"), 20);
+        final int current = a.currentMaskMode();
+        addModeCard(1, "未安装", "未检测到可用 Root；面具顶部保持“未安装”。",
+                StealthManager.MODE_UNINSTALLED, current);
+        addModeCard(2, "寄生模式", "Magisk / KernelSU / APatch 等外部管理器已授予 Root。",
                 StealthManager.MODE_PARASITIC, current);
-        addModeCard(2, "工作中", "刷入镜像后的 Root 模式；修改启动分区后请确认能正常开机。",
+        addModeCard(3, "工作中", "已刷入倾城修补镜像并拿到内核级 Root。",
                 StealthManager.MODE_WORKING, current);
-        addModeCard(3, "越狱模式", "保留 KSU 原本的越狱形态，可被其他提权工具提到 Root；不创造漏洞。",
+        addModeCard(4, "越狱模式", "无已知管理器，由外部提权工具提供临时 Root；不创造漏洞。",
                 StealthManager.MODE_JAILBREAK, current);
+        AppUi.add(col, AppUi.text(a,
+                "模式由 Root 状态自动判定，无法手动切换。\n"
+                        + "“应用未安装”伪装页属于独立开关，请在设置页开启。",
+                10f, AppUi.FAINT, false), 8);
     }
 
-    private void addModeCard(int number, String title, String desc,
-                             final int mode, int current) {
+    private void addModeCard(int number, String title, String desc, int mode, int current) {
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
         TextView num = AppUi.text(a, String.valueOf(number), 12f, AppUi.ACCENT, true);
@@ -540,41 +548,14 @@ final class MaskPage implements MainActivity.Page {
                 AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 10), 0, 0, 0));
         top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
-        top.addView(AppUi.pill(a, mode == current ? "当前" : "切换",
+        top.addView(AppUi.pill(a, mode == current ? "当前" : "自动",
                 mode == current ? AppUi.OK : AppUi.FAINT,
                 mode == current ? AppUi.OK_TINT : AppUi.SURFACE_SOFT));
         card.addView(top);
         card.addView(AppUi.text(a, desc, 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-        card.setClickable(true);
-        card.setFocusable(true);
-        card.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                selectMode(mode, title);
-            }
-        });
         AppUi.add(col, card, 8);
-    }
-
-    private void selectMode(final int mode, String title) {
-        if (mode == StealthManager.MODE_JAILBREAK) {
-            a.confirm("切换到越狱模式",
-                    "应用将进入「应用未安装」伪装页，仅可通过密码恢复。\n\n"
-                            + "该模式可被其他提权工具提到 Root，倾城不内置任何漏洞利用。继续？",
-                    new Runnable() {
-                        @Override
-                        public void run() {
-                            StealthManager.setMode(a, mode);
-                            a.enableStealth();
-                        }
-                    });
-            return;
-        }
-        StealthManager.setMode(a, mode);
-        a.toast("已切换到" + title);
-        refresh();
     }
 
     /** Temporary Root shortcuts, ported from the original Qingcheng one-tap-hide app. */
@@ -792,7 +773,8 @@ final class MaskPage implements MainActivity.Page {
         card.addView(AppUi.text(a,
                 "• 真正的内核 Root 只能来自启动镜像修补或 KMI 匹配的 LKM。\n"
                         + "• 不内置提权漏洞，不绕过 Bootloader / FRP / 企业锁。\n"
-                        + "• 拨号盘密令已删除；越狱伪装页只能用密码恢复。\n"
+                        + "• 拨号盘密令已删除；伪装页只能用密码恢复。\n"
+                        + "• 越狱模式由外部提权自动检测，不可手动切换。\n"
                         + "• 刷入前请备份原分区，刷错分区可能导致无法开机。",
                 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
