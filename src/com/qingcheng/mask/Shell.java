@@ -4,9 +4,11 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
-/** Minimal, timeout-safe root shell helper. */
+/** Minimal root shell helper with a hard timeout that cannot block the calling thread. */
 final class Shell {
 
     static final class Result {
@@ -22,6 +24,8 @@ final class Shell {
             return code == 0;
         }
     }
+
+    private static final int MAX_OUTPUT = 512 * 1024;
 
     private Shell() {
     }
@@ -77,11 +81,12 @@ final class Shell {
         return exec(command, null, timeoutMs);
     }
 
-    private static Result exec(String[] command, File dir, long timeoutMs) {
+    private static Result exec(final String[] command, File dir, long timeoutMs) {
         Process p = null;
-        Thread watchdog = null;
-        BufferedReader reader = null;
-        final AtomicBoolean done = new AtomicBoolean(false);
+        Thread reader = null;
+        Thread waiter = null;
+        final CountDownLatch exited = new CountDownLatch(1);
+        final AtomicInteger code = new AtomicInteger(-1);
         final StringBuilder sb = new StringBuilder(8192);
         try {
             ProcessBuilder pb = new ProcessBuilder(command).redirectErrorStream(true);
@@ -92,60 +97,81 @@ final class Shell {
             } catch (Exception ignored) {
             }
 
-            final Process fp = p;
-            final InputStream[] pipe = new InputStream[1];
-            pipe[0] = p.getInputStream();
-            watchdog = new Thread(new Runnable() {
+            final InputStream pipe = p.getInputStream();
+            reader = new Thread(new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        Thread.sleep(timeoutMs);
-                    } catch (InterruptedException ignored) {
-                        return;
-                    }
-                    if (done.get()) return;
-                    if (alive(fp)) fp.destroy();
-                    try {
-                        Thread.sleep(1500L);
-                    } catch (InterruptedException ignored) {
-                        return;
-                    }
-                    if (done.get()) return;
-                    if (alive(fp)) kill(fp);
-                    try {
-                        pipe[0].close();
+                        BufferedReader br = new BufferedReader(new InputStreamReader(pipe, "UTF-8"));
+                        char[] buf = new char[4096];
+                        int n;
+                        int total = 0;
+                        while ((n = br.read(buf)) > 0) {
+                            synchronized (sb) {
+                                if (total < MAX_OUTPUT) {
+                                    int take = Math.min(n, MAX_OUTPUT - total);
+                                    sb.append(buf, 0, take);
+                                    total += take;
+                                }
+                            }
+                        }
+                        br.close();
                     } catch (Exception ignored) {
+                        // Stream may be closed by the timeout path; partial output is still useful.
                     }
                 }
-            });
-            watchdog.setDaemon(true);
-            watchdog.start();
+            }, "qingcheng-shell-reader");
+            reader.setDaemon(true);
+            reader.start();
 
-            reader = new BufferedReader(new InputStreamReader(pipe[0], "UTF-8"));
-            char[] buf = new char[4096];
-            int n;
-            int total = 0;
-            while ((n = reader.read(buf)) > 0) {
-                if (total < 512 * 1024) {
-                    sb.append(buf, 0, n);
-                    total += n;
+            final Process fp = p;
+            waiter = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        code.set(fp.waitFor());
+                    } catch (Exception ignored) {
+                    } finally {
+                        exited.countDown();
+                    }
                 }
-            }
-            int code = p.waitFor();
-            done.set(true);
-            return new Result(code, sb.toString());
-        } catch (Exception e) {
-            return new Result(-1, "EXEC_ERROR: " + e.getMessage() + "\n" + sb);
-        } finally {
-            done.set(true);
-            if (watchdog != null) watchdog.interrupt();
-            if (reader != null) {
+            }, "qingcheng-shell-wait");
+            waiter.setDaemon(true);
+            waiter.start();
+
+            if (!exited.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                kill(fp);
                 try {
-                    reader.close();
+                    pipe.close();
                 } catch (Exception ignored) {
                 }
+                join(reader, 1500L);
+                return new Result(-1, "TIMEOUT: 命令超过 " + timeoutMs
+                        + "ms 未结束\n" + snapshot(sb));
             }
+            join(reader, 2000L);
+            return new Result(code.get(), snapshot(sb));
+        } catch (Exception e) {
+            return new Result(-1, "EXEC_ERROR: " + e.getMessage() + "\n" + snapshot(sb));
+        } finally {
             if (p != null && alive(p)) kill(p);
+            if (waiter != null) waiter.interrupt();
+            if (reader != null) reader.interrupt();
+        }
+    }
+
+    private static void join(Thread t, long ms) {
+        if (t == null) return;
+        try {
+            t.join(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static String snapshot(StringBuilder sb) {
+        synchronized (sb) {
+            return sb.toString();
         }
     }
 }

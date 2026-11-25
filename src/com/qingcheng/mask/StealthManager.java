@@ -53,7 +53,10 @@ final class StealthManager {
      */
     static int mode(Context c, RootManager.Info info) {
         if (info == null || !info.granted) return MODE_UNINSTALLED;
-        if (kernelInstalled(c)) return MODE_WORKING;
+        // "工作中" requires evidence that this app's patched image owns the active ksud and no
+        // third-party Manager app is driving it. A stale flash flag alone must never mask a
+        // temporary Root supplied by an external escalation tool.
+        if (kernelInstalled(c) && info.ownKernelRoot) return MODE_WORKING;
         if (!info.hasKnownManager()) return MODE_JAILBREAK;
         return MODE_PARASITIC;
     }

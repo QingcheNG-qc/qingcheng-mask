@@ -3,7 +3,7 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 版本：`1.0.1`（versionCode 2）
+- 版本：`1.0.2`（versionCode 3）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -24,10 +24,12 @@
 
 ### 四个主页面
 
-1. **面具** —— KSU 风格首页，使用专属 JPG 背景图（仅此页，不影响图标和其他页面）。顶部「未安装」状态卡点击进入，包含：
+1. **面具** —— KSU 风格首页，使用专属 JPG 背景图（仅此页，不影响图标和其他页面）。顶部状态卡点击进入，包含：
    1. 选择并修补一个文件
    2. 直接安装
    3. 安装到其他槽位
+
+   右上角 ⋮ 是 KSU 风格重启菜单：软重启（libksud.so）、重启、用户空间重启（设备支持时显示）、重启到 Recovery / Bootloader / Download / EDL；每项二次确认，通过已授权的 su 执行，不提供 Fastboot 条目（与 KSU 当前菜单一致）。
 
    卡片下方展示机型 / Android / 内核 / KMI / Root 后端 / 槽位等信息，并显示**自动检测**的模式（不可手动切换）：
 
@@ -36,7 +38,9 @@
    - 工作中：已刷入倾城修补镜像并拿到内核级 Root
    - 越狱模式：无已知管理器，由外部提权工具提供临时 Root，**不创造漏洞**
 
-   两种状态不再混用：越狱模式是真实 Root 状态；「应用未安装」伪装页是设置页里的独立开关。
+   两种状态不再混用：越狱模式是真实 Root 状态；「应用未安装」伪装页是设置页里的独立开关。模式判定只认本次 su 会话的实证（版本探测 / su 路径），不会因为设备上安装了管理器就把临时 Root 误判成寄生模式。
+
+   提权信号改为事件驱动：外部工具可发送 `com.qingcheng.mask.action.ROOT_GRANTED` 显式广播（另有 `USER_PRESENT` / `BOOT_COMPLETED` 兜底），应用收到后立即刷新并跳回面具页；不在前台时静默检测并缓存结果。
 
    下方还有「临时 Root · 越狱工具」快捷区：临时 root 隐藏（移植自原倾城一键隐藏）、一键配置隐藏、环境自查、打开功能页。
 2. **模块 / 内核级** —— 扫描 `/data/adb/modules`，解析 `module.prop`，支持启用/禁用、标记卸载、Action、详情、自定义图标；ZIP 安装前离线检查 `.ko` / KMI / WebUI / Zygisk；内核级页展示后端、SU 路径、原生管理器入口与内核能力。
@@ -86,7 +90,7 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-产物：`qingcheng-mask-v1.0.1.apk`
+产物：`qingcheng-mask-v1.0.2.apk`
 
 > **签名说明**：仓库**不含** `keystore.jks`（签名私钥）。构建脚本依赖同名文件才能签名。请自备密钥，并修改 `build.ps1` 中的签名配置（第 163–191 行：`keystore.jks` 检查、`expectedCert` 证书哈希断言、`alias` / `storepass` / `keypass`），否则固定的原证书哈希校验会拦下你的新密钥。**切勿把私钥提交进仓库。**
 >
@@ -104,7 +108,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ├── AndroidManifest.xml
 ├── build.ps1              # 编译 / 打包 / 签名脚本
 ├── make_icons.ps1         # 从源图生成自适应图标
-├── src/com/qingcheng/mask/# 24 个 Java 类
+├── src/com/qingcheng/mask/# 27 个 Java 类
 ├── res/                   # 图标、面具页背景、主题、raw 配置脚本
 ├── assets/patch/          # kpimg、boot 修补脚本、预编译 .ko
 ├── lib/arm64-v8a/         # libkptools.so、libksud.so（ELF machine=183）

@@ -517,7 +517,8 @@ final class ModulesPage implements MainActivity.Page {
                     @Override
                     public void run() {
                         a.toast(ok ? (enabled ? "已启用，重启后生效" : "已禁用，重启后生效") : "操作失败");
-                        LogStore.add(a, (enabled ? "启用" : "禁用") + "模块 " + m.id);
+                        if (ok) LogStore.add(a, (enabled ? "启用" : "禁用") + "模块 " + m.id + " 成功");
+                        else LogStore.add(a, (enabled ? "启用" : "禁用") + "模块 " + m.id + " 失败");
                         loadModules();
                     }
                 });
@@ -624,7 +625,7 @@ final class ModulesPage implements MainActivity.Page {
                                     @Override
                                     public void run() {
                                         a.toast(ok ? "已标记，重启后删除" : "标记失败");
-                                        LogStore.add(a, "标记卸载模块 " + m.id);
+                                        LogStore.add(a, "标记卸载模块 " + m.id + (ok ? " 成功" : " 失败"));
                                         loadModules();
                                     }
                                 });

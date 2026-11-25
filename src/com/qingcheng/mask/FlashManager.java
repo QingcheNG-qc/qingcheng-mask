@@ -59,6 +59,12 @@ final class FlashManager {
                 + "done\n"
                 + "if [ -z \"$DEV\" ]; then echo '未找到目标块设备 '\"${PART}${SLOT}\"'；请确认分区名/槽位正确'; exit 1; fi\n"
                 + "echo \"目标块设备：$DEV\"\n"
+                + "DEVSIZE=$(blockdev --getsize64 \"$DEV\" 2>/dev/null)\n"
+                + "IMGSIZE=$(wc -c < \"$IMG\" 2>/dev/null)\n"
+                + "echo \"镜像大小：${IMGSIZE:-未知} / 分区大小：${DEVSIZE:-未知}\"\n"
+                + "if [ -n \"$DEVSIZE\" ] && [ -n \"$IMGSIZE\" ] && [ \"$IMGSIZE\" -gt \"$DEVSIZE\" ]; then\n"
+                + "  echo '镜像大于目标分区，写入会破坏相邻分区；已中止'; exit 1\n"
+                + "fi\n"
                 + "MAGIC=$(dd if=\"$IMG\" bs=8 count=1 2>/dev/null)\n"
                 + "case \"$MAGIC\" in\n"
                 + "  ANDROID*|VENDOR*) echo \"镜像魔数有效：$MAGIC\" ;;\n"
@@ -68,9 +74,16 @@ final class FlashManager {
                 + "mkdir -p \"$BKDIR\" 2>/dev/null || { echo '无法创建备份目录'; exit 1; }\n"
                 + "BK=\"$BKDIR/${PART}${SLOT}_$(date +%Y%m%d_%H%M%S).img\"\n"
                 + "dd if=\"$DEV\" of=\"$BK\" bs=1M 2>/dev/null\n"
-                + "if [ ! -s \"$BK\" ]; then echo '原分区备份失败，已中止写入'; exit 1; fi\n"
+                + "BRC=$?\n"
+                + "BKSIZE=$(wc -c < \"$BK\" 2>/dev/null)\n"
+                + "if [ $BRC -ne 0 ] || [ -z \"$BKSIZE\" ] || [ \"$BKSIZE\" -eq 0 ]; then\n"
+                + "  echo '原分区备份失败，已中止写入；请勿重启'; exit 1\n"
+                + "fi\n"
+                + "if [ -n \"$DEVSIZE\" ] && [ \"$BKSIZE\" -ne \"$DEVSIZE\" ]; then\n"
+                + "  echo \"备份不完整（$BKSIZE / $DEVSIZE），已中止写入；请勿重启\"; exit 1\n"
+                + "fi\n"
                 + "echo \"已备份原分区：$BK\"\n"
-                + "echo \"备份大小：$(wc -c < \"$BK\") 字节\"\n"
+                + "echo \"备份大小：$BKSIZE 字节\"\n"
                 + "dd if=\"$IMG\" of=\"$DEV\" bs=1M 2>/dev/null\n"
                 + "RC=$?\n"
                 + "if [ $RC -ne 0 ]; then echo \"写入失败（dd exit $RC）；原分区备份仍在：$BK\"; exit 1; fi\n"
@@ -80,6 +93,12 @@ final class FlashManager {
                 + "  ANDROID*|VENDOR*) echo \"写回校验：$VERIFY\" ;;\n"
                 + "  *) echo \"写回校验未读到有效 boot 魔数（$VERIFY）；请勿重启，先用备份恢复\"; exit 1 ;;\n"
                 + "esac\n"
+                + "if [ -n \"$IMGSIZE\" ] && command -v cmp >/dev/null 2>&1; then\n"
+                + "  if ! cmp -n \"$IMGSIZE\" \"$IMG\" \"$DEV\" >/dev/null 2>&1; then\n"
+                + "    echo '写回内容比对失败；请勿重启，先用备份恢复'; exit 1\n"
+                + "  fi\n"
+                + "  echo '写回内容比对通过'\n"
+                + "fi\n"
                 + "echo \"写入完成：$DEV\"\n"
                 + "echo \"备份文件：$BK\"\n";
 
@@ -89,7 +108,8 @@ final class FlashManager {
         log.append(r.out == null ? "" : r.out).append('\n');
         if (!r.ok()) {
             log.append("[失败] 刷入未完成（exit ").append(r.code).append("）。\n");
-            log.append("原分区备份仍保存在 /data/adb/qingcheng/backup/，可用 fastboot 恢复。\n");
+            log.append("请勿重启！先确认 /data/adb/qingcheng/backup/ 中的原分区备份，"
+                    + "必要时用 fastboot 或恢复模式写回，确认分区完好后再决定是否开机。\n");
         } else {
             log.append("[完成] 尚未重启，也未切换活动槽位。\n");
             if (other) {

@@ -2,10 +2,10 @@
 
 ## 产物
 
-- APK：`qingcheng-mask-v1.0.1.apk`
+- APK：`qingcheng-mask-v1.0.2.apk`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 版本：`1.0.1`（versionCode 2），minSdk 24 / targetSdk 34
-- SHA-256：`CC6319AD1D411C72CBB45BD05787272E019EBCBBB483CD1A1961B50C9FFE812E`
+- 版本：`1.0.2`（versionCode 3），minSdk 24 / targetSdk 34
+- SHA-256：`E07B5ECC7A40CDD8FF9BFEE3562B9B81B11817F2BCACDE7FD210E88C682F0BC8`
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 - 签名方案：V1 + V2 + V3 均已验证通过，证书与旧项目一致
 
@@ -24,10 +24,12 @@
 9. **文档/文案**：清理 `*#*#9527#*#*`、`*#*#70707#*#*`、7KSU 修补入口等旧描述。
 10. **分离越狱与伪装**：「越狱模式」是由 Root 状态自动检测的真实模式；「应用未安装」伪装页由设置页独立开关控制，不再互相触发。
 11. **默认未安装**：首次进入且未检测到 Root 时显示「未安装」，不再默认显示寄生模式。
-12. **提权后自动响应**：前台每 4 秒观察 Root 状态；外部提权工具拿到 Root 后自动识别越狱模式、刷新界面并跳转到面具页。
-13. **不可手动切换模式**：面具页模式卡片只读，模式完全由 Root 状态、已刷入标记和已知管理器判定。
-14. **更新可推送**：版本提升到 `1.0.1`（versionCode 2），Gitee Release `v1.0.1` 写入新 APK 哈希，应用内更新检查可识别新版本。
-15. **文案修正**：模块页「超级用户」改为「内核级」。
+12. **提权信号改为事件驱动**：删除 4 秒前台轮询，改为 `RootSignalReceiver` + `RootSignalBus`：外部工具可发送 `com.qingcheng.mask.action.ROOT_GRANTED` 显式广播，另有 `USER_PRESENT` / `BOOT_COMPLETED` 兜底；收到信号立即刷新并跳转到面具页，未在前台时静默检测并缓存结果供下次启动使用。
+13. **越狱模式判定修正**：后端归属只认本次 su 会话的真实证据（`magisk -v` / `ksud -V` / `apd -V` 成功输出或 su 路径），不再因为设备上「安装了某个管理器」或残留文件就把临时 Root 误判为寄生模式；「工作中」还需要本应用刷入标记与 ksud 证据同时成立。
+14. **不可手动切换模式**：面具页模式卡片只读；首页大字状态随自动检测结果变化，不再硬编码「未安装」。
+15. **KSU 风格重启菜单**：面具页右上角 ⋮ 打开软重启（libksud.so）/ 重启 / 用户空间重启（设备支持时显示）/ Recovery / Bootloader / Download / EDL，与 KSU 当前菜单一致、无 Fastboot 条目；每项二次确认、执行前复检 su、带防抖与执行中保护，越狱模式普通重启附 KSU 同款失根警告。
+16. **更新加固**：版本提升到 `1.0.2`（versionCode 3）；Gitee Release 说明写入新 APK 哈希；更新下载强制校验 SHA-256，并拦截 HTTPS 被降级重定向；正则兼容全角/半角冒号。
+17. **文案与一致性修正**：模块页「超级用户」改为「内核级」；设置页关于版本改为 versionCode 3；构建脚本增加版本与 V1/V2/V3 断言；更新说明文件不再把临时 Root 描述成仅限三大管理器。
 
 ---
 
@@ -35,7 +37,7 @@
 
 ### 四个主页面
 
-1. **面具**：专属背景图 + 未安装状态卡 + 机型信息 + 四种自动检测模式 + 修补/直刷入口 + 临时 Root 快捷区；修补结果保留路径、分区、内核与 SHA-256，可查看日志。
+1. **面具**：专属背景图 + 状态卡（随模式变化）+ 右上角 KSU 风格重启菜单 + 机型信息 + 四种自动检测模式 + 修补/直刷入口 + 临时 Root 快捷区；修补结果保留路径、分区、内核与 SHA-256，可查看日志。
 2. **模块 / 内核级**：扫描 `/data/adb/modules`，解析 `module.prop`，支持启用/禁用、标记卸载、Action、详情、自定义图标；ZIP 安装前离线检查 `.ko` / KMI / WebUI / Zygisk；内核级页展示后端、SU 路径、原生管理器、Magisk 授权记录与内核能力。
 3. **功能**：子标签「一键隐藏」与「环境自查」。一键隐藏配置 6 步链路：FuseHide、Zygisk Next、HMA-OSS、内核级隐藏、TrickyStore、隐藏 BL；每步可单独配置，缺失模块会明确提示。环境自查覆盖 Root、内核、KMI、SELinux、启动状态、分区与槽位、后端路径、模块数、隐藏链路和 20 个检测目标。
 4. **设置**：隐藏 SL 开关、其他内核特性、云端地址、Root Shell、日志、版本检查与更新、密码修改、关于与能力边界。
@@ -93,7 +95,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 构建后静态复查结果：
 
 - Manifest 包名 / versionCode / 组件与源码一致，无旧包名泄漏；无 `SecretCodeReceiver`、无 `SECRET_CODE` 过滤器、无 `POST_NOTIFICATIONS`。
-- 24 个 Java 类进入 `classes.dex`（新增 `MaskPage.java`、`FunctionsPage.java`、`TempRootManager.java`，删除 `HomePage.java`、`FlashPage.java`、`SecretCodeReceiver.java`）。
+- 27 个 Java 类进入 `classes.dex`（本轮新增 `RebootManager.java`、`RootSignalBus.java`、`RootSignalReceiver.java`；此前新增 `MaskPage.java`、`FunctionsPage.java`、`TempRootManager.java`，删除 `HomePage.java`、`FlashPage.java`、`SecretCodeReceiver.java`）。
 - `res/raw/fusehide_config.sh`、`res/raw/hma_config.json`、面具背景图（APK 条目 `res/drawable-nodpi-v4/mask_page_bg.jpg`）、自适应图标、所有 mipmap 均已打包；背景图仅用于面具页。
 - V1/V2/V3 签名验证通过，证书 SHA-256 与要求一致。
 - `lib/arm64-v8a/libkptools.so` 与 `libksud.so` 均为 ELF machine=183、未压缩打包；`assets/patch/**` 保持正斜杠路径，无 backslash entry。
@@ -104,7 +106,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 一键隐藏与逐条隐藏共用 busy 标志，避免并发改写同一批隐藏配置。
 - 更新检查强制要求 Release 说明提供合法 `SHA-256`，缺失时拒绝下载；下载后仍会按发布说明校验 APK 哈希。
 - 面具页模式卡片只读，不再调用手动切换；默认状态为「未安装」，`StealthManager` 不再持久化用户选择的模式。
-- 前台 Root 状态轮询只在未拿到 Root 或模式未知时重复执行 shell 检测，避免常驻耗电。
+- Root 状态不再轮询：`RootSignalBus` 以事件驱动刷新，带 5 秒去重、动作白名单、60 秒缓存有效期和伪装态短路；`onResume` 仅在未拿到 Root 时兜底检测一次。
+- Manifest 已声明 `RECEIVE_BOOT_COMPLETED` 且 `RootSignalReceiver` 类随源码打包；新增类均已加入 git 跟踪。
+- 后端归属改为「本次 su 会话实证」：`@@END` 结束标记 + 锚定 `uid=0(` + 版本探测；仅安装管理器或残留文件不会再把越狱 Root 变成寄生模式。
+- 面具首页大字状态改为随 `modeName(mode)` 变化；「应用未安装」只属于伪装页。
+- 开启伪装改为统一走 `route()`，清理可能浮在伪装页上的弹窗；`toast` / `showText` / `confirm` 均增加伪装态短路。
+- 重启菜单每项二次确认、执行前 `id -u` 复检、全局防抖；软重启 / 重启 / Recovery / Bootloader / Download / EDL 共 6 项，用户空间重启仅在设备支持时额外显示（无 Fastboot）。
+- 更新下载强制哈希校验并拦截 HTTPS→HTTP 降级；发布说明中的 `SHA-256` 冒号兼容全角与半角。
 
 ### 真机镜像结构性验证（K40 / MIUI 13.0.7.0 stock boot.img）
 

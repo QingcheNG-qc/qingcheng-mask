@@ -7,6 +7,8 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Cloud module repository (Gitee release assets) with direct install support. */
 final class CloudManager {
@@ -53,7 +55,14 @@ final class CloudManager {
                     "KSU / Magisk 模块 WebUI 管理器；按模块 ZIP 安装后在管理器内打开", "工具")
     };
 
+    /** Serializes every cloud ZIP download: temp-root install and settings install share this. */
+    private static final AtomicBoolean BUSY = new AtomicBoolean(false);
+
     private CloudManager() {
+    }
+
+    static boolean busy() {
+        return BUSY.get();
     }
 
     static String base(Context c) {
@@ -72,15 +81,27 @@ final class CloudManager {
     }
 
     static File download(Context c, FileDef def, Progress progress) throws Exception {
-        File out = new File(c.getCacheDir(), "cloud_" + def.file);
-        if (out.exists()) out.delete();
+        if (!BUSY.compareAndSet(false, true)) {
+            throw new Exception("已有云端模块正在下载，请稍后重试");
+        }
+        // Unique temp file: two downloads can never delete/overwrite each other's ZIP.
+        File out = File.createTempFile("qingcheng_cloud_", "_" + def.file, c.getCacheDir());
         final long MAX_BYTES = 100L * 1024 * 1024;
         boolean ok = false;
         HttpURLConnection conn = null;
         InputStream in = null;
         FileOutputStream fos = null;
         try {
-            URL u = new URL(url(c, def.file));
+            String target = url(c, def.file);
+            URL u = new URL(target);
+            if (!"https".equalsIgnoreCase(u.getProtocol())) {
+                throw new Exception("云端地址必须使用 HTTPS；模块脚本会以 Root 执行，禁止明文传输");
+            }
+            String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+            if (target.startsWith(DEFAULT_BASE)
+                    && !("gitee.com".equals(host) || host.endsWith(".gitee.com"))) {
+                throw new Exception("默认云端地址被改写为非 Gitee 主机，已中止");
+            }
             conn = (HttpURLConnection) u.openConnection();
             conn.setConnectTimeout(20000);
             conn.setReadTimeout(60000);
@@ -89,6 +110,12 @@ final class CloudManager {
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) {
                 throw new Exception("下载失败，HTTP " + code);
+            }
+            URL landed = conn.getURL();
+            String landedHost = landed == null ? "" : landed.getHost();
+            if (landed == null || !"https".equalsIgnoreCase(landed.getProtocol())
+                    || !host.equals(landedHost == null ? "" : landedHost.toLowerCase(Locale.ROOT))) {
+                throw new Exception("云端地址被重定向到不可信来源，已中止");
             }
             long total = conn.getContentLength();
             in = conn.getInputStream();
@@ -133,6 +160,7 @@ final class CloudManager {
             }
             if (conn != null) conn.disconnect();
             if (!ok) out.delete(); // never leave a partial/verification-failed ZIP behind
+            BUSY.set(false);
         }
     }
 }

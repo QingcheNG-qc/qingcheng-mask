@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 /** Checks the public Gitee release feed and downloads the published APK. */
 final class UpdateManager {
 
-    static final String VERSION = "1.0.1";
+    static final String VERSION = "1.0.2";
     private static final String API =
             "https://gitee.com/api/v5/repos/z20121226/qingcheng-mask/releases/latest";
     private static final long MAX_JSON = 256L * 1024;
@@ -64,7 +64,7 @@ final class UpdateManager {
             Info info = new Info();
             info.version = o.optString("tag_name", "");
             info.notes = o.optString("body", "");
-            Matcher hash = Pattern.compile("(?i)SHA-256:\\s*([0-9a-fA-F]{64})")
+            Matcher hash = Pattern.compile("(?i)SHA-256[：:]\\s*([0-9a-fA-F]{64})")
                     .matcher(info.notes == null ? "" : info.notes);
             if (hash.find()) info.sha256 = hash.group(1).toLowerCase(Locale.ROOT);
             JSONArray assets = o.optJSONArray("assets");
@@ -99,8 +99,8 @@ final class UpdateManager {
                 .setTitle("发现新版本 " + info.version)
                 .setMessage("当前 v" + VERSION + " → " + info.version
                         + (notes.isEmpty() ? "" : "\n\n" + notes)
-                        + "\n\n安装包来自 Gitee 官方发布页，下载后会校验发布说明中的 SHA-256；"
-                        + "系统还会校验签名证书。")
+                        + "\n\n安装包来自 Gitee 官方发布页，下载后会强制校验发布说明中的 SHA-256；"
+                        + "覆盖安装时系统仍会校验签名证书。")
                 .setNegativeButton("稍后", null)
                 .setPositiveButton("下载并安装", new DialogInterface.OnClickListener() {
                     @Override
@@ -179,6 +179,13 @@ final class UpdateManager {
             conn.setRequestProperty("User-Agent", "QingchengManager/" + VERSION);
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) throw new Exception("下载失败，HTTP " + code);
+            URL landed = conn.getURL();
+            String host = landed == null ? "" : landed.getHost();
+            if (landed == null || !"https".equalsIgnoreCase(landed.getProtocol())
+                    || !(u.getHost().equalsIgnoreCase(host)
+                    || host.toLowerCase(Locale.ROOT).endsWith(".gitee.com"))) {
+                throw new Exception("更新地址被重定向到不可信来源，已中止");
+            }
             long total = conn.getContentLength();
             in = conn.getInputStream();
             fos = new FileOutputStream(part);
@@ -206,8 +213,10 @@ final class UpdateManager {
                     throw new Exception("更新包不是 ZIP/APK，已中止");
                 }
             }
-            if (info.sha256 != null && !info.sha256.isEmpty()
-                    && !sha256(part).equalsIgnoreCase(info.sha256)) {
+            if (info.sha256 == null || info.sha256.isEmpty()) {
+                throw new Exception("发布说明中缺少 SHA-256，已中止更新");
+            }
+            if (!sha256(part).equalsIgnoreCase(info.sha256)) {
                 throw new Exception("更新包 SHA-256 与发布说明不一致，已中止");
             }
             if (!part.renameTo(out)) {

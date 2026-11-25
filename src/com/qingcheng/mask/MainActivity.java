@@ -12,8 +12,6 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
@@ -86,22 +84,12 @@ public class MainActivity extends Activity {
     private boolean fakeGate;
     private int unlockTaps;
     private long lastUnlockTap;
+    private int passwordFailures;
+    private long passwordLockUntil;
 
     private boolean modeKnown;
-    private boolean modePolling;
-    private final Handler modeHandler = new Handler(Looper.getMainLooper());
-    private final Runnable modePoll = new Runnable() {
-        @Override
-        public void run() {
-            if (!modePolling || !alive() || StealthManager.isStealth(MainActivity.this)) return;
-            // Keep watching until Root appears. Once a mode is known, no repeated shell work
-            // is needed unless the user flashes or explicitly reloads Root.
-            if (!rootLoading && (rootInfo == null || !rootInfo.granted || !modeKnown)) {
-                reloadRoot();
-            }
-            modeHandler.postDelayed(this, 4000L);
-        }
-    };
+    private boolean rootPending;
+    private long lastRootDetectAt;
 
     private static final String[] NAV_ICONS = new String[]{"◆", "▤", "◈", "⚙"};
     private static final String[] NAV_LABELS = new String[]{"面具", "模块", "功能", "设置"};
@@ -110,11 +98,19 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         rootManager = new RootManager(getApplicationContext());
+        RootSignalBus.attach(this);
         AppUi.applyBars(this);
         route();
         if (!StealthManager.isStealth(this)) {
+            RootManager.Info cached = RootSignalBus.cached();
+            if (cached != null) {
+                rootInfo = cached;
+                rootLoading = false;
+                lastRootDetectAt = System.currentTimeMillis();
+                applyDetectedMode(cached);
+                RootSignalBus.invalidate();
+            }
             reloadRoot();
-            startModePolling();
             autoCheckUpdate(); // silent background check; only prompts when a newer release exists
         }
     }
@@ -124,25 +120,38 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         route();
-        if (!StealthManager.isStealth(this)) {
-            reloadRoot();
-            startModePolling();
-        }
+        if (!StealthManager.isStealth(this)) reloadRoot();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        RootSignalBus.attach(this);
         boolean stealth = StealthManager.isStealth(this);
         if (stealth != fakeGate) route();
-        if (stealth) stopModePolling();
-        else startModePolling();
+        // No periodic poll: a grant arrives as a broadcast. This resume check is only a
+        // safety net for tools that grant Root without emitting any signal.
+        if (!stealth && (rootInfo == null || !rootInfo.granted
+                || System.currentTimeMillis() - lastRootDetectAt > 60_000L)) reloadRoot();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        stopModePolling();
+        RootSignalBus.detach(this);
+    }
+
+    @Override
+    protected void onDestroy() {
+        RootSignalBus.detach(this);
+        super.onDestroy();
+    }
+
+    /** Invoked by the manifest receiver when an external tool reports a Root grant. */
+    void onRootSignal() {
+        if (StealthManager.isStealth(this)) return;
+        LogStore.add(this, "收到提权信号，正在复检 Root 状态");
+        reloadRoot();
     }
 
     @Override
@@ -160,7 +169,6 @@ public class MainActivity extends Activity {
 
     private void route() {
         if (StealthManager.isStealth(this)) {
-            stopModePolling();
             // Never leave a dialog floating above the fake "app not installed" gate.
             try {
                 for (AlertDialog d : progressDialogs) if (d.isShowing()) d.dismiss();
@@ -286,8 +294,13 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Single-flight detection; a grant arriving mid-check schedules one trailing re-check. */
     void reloadRoot() {
-        if (rootLoading) return;
+        if (StealthManager.isStealth(this)) return;
+        if (rootLoading) {
+            rootPending = true;
+            return;
+        }
         rootLoading = true;
         refreshVisible();
         runBg(new Runnable() {
@@ -299,10 +312,15 @@ public class MainActivity extends Activity {
                     public void run() {
                         rootInfo = info;
                         rootLoading = false;
+                        lastRootDetectAt = System.currentTimeMillis();
                         LogStore.add(MainActivity.this, "Root 检测：" + info.backend
                                 + " / 内核 " + info.kernelShort + " / " + info.kernelKmi);
                         applyDetectedMode(info);
                         refreshVisible();
+                        if (rootPending) {
+                            rootPending = false;
+                            reloadRoot(); // a signal arrived while the previous su was running
+                        }
                     }
                 });
             }
@@ -360,19 +378,13 @@ public class MainActivity extends Activity {
         return "未安装";
     }
 
-    private void startModePolling() {
-        if (modePolling || StealthManager.isStealth(this)) return;
-        modePolling = true;
-        modeHandler.removeCallbacks(modePoll);
-        modeHandler.post(modePoll);
-    }
-
-    private void stopModePolling() {
-        modePolling = false;
-        modeHandler.removeCallbacks(modePoll);
-    }
-
     void toast(String text) {
+        if (fakeGate || StealthManager.isStealth(this)) return;
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+    }
+
+    /** Only for the fake-gate unlock flow; normal background toasts stay hidden in camouflage. */
+    private void gateToast(String text) {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
     }
 
@@ -394,6 +406,8 @@ public class MainActivity extends Activity {
         fakeGate = true;
         stage = null;
         nav = null;
+        unlockTaps = 0;
+        lastUnlockTap = 0L;
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -453,11 +467,15 @@ public class MainActivity extends Activity {
     }
 
     private void askPassword() {
+        if (System.currentTimeMillis() < passwordLockUntil) {
+            gateToast("尝试次数过多，请稍后再试");
+            return;
+        }
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(AppUi.dp(this, 22), AppUi.dp(this, 18),
                 AppUi.dp(this, 22), AppUi.dp(this, 8));
-        TextView hint = AppUi.hint(this, "输入伪装密码以恢复倾城。默认密码：qingcheng");
+        TextView hint = AppUi.hint(this, "输入伪装密码以恢复倾城。密码可在设置页修改。");
         box.addView(hint);
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -485,15 +503,25 @@ public class MainActivity extends Activity {
                     public void onClick(View v) {
                         String pwd = input.getText().toString();
                         if (pwd.equals(StealthManager.password(MainActivity.this))) {
+                            passwordFailures = 0;
+                            passwordLockUntil = 0L;
                             StealthManager.setStealth(MainActivity.this, false);
+                            RootSignalBus.invalidate();
                             LogStore.add(MainActivity.this, "伪装模式已通过密码关闭");
                             ad.dismiss();
-                            toast("伪装模式已关闭");
+                            gateToast("伪装模式已关闭");
                             showMain();
-                            startModePolling();
                             if (rootInfo == null && !rootLoading) reloadRoot();
                         } else {
-                            toast("密码不正确");
+                            passwordFailures++;
+                            if (passwordFailures >= 5) {
+                                passwordFailures = 0;
+                                passwordLockUntil = System.currentTimeMillis() + 30_000L;
+                                ad.dismiss();
+                                gateToast("尝试次数过多，请 30 秒后重试");
+                            } else {
+                                gateToast("密码不正确");
+                            }
                         }
                     }
                 });
@@ -512,13 +540,13 @@ public class MainActivity extends Activity {
     void enableStealth() {
         StealthManager.setStealth(this, true);
         LogStore.add(this, "伪装模式已开启（应用未安装）");
-        showFakeGate();
+        route(); // also dismisses any dialog that could float above the fake gate
     }
 
     void disableStealth() {
         StealthManager.setStealth(this, false);
+        RootSignalBus.invalidate();
         showMain();
-        startModePolling();
         if (rootInfo == null && !rootLoading) reloadRoot();
     }
 
@@ -606,8 +634,9 @@ public class MainActivity extends Activity {
             runBg(new Runnable() {
                 @Override
                 public void run() {
+                    File f = null;
                     try {
-                        File f = new File(getCacheDir(), "picked_module.zip");
+                        f = File.createTempFile("picked_module_", ".zip", getCacheDir());
                         copyUri(uri, f);
                         ph.dismiss();
                         if (cb != null) {
@@ -620,6 +649,7 @@ public class MainActivity extends Activity {
                             });
                         }
                     } catch (final Exception e) {
+                        if (f != null) f.delete();
                         ph.dismiss();
                         post(new Runnable() {
                             @Override
@@ -640,8 +670,9 @@ public class MainActivity extends Activity {
             runBg(new Runnable() {
                 @Override
                 public void run() {
+                    File f = null;
                     try {
-                        File f = new File(getCacheDir(), "picked_boot.img");
+                        f = File.createTempFile("picked_boot_", ".img", getCacheDir());
                         copyUri(uri, f);
                         ph.dismiss();
                         final File file = f;
@@ -652,6 +683,7 @@ public class MainActivity extends Activity {
                             }
                         });
                     } catch (final Exception e) {
+                        if (f != null) f.delete();
                         ph.dismiss();
                         post(new Runnable() {
                             @Override
@@ -705,21 +737,34 @@ public class MainActivity extends Activity {
         return last == null || last.isEmpty() ? null : last;
     }
 
+    /** Hard cap so a hostile/huge Uri cannot fill the cache partition. */
+    private static final long MAX_URI_BYTES = 512L * 1024 * 1024;
+
     private void copyUri(Uri uri, File out) throws Exception {
         InputStream in = getContentResolver().openInputStream(uri);
         if (in == null) throw new Exception("无法打开文件");
+        boolean ok = false;
         try {
             FileOutputStream fos = new FileOutputStream(out);
             try {
                 byte[] buf = new byte[16384];
                 int n;
-                while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+                long total = 0L;
+                while ((n = in.read(buf)) > 0) {
+                    total += n;
+                    if (total > MAX_URI_BYTES) {
+                        throw new Exception("文件超过 512 MB 上限，已拒绝读取");
+                    }
+                    fos.write(buf, 0, n);
+                }
                 fos.flush();
+                ok = true;
             } finally {
                 fos.close();
             }
         } finally {
             in.close();
+            if (!ok) out.delete(); // never leave a truncated image/zip behind
         }
     }
 
@@ -1208,7 +1253,7 @@ public class MainActivity extends Activity {
     }
 
     void showText(String title, String body) {
-        if (!alive() || fakeGate) return;
+        if (!alive() || fakeGate || StealthManager.isStealth(this)) return;
         TextView t = AppUi.text(this, body == null ? "" : body, 12f, AppUi.TEXT, false);
         t.setTextIsSelectable(true);
         ScrollView sv = new ScrollView(this);
@@ -1225,7 +1270,7 @@ public class MainActivity extends Activity {
     }
 
     void confirm(String title, String message, final Runnable yes) {
-        if (!alive() || fakeGate) return;
+        if (!alive() || fakeGate || StealthManager.isStealth(this)) return;
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
                 .setTitle(title)
                 .setMessage(message)

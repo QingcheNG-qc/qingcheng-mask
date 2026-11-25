@@ -35,7 +35,7 @@ final class LogStore {
         }
     }
 
-    static String read(Context c) {
+    static synchronized String read(Context c) {
         File f = new File(c.getFilesDir(), "qingcheng.log");
         if (!f.exists()) return "暂无操作日志。";
         try (FileInputStream in = new FileInputStream(f)) {
@@ -50,7 +50,7 @@ final class LogStore {
         }
     }
 
-    static void clear(Context c) {
+    static synchronized void clear(Context c) {
         new File(c.getFilesDir(), "qingcheng.log").delete();
         new File(c.getFilesDir(), "qingcheng.old.log").delete();
     }

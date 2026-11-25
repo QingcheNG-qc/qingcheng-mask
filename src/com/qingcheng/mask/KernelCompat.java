@@ -107,10 +107,12 @@ final class KernelCompat {
     }
 
     static boolean matches(String required, String currentKmi) {
-        if (required == null || required.trim().isEmpty()) return true;
+        if (required == null || required.trim().isEmpty()) return false;
         String req = required.toLowerCase(Locale.US).trim();
         String cur = currentKmi == null ? "" : currentKmi.toLowerCase(Locale.US).trim();
-        if (cur.isEmpty() || "未知".equals(cur)) return true;
+        // Fail closed: an unknown KMI is not evidence of compatibility for a .ko module.
+        if (cur.isEmpty() || "未知".equals(cur) || cur.startsWith("kernel-")
+                || cur.startsWith("legacy-")) return false;
         if (req.equals(cur)) return true;
         // A module may declare only the kernel minor (e.g. "6.1"); accept as an exact suffix.
         if (req.matches("\\d+\\.\\d+")) return cur.endsWith("-" + req);

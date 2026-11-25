@@ -272,12 +272,23 @@ final class ModuleManager {
 
         // Backend paths can come from `command -v`; quote them so a path with spaces or
         // shell metacharacters cannot alter the root command.
-        if (!info.magiskPath.isEmpty()) attempts.add(new String[]{"Magisk", Shell.quote(info.magiskPath) + " --install-module " + z});
-        if (!info.ksudPath.isEmpty()) attempts.add(new String[]{"KernelSU", Shell.quote(info.ksudPath) + " module install " + z});
-        if (!info.apdPath.isEmpty()) attempts.add(new String[]{"APatch", Shell.quote(info.apdPath) + " module install " + z});
-        if (info.magiskPath.isEmpty()) attempts.add(new String[]{"Magisk", "magisk --install-module " + z});
-        if (info.ksudPath.isEmpty()) attempts.add(new String[]{"KernelSU", "ksud module install " + z});
-        if (info.apdPath.isEmpty()) attempts.add(new String[]{"APatch", "apd module install " + z});
+        // Try the backend that owns the current su session first. Otherwise a device with two
+        // installed backends could install into the inactive one and still report success.
+        if (info.isKsu() && !info.ksudPath.isEmpty())
+            addIfAbsent(attempts, "KernelSU", Shell.quote(info.ksudPath) + " module install " + z);
+        if (info.isApatch() && !info.apdPath.isEmpty())
+            addIfAbsent(attempts, "APatch", Shell.quote(info.apdPath) + " module install " + z);
+        if (info.isMagisk() && !info.magiskPath.isEmpty())
+            addIfAbsent(attempts, "Magisk", Shell.quote(info.magiskPath) + " --install-module " + z);
+        if (!info.magiskPath.isEmpty())
+            addIfAbsent(attempts, "Magisk", Shell.quote(info.magiskPath) + " --install-module " + z);
+        if (!info.ksudPath.isEmpty())
+            addIfAbsent(attempts, "KernelSU", Shell.quote(info.ksudPath) + " module install " + z);
+        if (!info.apdPath.isEmpty())
+            addIfAbsent(attempts, "APatch", Shell.quote(info.apdPath) + " module install " + z);
+        addIfAbsent(attempts, "Magisk", "magisk --install-module " + z);
+        addIfAbsent(attempts, "KernelSU", "ksud module install " + z);
+        addIfAbsent(attempts, "APatch", "apd module install " + z);
 
         for (String[] attempt : attempts) {
             String label = attempt[0];
@@ -294,6 +305,13 @@ final class ModuleManager {
             log.append("✘ ").append(label).append(" 安装失败（退出码 ").append(r.code).append("）\n");
         }
         return new InstallResult(false, log.toString(), "");
+    }
+
+    private static void addIfAbsent(List<String[]> list, String label, String command) {
+        for (String[] item : list) {
+            if (item[0].equals(label) && item[1].equals(command)) return;
+        }
+        list.add(new String[]{label, command});
     }
 
     private static boolean looksLikeFailure(String out) {

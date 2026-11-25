@@ -78,8 +78,9 @@ final class LkmPatchEngine {
                     "未找到与当前内核 " + (kernelRelease == null ? "未知" : kernelRelease)
                             + " 匹配的 kernelpatch.ko。LKM 路线需要 KMI 对应的模块，请改用 Boot 修补。", null);
         }
-        File koFile = new File(workDir(c), ko);
         StringBuilder log = new StringBuilder();
+        synchronized (PatchEngine.WORK_LOCK) {
+        File koFile = new File(workDir(c), ko);
         try {
             copyAsset(c, "patch/kernelpatch/" + ko, koFile);
             log.append("[准备] 使用倾城自带的 ").append(ko).append('\n');
@@ -89,6 +90,7 @@ final class LkmPatchEngine {
         // Let ksud auto-detect the KMI from the boot image; its accepted format differs between
         // builds and a wrong --kmi value would abort patching. The .ko is already KMI-matched here.
         return patchInternal(c, image, partition, null, koFile, "qingcheng_kernelpatch");
+        }
     }
 
     private static PatchEngine.Result patchInternal(Context c, File image, String partition,
@@ -99,9 +101,10 @@ final class LkmPatchEngine {
         if (partition == null || partition.trim().isEmpty())
             return new PatchEngine.Result(false, "未确认目标分区，禁止修补（请显式选择 boot / init_boot / vendor_boot）", null);
 
+        StringBuilder log = new StringBuilder();
+        synchronized (PatchEngine.WORK_LOCK) {
         File w = workDir(c);
         File out = new File(w, "out");
-        StringBuilder log = new StringBuilder();
         try {
             if (looksPatched(image))
                 return new PatchEngine.Result(false,
@@ -151,6 +154,7 @@ final class LkmPatchEngine {
 
                 File patched = findOutput(out, src);
                 if (patched == null) continue;
+                if (!PatchEngine.validPatchedImage(src, patched, log)) continue;
 
                 File dir = c.getExternalFilesDir(null);
                 if (dir == null) dir = c.getFilesDir();
@@ -165,6 +169,7 @@ final class LkmPatchEngine {
             return fail(log, "修补失败：ksud 未成功执行或输出目录未生成有效镜像。请查看上方日志确认分区/KMI 参数。");
         } catch (Exception e) {
             return fail(log, "异常：" + e.getMessage());
+        }
         }
     }
 

@@ -38,29 +38,38 @@ final class RootManager {
         boolean abPartition;
         String managerPackage = "";
         String managerLabel = "";
+        /** Evidence from the su shell itself, not merely files/apps present on the device. */
+        boolean magiskActive;
+        boolean ksuActive;
+        boolean apatchActive;
+        /** ksud active without a Manager app: consistent with our own patched image. */
+        boolean ownKernelRoot;
         int moduleCount;
         String raw = "";
         String error = "";
 
         boolean isKsu() {
-            return !ksudPath.isEmpty() || backend.contains("KernelSU") || backend.contains("SukiSU")
+            return ksuActive || backend.contains("KernelSU") || backend.contains("SukiSU")
                     || backend.contains("7kimisu") || backend.contains("MilkSU")
                     || backend.contains("KowSU") || backend.contains("BakaSU")
                     || backend.contains("MapleSU") || backend.contains("WeaveMask");
         }
 
         boolean isApatch() {
-            return !apdPath.isEmpty() || backend.contains("APatch") || backend.contains("FolkPatch");
+            return apatchActive || backend.contains("APatch") || backend.contains("FolkPatch");
         }
 
         boolean isMagisk() {
-            return !magiskPath.isEmpty() || backend.contains("Magisk") || backend.contains("Alpha");
+            return magiskActive || backend.contains("Magisk") || backend.contains("Alpha");
         }
 
-        /** True when Root comes from a recognised manager rather than an ad-hoc escalation tool. */
+        /**
+         * True only when the su session itself shows an active known backend. A manager that is
+         * merely installed on the device must NOT make an unrelated escalation tool's Root look
+         * like "寄生模式", otherwise "越狱模式" can never be reached.
+         */
         boolean hasKnownManager() {
-            return isMagisk() || isKsu() || isApatch()
-                    || (managerPackage != null && !managerPackage.isEmpty());
+            return magiskActive || ksuActive || apatchActive;
         }
 
         String shortState() {
@@ -127,8 +136,11 @@ final class RootManager {
         info.raw = r.out == null ? "" : r.out;
         if (r.code == -1) info.error = r.out;
 
-        String id = section(info.raw, "@@ID");
-        info.granted = id.contains("uid=0") || id.trim().equals("0");
+        // A truncated/aborted script must never be read as Root. The trailing marker proves the
+        // su shell ran to completion, and the anchored id check avoids matching error text.
+        String id = section(info.raw, "@@ID").trim();
+        info.granted = info.raw.contains("@@END")
+                && (id.startsWith("uid=0(") || id.equals("0"));
 
         info.suPath = firstLine(section(info.raw, "@@SU"));
         info.magiskPath = firstLine(section(info.raw, "@@MAGISK_PATH"));
@@ -173,13 +185,24 @@ final class RootManager {
         String ksudVersion = firstLine(section(info.raw, "@@KSUD_VER"));
         String apdVersion = firstLine(section(info.raw, "@@APD_VER"));
 
-        if (!info.apdPath.isEmpty()) {
+        // Only a working version probe or the actual su path counts as an active backend.
+        // Leftover files (/data/adb/magisk, ksud, apd) are clues only and must not steal a
+        // temporary Root granted by an unrelated escalation tool.
+        info.apatchActive = !apdVersion.isEmpty() || info.suPath.contains("apd")
+                || info.suPath.contains("apatch");
+        info.ksuActive = !ksudVersion.isEmpty() || info.suPath.contains("ksud")
+                || info.suPath.contains("kernelsu");
+        info.magiskActive = !magiskVersion.isEmpty() || info.suPath.contains("magisk");
+        // Our patched image exposes ksud but does not install a Manager app.
+        info.ownKernelRoot = info.ksuActive;
+
+        if (info.apatchActive) {
             info.backend = info.apdPath.contains("folk") ? "FolkPatch" : "APatch";
             info.version = apdVersion;
-        } else if (!info.ksudPath.isEmpty()) {
+        } else if (info.ksuActive) {
             info.backend = "KernelSU 系";
             info.version = ksudVersion;
-        } else if (!info.magiskPath.isEmpty()) {
+        } else if (info.magiskActive) {
             info.backend = "Magisk";
             info.version = magiskVersion;
         } else if (info.granted && !info.suPath.isEmpty()) {
@@ -191,14 +214,9 @@ final class RootManager {
             info.backend = "未检测到 Root";
         }
 
-        // Identify the installed manager UI without asking for root.
+        // Installed manager apps are only used to label a backend that is already proven active.
+        // Merely having Magisk/KSU/APatch installed must not change the mode of an external su.
         List<String[]> managers = installedManagers();
-        for (String[] m : managers) {
-            if (info.managerPackage.isEmpty()) {
-                info.managerPackage = m[0];
-                info.managerLabel = m[1];
-            }
-        }
         refineBackend(info, managers);
 
         if (info.selinux.isEmpty()) info.selinux = readPropNoRoot("getenforce");
@@ -267,13 +285,19 @@ final class RootManager {
 
     static String section(String text, String marker) {
         if (text == null) return "";
-        int start = text.indexOf(marker);
-        if (start < 0) return "";
-        start += marker.length();
-        if (start < text.length() && text.charAt(start) == '\n') start++;
-        int end = text.indexOf("@@", start);
-        if (end < 0) end = text.length();
-        return text.substring(start, end);
+        String[] lines = text.split("\\n");
+        StringBuilder out = new StringBuilder();
+        boolean inside = false;
+        for (String line : lines) {
+            String t = line.trim();
+            if (t.equals(marker)) {
+                inside = true;
+                continue;
+            }
+            if (inside && t.startsWith("@@")) break;
+            if (inside) out.append(line).append('\n');
+        }
+        return out.toString();
     }
 
     static String firstLine(String s) {
@@ -281,7 +305,10 @@ final class RootManager {
         String[] lines = s.split("\\n");
         for (String line : lines) {
             String t = line.trim();
-            if (!t.isEmpty() && !t.startsWith("@@")) return t;
+            if (t.isEmpty() || t.startsWith("@@")) continue;
+            if (t.startsWith("sh:") || t.contains("not found")
+                    || t.contains("Permission denied") || t.contains("EXEC_ERROR")) continue;
+            return t;
         }
         return "";
     }
@@ -316,6 +343,7 @@ final class RootManager {
                 + "for p in boot boot_a boot_b init_boot init_boot_a init_boot_b vendor_boot vendor_boot_a vendor_boot_b; do [ -e \"/dev/block/by-name/$p\" ] && echo \"$p\"; done\n"
                 + "echo \"slot=$(getprop ro.boot.slot_suffix 2>/dev/null)\"\n"
                 + "echo '@@PATHS'; for x in /data/adb/modules /data/adb/ksu /data/adb/ap /data/adb/magisk; do [ -e \"$x\" ] && echo \"$x\"; done\n"
-                + "echo '@@MANAGERS'; pm list packages 2>/dev/null | grep -Ei 'magisk|kernelsu|ksunext|sukisu|apatch|maplesu|milksu|kowx|sevenk|resukisu|weave|folk'\n";
+                + "echo '@@MANAGERS'; pm list packages 2>/dev/null | grep -Ei 'magisk|kernelsu|ksunext|sukisu|apatch|maplesu|milksu|kowx|sevenk|resukisu|weave|folk'\n"
+                + "echo '@@END'\n";
     }
 }

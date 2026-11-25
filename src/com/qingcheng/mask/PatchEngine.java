@@ -14,6 +14,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -42,6 +43,10 @@ final class PatchEngine {
 
     /** Default SuperKey used by the fixed FP / exclusive boot-injection routes. */
     static final String DEFAULT_SUPERKEY = "qingcheng123";
+
+    /** Only one patch job may own the shared work directory at a time. */
+    static final Object WORK_LOCK = new Object();
+    static final AtomicBoolean BUSY = new AtomicBoolean(false);
 
     private static final String[] KO_ASSETS = new String[]{
             "android12-5.10_kernelpatch.ko",
@@ -113,27 +118,18 @@ final class PatchEngine {
 
     /**
      * Match a bundled kernelpatch.ko to the current kernel/Android release.
-     * Only ko files for the SAME kernel minor are considered; within those pick the closest Android
-     * generation that is not newer than the device. Returns null when the kernel version is unknown
-     * or no matching minor exists, so callers cannot silently use a completely unrelated ko.
+     * Fail closed: only an exact Android-generation + kernel-minor match is accepted. A same-minor
+     * ko from an older Android generation must not be silently loaded; callers fall back to Boot
+     * injection instead. Covered minors are 5.10 / 5.15 / 6.1 / 6.6 / 6.12 (see KO_ASSETS).
      */
     static String matchKo(String kernelRelease) {
         String ver = KernelCompat.majorMinor(kernelRelease);
         if (ver.isEmpty()) return null;
-        int want = androidLevel(androidName());
-        String best = null;
-        int bestLevel = -1;
+        String exact = androidName() + "-" + ver + "_kernelpatch.ko";
         for (String k : KO_ASSETS) {
-            if (!k.contains("-" + ver + "_")) continue;
-            int dash = k.indexOf('-');
-            if (dash < 0) continue;
-            int level = androidLevel(k.substring(0, dash));
-            if (level >= 0 && level <= want && level > bestLevel) {
-                best = k;
-                bestLevel = level;
-            }
+            if (k.equals(exact)) return k;
         }
-        return best;
+        return null;
     }
 
     /** Exact KMI match: both Android generation and kernel minor must agree. */
@@ -166,9 +162,10 @@ final class PatchEngine {
         File kt = kptools(c);
         if (kt == null) return new ImageInfo(false, false, "缺少 kptools 原生组件（需要 arm64 设备）");
         if (image == null || !image.exists()) return new ImageInfo(false, false, "镜像不存在");
+        StringBuilder log = new StringBuilder();
+        synchronized (WORK_LOCK) {
         File w = new File(workDir(c), "probe");
         String kp = kt.getAbsolutePath();
-        StringBuilder log = new StringBuilder();
         try {
             if (!w.isDirectory() && !w.mkdirs()) return new ImageInfo(false, false, "无法创建探测目录");
             deleteContents(w);
@@ -186,6 +183,7 @@ final class PatchEngine {
             return new ImageInfo(true, ks, log.toString());
         } catch (Exception e) {
             return new ImageInfo(false, false, "探测异常：" + e.getMessage());
+        }
         }
     }
 
@@ -207,8 +205,9 @@ final class PatchEngine {
             return new Result(false, "未确认目标分区，禁止修补（请选择 boot / init_boot / vendor_boot）", null);
         String part = partition.trim();
 
-        File w = workDir(c);
         StringBuilder log = new StringBuilder();
+        synchronized (WORK_LOCK) {
+        File w = workDir(c);
         String kp = kt.getAbsolutePath();
         try {
             delete(new File(w, "kernel"));
@@ -260,6 +259,7 @@ final class PatchEngine {
         } catch (Exception e) {
             return fail(log, "异常：" + e.getMessage());
         }
+        }
     }
 
     /** FP route for 4.x and older kernels: kptools kernel injection + repack. */
@@ -270,22 +270,15 @@ final class PatchEngine {
                 .append(kernelRelease == null || kernelRelease.isEmpty() ? "未知" : kernelRelease)
                 .append(" · ").append(KernelCompat.kmi(kernelRelease)).append('\n');
         log.append("[授权] 使用倾城固定 SuperKey。\n");
+        synchronized (WORK_LOCK) {
         Result r = patchBoot(c, image, DEFAULT_SUPERKEY,
                 image == null ? "image" : image.getName(), partition);
         log.append(r.log == null ? "" : r.log).append('\n');
-        if (!r.ok || r.output == null || !r.output.isFile() || r.output.length() == 0) {
+        if (!r.ok || !validPatchedImage(image, r.output, log)) {
             return fail(log, "FP 修补未生成有效镜像，请查看上方日志。");
         }
-        String magic = bootMagic(r.output);
-        if (!(magic.startsWith("ANDROID!") || magic.startsWith("VENDORBOOT"))) {
-            return fail(log, "输出文件魔数无效（" + (magic.isEmpty() ? "空" : magic)
-                    + "），已阻断，禁止刷入。");
-        }
-        log.append("[校验] 镜像魔数 ").append(magic).append("，大小 ")
-                .append(r.output.length()).append(" 字节\n");
-        String hash = sha256(r.output);
-        if (!hash.isEmpty()) log.append("[校验] SHA-256 ").append(hash).append('\n');
         return new Result(true, log.toString(), r.output);
+        }
     }
 
     /**
@@ -307,12 +300,13 @@ final class PatchEngine {
         log.append("[引擎] 倾城独家补丁【进行大升级】 · 5/6 系\n");
         log.append("[内核] ").append(kernelRelease).append(" · ").append(KernelCompat.kmi(kernelRelease)).append('\n');
 
+        synchronized (WORK_LOCK) {
         Result r;
-        if (ko != null && lkmAvailable(kernelRelease)) {
-            boolean exact = koMatchesKernel(ko, kernelRelease);
+        if (ko != null && lkmAvailable(kernelRelease) && koMatchesKernel(ko, kernelRelease)) {
+            boolean exact = true;
             log.append("[路线] 独家 KMI LKM 注入\n");
             log.append("[模块] ").append(ko)
-                    .append(exact ? "（精确匹配）" : "（同内核小版本回退，请留意兼容性）").append('\n');
+                    .append(exact ? "（精确匹配）" : "（未精确匹配，已阻断）").append('\n');
             log.append("[授权] SuperKey 来自预编译 kernelpatch.ko，不是界面输入值。\n");
             r = LkmPatchEngine.patchWithOwnKo(c, image, partition, kernelRelease);
         } else {
@@ -324,21 +318,13 @@ final class PatchEngine {
                     image == null ? "image" : image.getName(), partition);
         }
         log.append(r.log == null ? "" : r.log).append('\n');
-        if (!r.ok || r.output == null || !r.output.isFile() || r.output.length() == 0) {
+        if (!r.ok || !validPatchedImage(image, r.output, log)) {
             return fail(log, "独家补丁未生成有效镜像，请查看上方注入器日志。");
         }
-        String magic = bootMagic(r.output);
-        if (!(magic.startsWith("ANDROID!") || magic.startsWith("VENDORBOOT"))) {
-            return fail(log, "输出文件魔数无效（" + (magic.isEmpty() ? "空" : magic)
-                    + "），已阻断，禁止刷入。");
-        }
-        String hash = sha256(r.output);
-        log.append("[校验] 镜像魔数 ").append(magic).append("，大小 ")
-                .append(r.output.length()).append(" 字节\n");
-        if (!hash.isEmpty()) log.append("[校验] SHA-256 ").append(hash).append('\n');
         log.append("[完成] 请刷回源分区 ").append(partition)
                 .append("；刷入前务必备份原分区。\n");
         return new Result(true, log.toString(), r.output);
+        }
     }
 
     /** SHA-256 of a file, empty string on IO/algorithm failure. */
@@ -376,6 +362,40 @@ final class PatchEngine {
         }
     }
 
+    /** Reject truncated/foreign output: magic, minimum size, rough source-size ratio and SHA-256. */
+    static boolean validPatchedImage(File src, File out, StringBuilder log) {
+        if (out == null || !out.isFile()) {
+            log.append("\n[失败] 修补未生成镜像文件。\n");
+            return false;
+        }
+        if (out.length() < 1024 * 1024L) {
+            log.append("\n[失败] 输出镜像过小（").append(out.length())
+                    .append(" 字节），疑似截断，已阻断刷入。\n");
+            return false;
+        }
+        if (src != null && src.isFile() && src.length() > 0
+                && out.length() < src.length() / 2) {
+            log.append("\n[失败] 输出镜像不足源镜像一半（").append(out.length())
+                    .append(" / ").append(src.length()).append(" 字节），已阻断刷入。\n");
+            return false;
+        }
+        String magic = bootMagic(out);
+        if (!(magic.startsWith("ANDROID!") || magic.startsWith("VENDORBOOT"))) {
+            log.append("\n[失败] 输出文件魔数无效（")
+                    .append(magic.isEmpty() ? "空" : magic).append("），已阻断，禁止刷入。\n");
+            return false;
+        }
+        String hash = sha256(out);
+        if (hash.isEmpty()) {
+            log.append("\n[失败] 无法计算输出镜像 SHA-256，已阻断刷入。\n");
+            return false;
+        }
+        log.append("[校验] 镜像魔数 ").append(magic).append("，大小 ")
+                .append(out.length()).append(" 字节\n");
+        log.append("[校验] SHA-256 ").append(hash).append('\n');
+        return true;
+    }
+
     /**
      * Build a flashable LKM module carrying the KMI-matched kernelpatch.ko.
      * The returned zip is installed through the normal backend install chain.
@@ -389,6 +409,11 @@ final class PatchEngine {
                     + "）。为避免加载错误模块，已阻断 LKM 路线；请改用 Boot 修补。");
         }
         boolean exact = koMatchesKernel(ko, kernelRelease);
+        if (!exact) {
+            return fail(log, "未找到精确匹配 Android 代际与内核小版本的 kernelpatch.ko，"
+                    + "已阻断 LKM 路线；请改用 Boot 修补。");
+        }
+        synchronized (WORK_LOCK) {
         File w = workDir(c);
         try {
             File koFile = new File(w, ko);
@@ -405,6 +430,7 @@ final class PatchEngine {
             return new Result(true, log.toString(), out);
         } catch (Exception e) {
             return fail(log, "异常：" + e.getMessage());
+        }
         }
     }
 

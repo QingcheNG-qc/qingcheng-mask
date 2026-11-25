@@ -18,7 +18,7 @@ import android.widget.TextView;
 import java.io.File;
 
 /**
- * KSU-style manager home: install state, patch/install actions and the three mask modes.
+ * KSU-style manager home: install state, patch/install actions and the four auto-detected modes.
  *
  * The old dial-code gate and the 7KSU patch entry are deliberately gone. Unlocking is password-only.
  */
@@ -118,9 +118,22 @@ final class MaskPage implements MainActivity.Page {
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, modeName(mode), AppUi.ACCENT, 0xFF46315F));
+        TextView reboot = AppUi.text(a, "⋮", 21f, AppUi.ACCENT, true);
+        reboot.setGravity(Gravity.CENTER);
+        reboot.setPadding(AppUi.dp(a, 10), 0, AppUi.dp(a, 2), 0);
+        reboot.setClickable(true);
+        reboot.setFocusable(true);
+        reboot.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showRebootMenu();
+            }
+        });
+        top.addView(reboot, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
         hero.addView(top);
 
-        TextView state = AppUi.text(a, "未安装", 30f, AppUi.TEXT, true);
+        TextView state = AppUi.text(a, modeName(mode), 30f, AppUi.TEXT, true);
         hero.addView(state, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 18), 0, 0));
 
@@ -165,6 +178,40 @@ final class MaskPage implements MainActivity.Page {
         if (mode == StealthManager.MODE_JAILBREAK)
             return "越狱模式 · 外部提权工具提供临时 Root，不内置漏洞";
         return "未安装 · 等待检测 Root 或选择修补 / 安装";
+    }
+
+    /** Top-right overflow: KSU-style soft reboot / reboot / reboot-to-mode actions. */
+    private void showRebootMenu() {
+        final AlertDialog[] holder = new AlertDialog[1];
+        final boolean[] picked = new boolean[]{false};
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(AppUi.dp(a, 14), AppUi.dp(a, 8),
+                AppUi.dp(a, 14), AppUi.dp(a, 8));
+        RebootManager.Option[] options = RebootManager.options(a);
+        for (int i = 0; i < options.length; i++) {
+            final RebootManager.Option option = options[i];
+            box.addView(menuRow(String.valueOf(i + 1), option.label, option.desc,
+                    new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            if (picked[0]) return; // one confirmation per menu open
+                            picked[0] = true;
+                            v.setEnabled(false);
+                            if (holder[0] != null) holder[0].dismiss();
+                            RebootManager.confirmAndRun(a, option);
+                        }
+                    }));
+        }
+        ScrollView sv = new ScrollView(a);
+        sv.addView(box);
+        holder[0] = new AlertDialog.Builder(a, R.style.QcDialog)
+                .setTitle("重启")
+                .setMessage("命令通过当前已授权的 su 执行；每项都会二次确认。")
+                .setView(sv)
+                .setNegativeButton("关闭", null)
+                .create();
+        a.trackAndShow(holder[0]);
     }
 
     private void showPatchMenu() {
@@ -263,22 +310,33 @@ final class MaskPage implements MainActivity.Page {
 
     private void runPatch(final File file, final String sourceName,
                           final String partition, final String kernelRelease) {
+        if (!PatchEngine.BUSY.compareAndSet(false, true)) {
+            a.toast("已有一个镜像修补任务在运行，请等待完成");
+            return;
+        }
         final MainActivity.ProgressHandle ph = a.showProgress(
                 "正在修补", "内核 " + kernelRelease + " → " + partition + "\n正在解包并校验镜像…");
         a.runBg(new Runnable() {
             @Override
             public void run() {
                 PatchEngine.Result r;
-                if (KernelCompat.isLegacyFamily(kernelRelease)) {
-                    r = PatchEngine.fpPatch(a, file, partition, kernelRelease);
-                } else if (KernelCompat.isModernFamily(kernelRelease)) {
-                    r = PatchEngine.exclusivePatch(a, file, partition, kernelRelease);
-                } else {
+                try {
+                    if (KernelCompat.isLegacyFamily(kernelRelease)) {
+                        r = PatchEngine.fpPatch(a, file, partition, kernelRelease);
+                    } else if (KernelCompat.isModernFamily(kernelRelease)) {
+                        r = PatchEngine.exclusivePatch(a, file, partition, kernelRelease);
+                    } else {
+                        r = new PatchEngine.Result(false,
+                                "[失败] 内核 " + kernelRelease
+                                        + " 不在本流程范围：4 系及以下走 FP，5/6 系走独家补丁。", null);
+                    }
+                } catch (Exception e) {
                     r = new PatchEngine.Result(false,
-                            "[失败] 内核 " + kernelRelease
-                                    + " 不在本流程范围：4 系及以下走 FP，5/6 系走独家补丁。", null);
+                            "[失败] 修补异常：" + (e.getMessage() == null
+                                    ? e.getClass().getSimpleName() : e.getMessage()), null);
                 }
                 final PatchEngine.Result result = r;
+                PatchEngine.BUSY.set(false); // always release, even on an unexpected exception
                 ph.dismiss();
                 a.post(new Runnable() {
                     @Override
@@ -436,7 +494,9 @@ final class MaskPage implements MainActivity.Page {
                     .setPositiveButton("使用上次镜像", new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface dialog, int which) {
-                            confirmFlash(lastPatch.output, partition, other);
+                            // The patched image is bound to its original partition. Never let a
+                            // newly picked partition silently pair with the previous image.
+                            confirmFlash(lastPatch.output, lastPatch.part, other);
                         }
                     })
                     .setNeutralButton("重新选择", new DialogInterface.OnClickListener() {
@@ -705,14 +765,8 @@ final class MaskPage implements MainActivity.Page {
             b.setPositiveButton("立即重启", new DialogInterface.OnClickListener() {
                 @Override
                 public void onClick(DialogInterface dialog, int which) {
-                    a.confirm("重启生效",
-                            "立即重启？重启后三个模块才会挂载生效。",
-                            new Runnable() {
-                                @Override
-                                public void run() {
-                                    Shell.run("reboot", 10000L);
-                                }
-                            });
+                    a.toast("重启后三个模块才会挂载生效");
+                    RebootManager.confirmAndRun(a, RebootManager.NORMAL_REBOOT);
                 }
             });
         } else {

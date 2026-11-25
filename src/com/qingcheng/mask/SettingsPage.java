@@ -19,6 +19,8 @@ final class SettingsPage implements MainActivity.Page {
     private boolean hideStatusLoading;
     private boolean suppressSwitch;
     private Boolean selinuxHide;
+    /** Stale探测/开关回调不得覆盖用户的最新操作。 */
+    private long featureGeneration;
 
     SettingsPage(MainActivity a) {
         this.a = a;
@@ -46,6 +48,7 @@ final class SettingsPage implements MainActivity.Page {
         RootManager.Info info = a.root();
         if (info == null || !info.granted || hideStatusLoading) return;
         hideStatusLoading = true;
+        final long gen = ++featureGeneration;
         a.runBg(new Runnable() {
             @Override
             public void run() {
@@ -54,7 +57,7 @@ final class SettingsPage implements MainActivity.Page {
                     @Override
                     public void run() {
                         hideStatusLoading = false;
-                        if (!a.alive()) return;
+                        if (!a.alive() || gen != featureGeneration) return;
                         selinuxHide = status != null && status.available && status.selinuxHide;
                         render();
                     }
@@ -104,7 +107,8 @@ final class SettingsPage implements MainActivity.Page {
                         + "越狱模式由外部提权状态自动检测，无法手动切换。\n\n"
                         + "开启后，再次进入倾城只会显示「应用未安装」伪装页；"
                         + "模块、功能页全部隐藏。桌面图标保持可见。\n\n"
-                        + "恢复：在伪装页连点 7 次后输入密码（默认 qingcheng）。拨号盘密令已删除。",
+                        + "恢复：在伪装页连点 7 次后输入密码；忘了密码可在安装后首次进入时设置。"
+                        + "拨号盘密令已删除。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
@@ -191,17 +195,20 @@ final class SettingsPage implements MainActivity.Page {
                             return;
                         }
                         final boolean want = checked;
-                        final android.widget.CompoundButton sw = button;
+                        final long gen = ++featureGeneration;
                         setKsuFeature("selinux_hide", want ? 1 : 0, new Runnable() {
                             @Override
                             public void run() {
+                                if (!a.alive() || gen != featureGeneration) return;
                                 selinuxHide = want;
                                 render();
                             }
                         }, new Runnable() {
                             @Override
                             public void run() {
-                                revertSwitch(sw, !want);
+                                if (!a.alive() || gen != featureGeneration) return;
+                                render(); // authoritative redraw; never poke a detached Switch
+                                loadHideStatus();
                             }
                         });
                     }
@@ -326,6 +333,16 @@ final class SettingsPage implements MainActivity.Page {
                 AppUi.dp(a, 8), 0, 0, 0));
         card.addView(r2, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+        TextView recheck = AppUi.smallAction(a, "重新检测 Root", AppUi.ACCENT);
+        recheck.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.toast("正在重新检测 Root…");
+                a.reloadRoot();
+            }
+        });
+        card.addView(recheck, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
         AppUi.add(col, card, 14);
     }
 
@@ -393,7 +410,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 2）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 3）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），集中配置隐藏链路。\n\n"
                         + "边界：APK 不能凭空获得内核 Root，也不能独立替换 boot 或注入内核模块。"
@@ -404,7 +421,7 @@ final class SettingsPage implements MainActivity.Page {
                         + "均依赖真实安装的模块；缺失会明确提示。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-        TextView pwd = AppUi.text(a, "恢复方式：伪装页连点 7 次后输入密码（默认 qingcheng）",
+        TextView pwd = AppUi.text(a, "恢复方式：伪装页连点 7 次后输入密码（默认密码请见发布说明）",
                 11f, AppUi.ACCENT, true);
         pwd.setGravity(Gravity.CENTER);
         pwd.setPadding(0, AppUi.dp(a, 8), 0, 0);
@@ -423,7 +440,7 @@ final class SettingsPage implements MainActivity.Page {
         String current = CloudManager.base(a);
         AlertDialog outer = new AlertDialog.Builder(a, R.style.QcDialog)
                 .setTitle("云端仓库地址")
-                .setMessage("需要以 http:// 或 https:// 开头，并以 / 结尾。当前：\n" + current)
+                .setMessage("必须以 https:// 开头并以 / 结尾（模块脚本会以 Root 执行，禁止明文传输）。当前：\n" + current)
                 .setView(input)
                 .setNegativeButton("恢复默认", new DialogInterface.OnClickListener() {
                     @Override
@@ -437,25 +454,11 @@ final class SettingsPage implements MainActivity.Page {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         final String s0 = input.getText().toString().trim();
-                        if (!s0.startsWith("http://") && !s0.startsWith("https://")) {
-                            a.toast("地址必须以 http:// 或 https:// 开头");
+                        if (!s0.startsWith("https://")) {
+                            a.toast("地址必须以 https:// 开头");
                             return;
                         }
                         final String s = s0.endsWith("/") ? s0 : s0 + "/";
-                        if (s.startsWith("http://")) {
-                            AlertDialog warn = new AlertDialog.Builder(a, R.style.QcDialog)
-                                    .setTitle("明文传输风险")
-                                    .setMessage("http:// 可被同一网络监听并替换模块 ZIP，而模块脚本会以 Root 执行。仍要保存吗？")
-                                    .setNegativeButton("取消", null)
-                                    .setPositiveButton("仍要保存", new DialogInterface.OnClickListener() {
-                                        @Override
-                                        public void onClick(DialogInterface d, int w) {
-                                            saveCloudBase(s);
-                                        }
-                                    }).create();
-                            a.trackAndShow(warn);
-                            return;
-                        }
                         saveCloudBase(s);
                     }
                 }).create();

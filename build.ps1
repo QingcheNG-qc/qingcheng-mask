@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.1.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.2.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.1.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.2.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,8 +34,18 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="2"') {
-    throw 'AndroidManifest.xml versionCode must be 2 for this release'
+if ($manifest -notmatch 'android:versionCode="3"') {
+    throw 'AndroidManifest.xml versionCode must be 3 for this release'
+}
+if ($manifest -notmatch 'android:versionName="1\.0\.2"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.2 for this release'
+}
+if ($Out -notmatch '1\.0\.2') {
+    throw 'output APK name must contain the release version 1.0.2'
+}
+$updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Raw
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.2"') {
+    throw 'UpdateManager.VERSION must be 1.0.2'
 }
 
 $srcAll = Get-ChildItem -Recurse -File "$root\src" -Filter *.java | ForEach-Object { Get-Content $_.FullName -Raw }
@@ -184,11 +194,19 @@ Remove-Item -LiteralPath $final -Force -ErrorAction SilentlyContinue
     --out $final "$obj\aligned.apk"
 if ($LASTEXITCODE -ne 0) { throw 'apksigner failed' }
 
+# minSdk 23 is deliberate: with 24 apksigner only reports the schemes applicable to 24 and
+# v1 would read as false. We want all three schemes proven here.
 $certs = & $java -jar "$bt\lib\apksigner.jar" verify --verbose --print-certs --min-sdk-version 23 $final 2>&1
 $verifyExit = $LASTEXITCODE
 $certs | Select-String -Pattern 'Verified using|SHA-256 digest' | ForEach-Object { Write-Host $_.Line.Trim() }
 if ($verifyExit -ne 0) { throw 'apksigner verify failed' }
-if (-not ($certs -match $expectedCert)) { throw 'signing certificate changed unexpectedly' }
+$certText = $certs | Out-String
+foreach ($scheme in @('v1', 'v2', 'v3')) {
+    if ($certText -notmatch ("Verified using $scheme scheme .*: true")) {
+        throw "apksigner did not verify signing scheme $scheme"
+    }
+}
+if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unexpectedly' }
 
 Write-Host ''
 Write-Host ("DONE  ->  {0}  ({1:N1} KB)" -f $final, ((Get-Item $final).Length / 1KB))

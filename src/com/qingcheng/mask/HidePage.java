@@ -299,6 +299,18 @@ final class HidePage implements MainActivity.Page {
 
     /** Exposed so the mask page can trigger one-tap hide with a temporary Root. */
     void runAll() {
+        a.confirm("一键隐藏", "将按固定目标列表配置隐藏链路，并执行已安装模块 "
+                + "/data/adb/modules/oh_my_keymint/webroot/script3.sh。"
+                + "该脚本内容可随模块更新并以 Root 运行；请确认来源可信。",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        startRunAll();
+                    }
+                });
+    }
+
+    private void startRunAll() {
         final RootManager.Info info = a.root();
         if (info == null || !info.granted) {
             a.toast("请先授予 Root 权限");

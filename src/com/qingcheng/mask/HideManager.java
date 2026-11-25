@@ -239,6 +239,7 @@ final class HideManager {
         String pkgs = DetectCatalog.packageListShell();
         String cmd = ""
                 + "RC=0\n"
+                + "DID=0\n"
                 + "KSUD=''\n"
                 + "for p in /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/sevenk/ksud; do [ -x \"$p\" ] && KSUD=\"$p\" && break; done\n"
                 + "[ -z \"$KSUD\" ] && KSUD=$(command -v ksud 2>/dev/null)\n"
@@ -252,6 +253,7 @@ final class HideManager {
                 + "      managed) echo \"$f 由模块托管\"; continue ;;\n"
                 + "    esac\n"
                 + "    \"$KSUD\" feature set \"$f\" 1 2>&1 || { echo \"$f 下发失败\"; RC=1; }\n"
+                + "    DID=1\n"
                 + "  done\n"
                 + "  \"$KSUD\" feature save 2>&1 || true\n"
                 + "  \"$KSUD\" feature get selinux_hide 2>&1 || true\n"
@@ -262,13 +264,16 @@ final class HideManager {
                 + "  : > /data/adb/ap/selinux_hide\n"
                 + "  chmod 600 /data/adb/ap/selinux_hide\n"
                 + "  echo 'APatch/KernelPatch: 已写入 selinux_hide 标记'\n"
+                + "  DID=1\n"
                 + "fi\n"
                 + "if command -v magisk >/dev/null 2>&1 || [ -x /data/adb/magisk/magisk ]; then\n"
                 + "  MG=$(command -v magisk 2>/dev/null); [ -z \"$MG\" ] && MG=/data/adb/magisk/magisk\n"
                 + "  \"$MG\" --denylist enable 2>&1 || RC=1\n"
                 + "  for p in " + pkgs + "; do \"$MG\" --denylist add \"$p\" 2>&1 || true; done\n"
                 + "  echo 'Magisk DenyList 已加入检测应用'\n"
+                + "  DID=1\n"
                 + "fi\n"
+                + "if [ \"$DID\" -eq 0 ]; then echo '未找到可配置的内核级 Root 后端，已跳过'; exit 2; fi\n"
                 + "[ \"$RC\" -eq 0 ] && echo '内核级隐藏开关处理完成，重启后完整生效'\n"
                 + "exit $RC\n";
         Shell.Result r = Shell.run(cmd, 120000L);
