@@ -2,10 +2,10 @@
 
 ## 产物
 
-- APK：`qingcheng-mask-v1.0.3.apk`
+- APK：`qingcheng-mask-v1.0.4.apk`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 版本：`1.0.3`（versionCode 4），minSdk 24 / targetSdk 34
-- SHA-256：`82B241AF0A77A07687505F45A9672D83A9F2A42CFE6ED01ACEE7046F1DC8726D`
+- 版本：`1.0.4`（versionCode 5），minSdk 24 / targetSdk 34
+- SHA-256：`747F01CF4E9A5BE8EA0ADC4021E953A37D7CDAEB0117B421D63C339C51B0A537`
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 - 签名方案：V1 + V2 + V3 均已验证通过，证书与旧项目一致
 
@@ -31,6 +31,8 @@
 16. **更新加固**：版本提升到 `1.0.2`（versionCode 3）；Gitee Release 说明写入新 APK 哈希；更新下载强制校验 SHA-256，并拦截 HTTPS 被降级重定向；正则兼容全角/半角冒号。
 17. **文案与一致性修正**：模块页「超级用户」改为「内核级」；设置页关于版本随版本更新；构建脚本增加版本与 V1/V2/V3 断言；更新说明文件不再把临时 Root 描述成仅限三大管理器。
 18. **独立提权工具 Root 识别修复（1.0.3）**：`Shell.run()` 不再盲目执行 PATH 里的 `su`，而是先探测实际可用的 su 路径（`/data/local/tmp/su`、`/data/adb/su`、`/system/bin/su` 等）并用 `id -u` 验证；兼容不支持 `-c`、改从 stdin 读命令的极简 su；探测结果写入 Root 检测日志。此前独立工具推入的非 PATH su 会因 `EXEC_ERROR` 导致整个脚本不执行，界面永远停在「未安装」，现在可正确进入越狱模式。
+
+19. **月虹 / Stellar 兼容（1.0.4）**：新增标准 Shizuku/Stellar Binder 客户端（`ShizukuProvider` + `ShizukuBridge`）。月虹通过 `ksud late-load --allow-shell` 把 Root 留在 shell 进程，普通 App 直接执行 su 会失败；现在通过 Binder 借用该已提权的 shell，用 `id -u` 实证后进入越狱模式。后端归属标记为「外部提权工具」，不会被误判成寄生或工作中。保留直接 su 通道作为首选/回退。
 
 ---
 

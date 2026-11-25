@@ -3,7 +3,7 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 版本：`1.0.3`（versionCode 4）
+- 版本：`1.0.4`（versionCode 5）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -39,6 +39,8 @@
    - 越狱模式：无已知管理器，由外部提权工具提供临时 Root，**不创造漏洞**
 
    两种状态不再混用：越狱模式是真实 Root 状态；「应用未安装」伪装页是设置页里的独立开关。模式判定只认本次 su 会话的实证（版本探测 / su 路径），不会因为设备上安装了管理器就把临时 Root 误判成寄生模式。
+
+   兼容外部提权工具的 shell 侧 Root（如月虹 KernelSU `late-load --allow-shell`）：优先直接探测可用的 su；当 Root 只存在于外部工具的 shell 进程时，通过标准 Shizuku/Stellar Binder 借用该 shell 执行命令并验证 `id -u`，验证通过即进入越狱模式。**不制造漏洞、不刷入攻击、不绕过 BL/FRP/企业锁。** 首次使用需在月虹/Shizuku 管理器中给倾城授权一次 API 权限。
 
    提权信号改为事件驱动：外部工具可发送 `com.qingcheng.mask.action.ROOT_GRANTED` 显式广播（另有 `USER_PRESENT` / `BOOT_COMPLETED` 兜底），应用收到后立即刷新并跳回面具页；不在前台时静默检测并缓存结果。
 
@@ -90,7 +92,7 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-产物：`qingcheng-mask-v1.0.3.apk`
+产物：`qingcheng-mask-v1.0.4.apk`
 
 > **签名说明**：仓库**不含** `keystore.jks`（签名私钥）。构建脚本依赖同名文件才能签名。请自备密钥，并修改 `build.ps1` 中的签名配置（第 163–191 行：`keystore.jks` 检查、`expectedCert` 证书哈希断言、`alias` / `storepass` / `keypass`），否则固定的原证书哈希校验会拦下你的新密钥。**切勿把私钥提交进仓库。**
 >

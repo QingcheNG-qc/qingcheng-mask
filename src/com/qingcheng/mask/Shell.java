@@ -48,6 +48,7 @@ final class Shell {
     private static volatile String workingSu;
     private static volatile long workingSuAt;
     private static volatile String lastAttempt;
+    private static volatile String lastChannel;
 
     private Shell() {
     }
@@ -58,6 +59,17 @@ final class Shell {
 
     /** Run a command through a verified su session, trying every plausible su location. */
     static Result run(String cmd, long timeoutMs) {
+        lastChannel = "";
+        // External tools such as 月虹 elevate a shell process, not our app UID. Borrow that shell
+        // through the Shizuku/Stellar binder before falling back to a direct su binary.
+        Result bridged = ShizukuBridge.run(cmd, timeoutMs);
+        if (bridged != null) {
+            lastChannel = ShizukuBridge.lastInfo();
+            lastAttempt = "shizuku: " + lastChannel + "\n";
+            return bridged;
+        }
+        lastAttempt = "shizuku: " + ShizukuBridge.lastInfo() + "\n";
+
         String cached = workingSu;
         if (cached != null && System.currentTimeMillis() - workingSuAt < 120000L) {
             Result r = exec(new String[]{cached, "-c", cmd}, null, timeoutMs, null);
@@ -75,7 +87,7 @@ final class Shell {
                     .append(out.length() > 60 ? out.substring(0, 60) : out).append('\n');
             // Accept both plain "0" and the full "uid=0(root) ..." form from toybox id.
             if (probe.ok() && ("0".equals(out) || out.startsWith("uid=0("))) {
-                lastAttempt = attempts.toString();
+                lastAttempt += attempts.toString();
                 workingSu = su;
                 workingSuAt = System.currentTimeMillis();
                 return exec(new String[]{su, "-c", cmd}, null, timeoutMs, null);
@@ -85,7 +97,7 @@ final class Shell {
                 last = probe;
             }
         }
-        lastAttempt = attempts.toString();
+        lastAttempt += attempts.toString();
 
         // Some standalone su builds ignore -c and read commands from stdin instead. Only try
         // binaries that failed to launch with -c (a refused grant needs no stdin retry), and
@@ -113,10 +125,18 @@ final class Shell {
         return exec(new String[]{su}, null, timeoutMs, wrapped);
     }
 
-    /** The su path that actually worked, for diagnostics in the Root panel. */
+    /** The channel that actually worked, for diagnostics in the Root panel. */
     static String lastSu() {
+        String channel = lastChannel;
+        if (channel != null && !channel.isEmpty()) return channel;
         String s = workingSu;
         return s == null || s.isEmpty() ? "su(PATH)" : s;
+    }
+
+    /** Non-empty only when Root came from an external Shizuku/Stellar shell. */
+    static String channel() {
+        String s = lastChannel;
+        return s == null ? "" : s;
     }
 
     static String lastAttemptInfo() {
@@ -129,6 +149,7 @@ final class Shell {
         workingSu = null;
         workingSuAt = 0L;
         lastAttempt = "";
+        lastChannel = "";
     }
 
     private static boolean launchFailure(Result r) {

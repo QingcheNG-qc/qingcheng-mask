@@ -45,6 +45,8 @@ final class RootManager {
         boolean magiskActive;
         boolean ksuActive;
         boolean apatchActive;
+        /** Root was borrowed from an external Shizuku/Stellar shell, not from an installed manager. */
+        boolean externalBridge;
         /** ksud active without a Manager app: consistent with our own patched image. */
         boolean ownKernelRoot;
         int moduleCount;
@@ -138,7 +140,10 @@ final class RootManager {
         Shell.Result r = Shell.run(detectScript(), 30000L);
         info.suExec = Shell.lastSu();
         info.suProbe = Shell.lastAttemptInfo();
-        info.raw = "su_exec=" + info.suExec + "\n" + (r.out == null ? "" : r.out);
+        info.externalBridge = !Shell.channel().isEmpty();
+        info.raw = "su_exec=" + info.suExec + "\n"
+                + "external_bridge=" + info.externalBridge + "\n"
+                + (r.out == null ? "" : r.out);
         if (r.code == -1) info.error = r.out;
 
         // A truncated/aborted script must never be read as Root. The trailing marker proves the
@@ -223,6 +228,9 @@ final class RootManager {
         // Merely having Magisk/KSU/APatch installed must not change the mode of an external su.
         List<String[]> managers = installedManagers();
         refineBackend(info, managers);
+        if (info.externalBridge && info.granted) {
+            info.backend = info.isKsu() ? "KernelSU（外部提权）" : "外部提权工具";
+        }
 
         if (info.selinux.isEmpty()) info.selinux = readPropNoRoot("getenforce");
         if (info.selinux.isEmpty()) info.selinux = "未知";
