@@ -4,11 +4,21 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Minimal root shell helper with a hard timeout that cannot block the calling thread. */
+/**
+ * Root shell helper with a hard timeout that cannot block the calling thread.
+ *
+ * The su binary is discovered instead of assumed: a plain ProcessBuilder("su", ...) only finds a
+ * binary that is on PATH. Magisk / KernelSU / APatch put su on PATH, but standalone escalation
+ * tools frequently push it to /data/local/tmp/su or /data/adb/su. In that case every command used
+ * to fail with EXEC_ERROR before the detection script ran, leaving the app stuck at "未安装".
+ */
 final class Shell {
 
     static final class Result {
@@ -27,6 +37,18 @@ final class Shell {
 
     private static final int MAX_OUTPUT = 512 * 1024;
 
+    /** su locations used by the known managers and by adb-root standalone binaries. */
+    private static final String[] SU_CANDIDATES = new String[]{
+            "/system/bin/su", "/system/xbin/su", "/sbin/su", "/vendor/bin/su",
+            "/data/local/tmp/su", "/data/adb/su", "/data/adb/magisk/su",
+            "/data/adb/ksu/bin/su", "/data/adb/ap/bin/su", "/data/adb/apatch/bin/su",
+            "/data/adb/kernelpatch/su", "/su", "/system/su"
+    };
+
+    private static volatile String workingSu;
+    private static volatile long workingSuAt;
+    private static volatile String lastAttempt;
+
     private Shell() {
     }
 
@@ -34,13 +56,103 @@ final class Shell {
         return run(cmd, 25000L);
     }
 
+    /** Run a command through a verified su session, trying every plausible su location. */
     static Result run(String cmd, long timeoutMs) {
-        return exec(new String[]{"su", "-c", cmd}, timeoutMs);
+        String cached = workingSu;
+        if (cached != null && System.currentTimeMillis() - workingSuAt < 120000L) {
+            Result r = exec(new String[]{cached, "-c", cmd}, null, timeoutMs, null);
+            if (!launchFailure(r)) return r;
+            workingSu = null; // the cached path stopped working: re-probe
+        }
+
+        Result last = null;
+        List<String> launchFailures = new ArrayList<>();
+        StringBuilder attempts = new StringBuilder();
+        for (String su : suCandidates()) {
+            Result probe = exec(new String[]{su, "-c", "id -u"}, null, 12000L, null);
+            String out = probe.out == null ? "" : probe.out.trim();
+            attempts.append(su).append(" -> ").append(probe.code).append(":")
+                    .append(out.length() > 60 ? out.substring(0, 60) : out).append('\n');
+            // Accept both plain "0" and the full "uid=0(root) ..." form from toybox id.
+            if (probe.ok() && ("0".equals(out) || out.startsWith("uid=0("))) {
+                lastAttempt = attempts.toString();
+                workingSu = su;
+                workingSuAt = System.currentTimeMillis();
+                return exec(new String[]{su, "-c", cmd}, null, timeoutMs, null);
+            }
+            if (launchFailure(probe)) {
+                launchFailures.add(su);
+                last = probe;
+            }
+        }
+        lastAttempt = attempts.toString();
+
+        // Some standalone su builds ignore -c and read commands from stdin instead. Only try
+        // binaries that failed to launch with -c (a refused grant needs no stdin retry), and
+        // keep the timeout short so detection never stalls for a minute.
+        for (String su : launchFailures) {
+            Result r = viaStdin(su, cmd, Math.min(timeoutMs, 10000L));
+            if (r.ok() && r.out.contains("__QC_END__")) {
+                workingSu = su + " (stdin)";
+                workingSuAt = System.currentTimeMillis();
+                int b = r.out.indexOf("__QC_BEGIN__") + "__QC_BEGIN__".length();
+                int e = r.out.indexOf("__QC_END__");
+                return new Result(0, r.out.substring(b, e).trim());
+            }
+        }
+
+        // Nothing verified. Return the last launch error so RootManager can log why detection
+        // failed (missing su vs. su present but grant refused).
+        if (last != null) return last;
+        return exec(new String[]{"su", "-c", cmd}, null, timeoutMs, null);
+    }
+
+    private static Result viaStdin(String su, String cmd, long timeoutMs) {
+        String wrapped = "echo '__QC_BEGIN__'\n" + cmd
+                + "\necho '__QC_END__'\nexit\n";
+        return exec(new String[]{su}, null, timeoutMs, wrapped);
+    }
+
+    /** The su path that actually worked, for diagnostics in the Root panel. */
+    static String lastSu() {
+        String s = workingSu;
+        return s == null || s.isEmpty() ? "su(PATH)" : s;
+    }
+
+    static String lastAttemptInfo() {
+        String s = lastAttempt;
+        return s == null ? "" : s;
+    }
+
+    /** Call after the user changes Root state so a stale cached path is not reused. */
+    static void resetSu() {
+        workingSu = null;
+        workingSuAt = 0L;
+        lastAttempt = "";
+    }
+
+    private static boolean launchFailure(Result r) {
+        return r != null && r.code == -1 && r.out != null && r.out.startsWith("EXEC_ERROR");
+    }
+
+    /** PATH lookup first, then concrete locations that actually exist on this device. */
+    private static List<String> suCandidates() {
+        List<String> out = new ArrayList<>();
+        String pref = workingSu;
+        if (pref != null && !out.contains(pref)) out.add(pref);
+        Result r = exec(new String[]{"sh", "-c", "command -v su 2>/dev/null"}, null, 4000L, null);
+        String p = firstLine(r.out);
+        if (p != null && p.startsWith("/") && !out.contains(p)) out.add(p);
+        for (String c : SU_CANDIDATES) {
+            if (!out.contains(c) && new File(c).exists()) out.add(c);
+        }
+        if (out.isEmpty()) out.add("su"); // last resort: dynamic linker PATH search
+        return out;
     }
 
     /** Execute an argv directly with an explicit working directory, no root wrapper. */
     static Result execAt(String[] command, File dir, long timeoutMs) {
-        return exec(command, dir, timeoutMs);
+        return exec(command, dir, timeoutMs, null);
     }
 
     static Result runNoRoot(String cmd) {
@@ -48,7 +160,7 @@ final class Shell {
     }
 
     static Result runNoRoot(String cmd, long timeoutMs) {
-        return exec(new String[]{"sh", "-c", cmd}, timeoutMs);
+        return exec(new String[]{"sh", "-c", cmd}, null, timeoutMs, null);
     }
 
     static boolean hasRoot() {
@@ -77,11 +189,7 @@ final class Shell {
         else p.destroy();
     }
 
-    private static Result exec(String[] command, long timeoutMs) {
-        return exec(command, null, timeoutMs);
-    }
-
-    private static Result exec(final String[] command, File dir, long timeoutMs) {
+    private static Result exec(String[] command, File dir, long timeoutMs, String stdinCmd) {
         Process p = null;
         Thread reader = null;
         Thread waiter = null;
@@ -93,7 +201,14 @@ final class Shell {
             if (dir != null && dir.isDirectory()) pb.directory(dir);
             p = pb.start();
             try {
-                p.getOutputStream().close();
+                if (stdinCmd != null) {
+                    OutputStream os = p.getOutputStream();
+                    os.write(stdinCmd.getBytes("UTF-8"));
+                    os.flush();
+                    os.close();
+                } else {
+                    p.getOutputStream().close();
+                }
             } catch (Exception ignored) {
             }
 
@@ -158,6 +273,16 @@ final class Shell {
             if (waiter != null) waiter.interrupt();
             if (reader != null) reader.interrupt();
         }
+    }
+
+    private static String firstLine(String s) {
+        if (s == null) return "";
+        String[] lines = s.split("\\n");
+        for (String line : lines) {
+            String t = line.trim();
+            if (!t.isEmpty()) return t;
+        }
+        return "";
     }
 
     private static void join(Thread t, long ms) {

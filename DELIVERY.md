@@ -2,10 +2,10 @@
 
 ## 产物
 
-- APK：`qingcheng-mask-v1.0.2.apk`
+- APK：`qingcheng-mask-v1.0.3.apk`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 版本：`1.0.2`（versionCode 3），minSdk 24 / targetSdk 34
-- SHA-256：`E07B5ECC7A40CDD8FF9BFEE3562B9B81B11817F2BCACDE7FD210E88C682F0BC8`
+- 版本：`1.0.3`（versionCode 4），minSdk 24 / targetSdk 34
+- SHA-256：`82B241AF0A77A07687505F45A9672D83A9F2A42CFE6ED01ACEE7046F1DC8726D`
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 - 签名方案：V1 + V2 + V3 均已验证通过，证书与旧项目一致
 
@@ -29,7 +29,8 @@
 14. **不可手动切换模式**：面具页模式卡片只读；首页大字状态随自动检测结果变化，不再硬编码「未安装」。
 15. **KSU 风格重启菜单**：面具页右上角 ⋮ 打开软重启（libksud.so）/ 重启 / 用户空间重启（设备支持时显示）/ Recovery / Bootloader / Download / EDL，与 KSU 当前菜单一致、无 Fastboot 条目；每项二次确认、执行前复检 su、带防抖与执行中保护，越狱模式普通重启附 KSU 同款失根警告。
 16. **更新加固**：版本提升到 `1.0.2`（versionCode 3）；Gitee Release 说明写入新 APK 哈希；更新下载强制校验 SHA-256，并拦截 HTTPS 被降级重定向；正则兼容全角/半角冒号。
-17. **文案与一致性修正**：模块页「超级用户」改为「内核级」；设置页关于版本改为 versionCode 3；构建脚本增加版本与 V1/V2/V3 断言；更新说明文件不再把临时 Root 描述成仅限三大管理器。
+17. **文案与一致性修正**：模块页「超级用户」改为「内核级」；设置页关于版本随版本更新；构建脚本增加版本与 V1/V2/V3 断言；更新说明文件不再把临时 Root 描述成仅限三大管理器。
+18. **独立提权工具 Root 识别修复（1.0.3）**：`Shell.run()` 不再盲目执行 PATH 里的 `su`，而是先探测实际可用的 su 路径（`/data/local/tmp/su`、`/data/adb/su`、`/system/bin/su` 等）并用 `id -u` 验证；兼容不支持 `-c`、改从 stdin 读命令的极简 su；探测结果写入 Root 检测日志。此前独立工具推入的非 PATH su 会因 `EXEC_ERROR` 导致整个脚本不执行，界面永远停在「未安装」，现在可正确进入越狱模式。
 
 ---
 

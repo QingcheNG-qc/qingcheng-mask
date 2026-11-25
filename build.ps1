@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.2.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.3.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.2.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.3.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,18 +34,18 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="3"') {
-    throw 'AndroidManifest.xml versionCode must be 3 for this release'
+if ($manifest -notmatch 'android:versionCode="4"') {
+    throw 'AndroidManifest.xml versionCode must be 4 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.2"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.2 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.3"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.3 for this release'
 }
-if ($Out -notmatch '1\.0\.2') {
-    throw 'output APK name must contain the release version 1.0.2'
+if ($Out -notmatch '1\.0\.3') {
+    throw 'output APK name must contain the release version 1.0.3'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.2"') {
-    throw 'UpdateManager.VERSION must be 1.0.2'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.3"') {
+    throw 'UpdateManager.VERSION must be 1.0.3'
 }
 
 $srcAll = Get-ChildItem -Recurse -File "$root\src" -Filter *.java | ForEach-Object { Get-Content $_.FullName -Raw }

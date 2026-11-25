@@ -18,6 +18,9 @@ final class RootManager {
         String backend = "未检测到 Root";
         String version = "";
         String suPath = "";
+        /** The su binary that actually executed the detection script, for diagnostics. */
+        String suExec = "";
+        String suProbe = "";
         String ksudPath = "";
         String apdPath = "";
         String magiskPath = "";
@@ -133,7 +136,9 @@ final class RootManager {
         info.android = Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE;
 
         Shell.Result r = Shell.run(detectScript(), 30000L);
-        info.raw = r.out == null ? "" : r.out;
+        info.suExec = Shell.lastSu();
+        info.suProbe = Shell.lastAttemptInfo();
+        info.raw = "su_exec=" + info.suExec + "\n" + (r.out == null ? "" : r.out);
         if (r.code == -1) info.error = r.out;
 
         // A truncated/aborted script must never be read as Root. The trailing marker proves the

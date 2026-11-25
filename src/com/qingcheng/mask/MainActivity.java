@@ -313,8 +313,17 @@ public class MainActivity extends Activity {
                         rootInfo = info;
                         rootLoading = false;
                         lastRootDetectAt = System.currentTimeMillis();
-                        LogStore.add(MainActivity.this, "Root 检测：" + info.backend
-                                + " / 内核 " + info.kernelShort + " / " + info.kernelKmi);
+                        if (info.granted) {
+                            LogStore.add(MainActivity.this, "Root 检测：" + info.backend
+                                    + " / su=" + info.suExec + " / 内核 "
+                                    + info.kernelShort + " / " + info.kernelKmi);
+                        } else {
+                            String why = info.error.isEmpty()
+                                    ? "su 会话未返回完整结果（检查授权或 su 路径）" : info.error;
+                            if (why.length() > 300) why = why.substring(0, 300);
+                            LogStore.add(MainActivity.this, "Root 检测失败：su=" + info.suExec
+                                    + " · " + info.suProbe + " · " + why);
+                        }
                         applyDetectedMode(info);
                         refreshVisible();
                         if (rootPending) {
