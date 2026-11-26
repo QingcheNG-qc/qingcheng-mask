@@ -68,7 +68,8 @@ final class Shell {
             lastAttempt = "shizuku: " + lastChannel + "\n";
             return bridged;
         }
-        lastAttempt = "shizuku: " + ShizukuBridge.lastInfo() + "\n";
+        lastAttempt = "binder: " + ShizukuBridge.lastInfo() + "\n"
+                + ShizukuBridge.diagnostics() + "\n";
 
         String cached = workingSu;
         if (cached != null && System.currentTimeMillis() - workingSuAt < 120000L) {

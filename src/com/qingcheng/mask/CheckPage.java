@@ -214,11 +214,15 @@ final class CheckPage implements MainActivity.Page {
         int n = DetectCatalog.installedCount(a);
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "检测应用覆盖", 14f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "检测应用规则", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, n + " / 20", AppUi.PINK, 0xFF3A2331));
+        top.addView(AppUi.pill(a, DetectCatalog.APPS.length + " / " + DetectCatalog.APPS.length,
+                AppUi.OK, AppUi.OK_TINT));
         card.addView(top);
-        card.addView(AppUi.text(a, "隐藏规则覆盖全部 20 个包名，无论本机是否已安装。",
+        card.addView(AppUi.text(a, "隐藏规则固定覆盖全部 " + DetectCatalog.APPS.length
+                        + " 个包名，与本机是否安装无关。\n本机已安装 " + n + " / "
+                        + DetectCatalog.APPS.length
+                        + " 个；实际生效数量请以「功能」页回读为准。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
         TextView view = AppUi.smallAction(a, "查看目标列表", AppUi.ACCENT);

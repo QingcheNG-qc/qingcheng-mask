@@ -6,6 +6,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -15,20 +16,45 @@ import android.os.IBinder;
 import moe.shizuku.api.BinderContainer;
 
 /**
- * Shizuku-compatible binder endpoint.
+ * Shizuku / Stellar compatible binder endpoint.
  *
- * External privilege tools such as 月虹 / Stellar discover apps through this provider and call
- * {@code sendBinder}. Once the manager has handed over its binder, Shell can ask it for a process
- * running with the shell credential that the external tool already elevated.
+ * External privilege tools discover apps through this exported provider and call
+ * {@code sendBinder} (or {@code sendUserService}) with their service binder. The local bridge
+ * then borrows the already-elevated shell only after its own {@code id -u} probe succeeds.
+ *
+ * Both parcelable wrappers are accepted because 月虹 uses {@code com.stellar.api.BinderContainer}
+ * with field {@code e}, while Shizuku uses {@code moe.shizuku.api.BinderContainer} with field
+ * {@code binder}. The provider is exported and non-multiprocess as required by both managers'
+ * attachInfo checks.
  */
 public class ShizukuProvider extends ContentProvider {
 
     static final String ACTION_BINDER_RECEIVED = "moe.shizuku.api.action.BINDER_RECEIVED";
-    private static final String EXTRA_BINDER = "moe.shizuku.privileged.api.intent.extra.BINDER";
+
+    private static final String EXTRA_BINDER =
+            "moe.shizuku.privileged.api.intent.extra.BINDER";
+    private static final String STELLAR_EXTRA_BINDER =
+            "roro.stellar.manager.intent.extra.BINDER";
+
     private static final String METHOD_GET_BINDER = "getBinder";
     private static final String METHOD_SEND_BINDER = "sendBinder";
+    private static final String METHOD_SEND_USER_SERVICE = "sendUserService";
+
+    private static final ClassLoader WRAPPER_LOADER =
+            com.stellar.api.BinderContainer.class.getClassLoader();
 
     private BroadcastReceiver binderReceiver;
+    private String authority = "";
+
+    @Override
+    public void attachInfo(Context context, ProviderInfo info) {
+        super.attachInfo(context, info);
+        if (info == null || !info.exported || info.multiprocess) {
+            throw new IllegalStateException(
+                    "ShizukuProvider must be exported=true and multiprocess=false");
+        }
+        authority = info.authority == null ? "" : info.authority;
+    }
 
     @Override
     public boolean onCreate() {
@@ -37,9 +63,13 @@ public class ShizukuProvider extends ContentProvider {
         binderReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent intent) {
-                BinderContainer container = intent.getParcelableExtra(EXTRA_BINDER);
-                if (container != null && container.binder != null) {
-                    ShizukuBridge.onBinderReceived(container.binder, c.getPackageName());
+                if (intent == null) return;
+                intent.setExtrasClassLoader(WRAPPER_LOADER);
+                IBinder binder = stellarBinder(intent.getExtras());
+                boolean stellar = binder != null;
+                if (binder == null) binder = shizukuBinder(intent.getExtras());
+                if (binder != null) {
+                    ShizukuBridge.onBinderReceived(binder, c.getPackageName(), stellar);
                 }
             }
         };
@@ -71,25 +101,65 @@ public class ShizukuProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
-        if (extras == null) return null;
-        extras.setClassLoader(BinderContainer.class.getClassLoader());
+        if (method == null) return null;
+        Bundle in = extras == null ? new Bundle() : extras;
+        in.setClassLoader(WRAPPER_LOADER);
         Bundle result = new Bundle();
-        if (METHOD_SEND_BINDER.equals(method)) {
-            BinderContainer container = extras.getParcelable(EXTRA_BINDER);
-            if (container != null && container.binder != null) {
-                Context context = getContext();
-                ShizukuBridge.onBinderReceived(container.binder,
-                        context == null ? null : context.getPackageName());
+
+        if (METHOD_SEND_BINDER.equals(method) || METHOD_SEND_USER_SERVICE.equals(method)) {
+            IBinder binder = stellarBinder(in);
+            boolean stellar = binder != null;
+            if (binder == null) binder = shizukuBinder(in);
+            if (binder != null) {
+                ShizukuBridge.onBinderReceived(binder,
+                        getContext() == null ? null : getContext().getPackageName(), stellar);
             }
             return result;
         }
+
         if (METHOD_GET_BINDER.equals(method)) {
             IBinder binder = ShizukuBridge.binder();
             if (binder == null || !binder.pingBinder()) return null;
-            result.putParcelable(EXTRA_BINDER, new BinderContainer(binder));
+            if (authority.endsWith(".stellar")) {
+                result.putParcelable(STELLAR_EXTRA_BINDER,
+                        new com.stellar.api.BinderContainer(binder));
+            } else if (authority.endsWith(".shizuku")) {
+                result.putParcelable(EXTRA_BINDER, new BinderContainer(binder));
+            } else {
+                result.putParcelable(STELLAR_EXTRA_BINDER,
+                        new com.stellar.api.BinderContainer(binder));
+                result.putParcelable(EXTRA_BINDER, new BinderContainer(binder));
+            }
             return result;
         }
         return result;
+    }
+
+    private static IBinder shizukuBinder(Bundle extras) {
+        if (extras == null) return null;
+        try {
+            extras.setClassLoader(WRAPPER_LOADER);
+            Object value = extras.getParcelable(EXTRA_BINDER);
+            if (value instanceof BinderContainer) {
+                BinderContainer container = (BinderContainer) value;
+                return container.binder;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static IBinder stellarBinder(Bundle extras) {
+        if (extras == null) return null;
+        try {
+            extras.setClassLoader(WRAPPER_LOADER);
+            Object value = extras.getParcelable(STELLAR_EXTRA_BINDER);
+            if (value instanceof com.stellar.api.BinderContainer) {
+                return ((com.stellar.api.BinderContainer) value).e;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     @Override

@@ -36,14 +36,30 @@ final class StealthManager {
         prefs(c).edit().putBoolean(KEY_STEALTH, on).apply();
     }
 
-    static String password(Context c) {
-        String p = prefs(c).getString(KEY_PASSWORD, DEFAULT_PASSWORD);
-        return p == null || p.length() == 0 ? DEFAULT_PASSWORD : p;
+    /** Camouflage passwords are letters only; the default stays qingcheng. */
+    static boolean validPassword(String p) {
+        if (p == null || p.length() == 0) return false;
+        for (int i = 0; i < p.length(); i++) {
+            char ch = p.charAt(i);
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) continue;
+            return false;
+        }
+        return true;
     }
 
-    static void setPassword(Context c, String p) {
-        if (p == null || p.length() == 0) p = DEFAULT_PASSWORD;
+    static String password(Context c) {
+        String p = prefs(c).getString(KEY_PASSWORD, DEFAULT_PASSWORD);
+        return validPassword(p) ? p : DEFAULT_PASSWORD;
+    }
+
+    static boolean setPassword(Context c, String p) {
+        if (p == null || p.length() == 0) {
+            prefs(c).edit().remove(KEY_PASSWORD).apply();
+            return true;
+        }
+        if (!validPassword(p)) return false;
         prefs(c).edit().putString(KEY_PASSWORD, p).apply();
+        return true;
     }
 
     /**

@@ -13,7 +13,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.InputFilter;
 import android.text.InputType;
+import android.text.Spanned;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -86,6 +88,19 @@ public class MainActivity extends Activity {
     private long lastUnlockTap;
     private int passwordFailures;
     private long passwordLockUntil;
+
+    private static final InputFilter[] LETTERS_ONLY = new InputFilter[]{new InputFilter() {
+        @Override
+        public CharSequence filter(CharSequence source, int start, int end,
+                                   Spanned dest, int dstart, int dend) {
+            for (int i = start; i < end; i++) {
+                char ch = source.charAt(i);
+                if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) continue;
+                return "";
+            }
+            return null;
+        }
+    }};
 
     private boolean modeKnown;
     private boolean rootPending;
@@ -484,11 +499,12 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(AppUi.dp(this, 22), AppUi.dp(this, 18),
                 AppUi.dp(this, 22), AppUi.dp(this, 8));
-        TextView hint = AppUi.hint(this, "输入伪装密码以恢复倾城。密码可在设置页修改。");
+        TextView hint = AppUi.hint(this, "输入伪装密码以恢复倾城。密码仅字母，可在设置页修改。");
         box.addView(hint);
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setHint("伪装密码");
+        input.setFilters(LETTERS_ONLY);
+        input.setHint("伪装密码（仅字母）");
         input.setTextColor(AppUi.TEXT);
         input.setHintTextColor(AppUi.FAINT);
         input.setBackground(AppUi.solid(this, AppUi.SURFACE_SOFT, 12, AppUi.LINE));
@@ -562,7 +578,8 @@ public class MainActivity extends Activity {
     void changeStealthPassword() {
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setHint("新密码（留空恢复默认）");
+        input.setFilters(LETTERS_ONLY);
+        input.setHint("新密码（仅字母，留空恢复默认）");
         input.setTextColor(AppUi.TEXT);
         input.setHintTextColor(AppUi.FAINT);
         input.setBackground(AppUi.solid(this, AppUi.SURFACE_SOFT, 12, AppUi.LINE));
@@ -576,8 +593,11 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         String p = input.getText().toString().trim();
-                        StealthManager.setPassword(MainActivity.this, p);
-                        toast("伪装密码已更新");
+                        if (!StealthManager.setPassword(MainActivity.this, p)) {
+                            toast("伪装密码只能使用 A-Z / a-z 字母");
+                            return;
+                        }
+                        toast(p.length() == 0 ? "伪装密码已恢复默认" : "伪装密码已更新");
                     }
                 }).create();
         trackAndShow(d);

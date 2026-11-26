@@ -3,7 +3,7 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 版本：`1.0.4`（versionCode 5）
+- 版本：`1.0.5`（versionCode 6）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -82,6 +82,24 @@
 - 下载走 HTTPS，限制 200 MB 上限，校验 APK 魔数，并与发布说明中的 `SHA-256:` 行比对（发布新版本时务必同步更新该哈希）；安装使用应用内 `content://` Provider，兼容 Android 7+。Android 8+ 需先授权「安装未知应用」。
 - 升级安装时系统仍会校验签名，证书 SHA-256 必须一致，否则无法覆盖安装。
 
+### v1.0.5 外部提权工具协议兼容
+
+月虹 v1.7.1（`roro.stellar.yuehong`）与标准 Shizuku 使用不同的 Binder 协议；v1.0.5 同时支持两条通道，并只借用外部工具**已经提权**的 shell，不自行制造 Root：
+
+- 原生 Stellar：token `com.stellar.server.IStellarService`、API 103、callback `com.stellar.server.IStellarApplication`、容器 `com.stellar.api.BinderContainer.e`、provider authority `<包名>.stellar`。
+- Shizuku compat：token `moe.shizuku.server.IShizukuService`、API 13（失败回退 14）、容器 `moe.shizuku.api.BinderContainer.binder`、provider authority `<包名>.shizuku`，需 `moe.shizuku.client.V3_SUPPORT=true`。
+- 两条通道都支持 `getBinder` 拉取与 `sendBinder` / `sendUserService` 推送；`getBinder` 传入非 null 的 Bundle，参数类型按容器判定，不靠调用方包名猜测。
+- attach 成功不等于拿到 Root；桥接层始终以远程 `id -u = 0` 或真实 su/shadow shell 路径作为「越狱模式」的实证依据。
+- `nudge` 广播只是无声发现提示，不会自动授予任何权限；真正生效依赖管理器侧 binder 下发与用户已完成的授权。
+
+### 附件对标取舍
+
+对 `E:\工具\面具` 中的 APK 做了只读对标：CPU/MIDR、uname/build time、cmdline/bootconfig、AVC、maps、SUS mount、Kprobe hook、管理器 APK 自身隐藏等能力侵入性较高，本版本**不移植**。本次修复聚焦固定目标配置一致性、状态回读闭环与字母密码约束：
+
+- HMA 配置只以 `DetectCatalog.APPS` 的 20 个包名为目标源，`configVersion` 从内置配置读取，写入后回读校验模板与 scope 覆盖 20/20。
+- 「规则完整性」与「本机已安装 n/20」分开显示；隐藏状态明确区分已生效 / 未生效 / 需重启 / 未安装 / 不支持 / 由模块托管。
+- 伪装密码强制 A-Z / a-z 字母，默认 `qingcheng`；UI 输入过滤 + 存储层双层校验。
+
 ---
 
 ## 构建
@@ -92,7 +110,11 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-产物：`qingcheng-mask-v1.0.4.apk`
+产物：`qingcheng-mask-v1.0.5.apk`
+
+- SHA-256：`4E72C29B81F9525673BCC0ADE6071304E121033D74F810342A93981C9BC6F012`
+- 大小：`6,654,624` 字节（约 6.35 MiB）
+- 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
 > **签名说明**：仓库**不含** `keystore.jks`（签名私钥）。构建脚本依赖同名文件才能签名。请自备密钥，并修改 `build.ps1` 中的签名配置（第 163–191 行：`keystore.jks` 检查、`expectedCert` 证书哈希断言、`alias` / `storepass` / `keypass`），否则固定的原证书哈希校验会拦下你的新密钥。**切勿把私钥提交进仓库。**
 >
@@ -110,7 +132,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ├── AndroidManifest.xml
 ├── build.ps1              # 编译 / 打包 / 签名脚本
 ├── make_icons.ps1         # 从源图生成自适应图标
-├── src/com/qingcheng/mask/# 27 个 Java 类
+├── src/                   # 35 个 Java 类（其中 com/qingcheng/mask 29 个）
 ├── res/                   # 图标、面具页背景、主题、raw 配置脚本
 ├── assets/patch/          # kpimg、boot 修补脚本、预编译 .ko
 ├── lib/arm64-v8a/         # libkptools.so、libksud.so（ELF machine=183）

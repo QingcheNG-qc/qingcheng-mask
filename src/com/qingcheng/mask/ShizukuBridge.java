@@ -2,8 +2,10 @@ package com.qingcheng.mask;
 
 import android.content.Context;
 import android.content.Intent;
+import android.os.Binder;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.IInterface;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
@@ -12,6 +14,7 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -20,24 +23,42 @@ import moe.shizuku.server.IShizukuApplication;
 import moe.shizuku.server.IShizukuService;
 
 /**
- * Minimal Shizuku/Stellar client used only to borrow the shell credential that an external
- * privilege tool has already elevated.
+ * Minimal Shizuku / Stellar client. It only borrows a shell credential that an external privilege
+ * tool has already elevated; it never grants Root by itself.
  *
- * 月虹 loads KernelSU with {@code --allow-shell}, so its shell process can use su without granting
- * root to the caller's app UID. A normal app process cannot enter that shell, which is why the old
- * su-only probe reported "没有检查到root". This bridge speaks the standard Shizuku v13 binder
- * protocol, so it also works with other compatible managers.
+ * 月虹 (Stellar) is not a plain Shizuku clone. It uses its own interface token, callback descriptor,
+ * API version, parcelable wrapper and attach extras, although the remote-process wire layout stays
+ * the same. v1.0.5 speaks both protocols and records why a binder could not be used.
  */
 final class ShizukuBridge {
 
-    private static final String BINDER_DESCRIPTOR = "moe.shizuku.server.IShizukuService";
+    private static final String SHIZUKU_SERVICE = "moe.shizuku.server.IShizukuService";
+    private static final String STELLAR_SERVICE = "com.stellar.server.IStellarService";
+    private static final String STELLAR_APPLICATION = "com.stellar.server.IStellarApplication";
+    private static final String STELLAR_PROCESS = "com.stellar.server.IRemoteProcess";
+
     private static final String STELLAR_REQUEST_BINDER = "roro.stellar.intent.action.REQUEST_BINDER";
+    private static final String SHIZUKU_REQUEST_BINDER =
+            "moe.shizuku.manager.action.REQUEST_BINDER";
     private static final String SHIZUKU_MANAGER = "moe.shizuku.privileged.api";
     private static final String STELLAR_MANAGER = "roro.stellar.yuehong";
-    private static final int API_VERSION = 13;
+    private static final String STELLAR_AUTHORITY = "roro.stellar.yuehong.stellar";
+    private static final String SHIZUKU_AUTHORITY = "roro.stellar.yuehong.shizuku";
+
+    private static final String EXTRA_SHIZUKU_BINDER =
+            "moe.shizuku.privileged.api.intent.extra.BINDER";
+    private static final String EXTRA_STELLAR_BINDER =
+            "roro.stellar.manager.intent.extra.BINDER";
+
+    private static final int SHIZUKU_API_VERSION = 13;
+    private static final int STELLAR_API_VERSION = 103;
+    private static final int TRANSACT_ATTACH = 18;
+    private static final int TRANSACT_NEW_PROCESS = 8;
+    private static final int STELLAR_TRANSACT_ALLOWED = 112;
     private static final int PERMISSION_REQUEST_CODE = 0x5143;
     private static final long REQUEST_INTERVAL_MS = 30_000L;
     private static final int MAX_OUTPUT = 512 * 1024;
+    private static final int MAX_LOG = 6000;
 
     private static final String[] SU_CANDIDATES = new String[]{
             "/system/bin/su", "/system/xbin/su", "/sbin/su", "/vendor/bin/su",
@@ -48,21 +69,32 @@ final class ShizukuBridge {
 
     private static volatile IBinder binder;
     private static volatile IShizukuService service;
+    private static volatile IBinder stellarService;
+    private static volatile String kind = "";
     private static volatile int serverUid = -1;
     private static volatile boolean permissionGranted;
     private static volatile long lastPermissionRequestAt;
     private static volatile String lastInfo = "";
+    private static volatile String detail = "";
+    private static WeakReference<Context> appContext = new WeakReference<Context>(null);
 
     private static final IBinder.DeathRecipient DEATH = new IBinder.DeathRecipient() {
         @Override
         public void binderDied() {
             IBinder old = binder;
-            if (old != null) old.unlinkToDeath(this, 0);
+            if (old != null) {
+                try {
+                    old.unlinkToDeath(this, 0);
+                } catch (Exception ignored) {
+                }
+            }
             binder = null;
             service = null;
+            stellarService = null;
             serverUid = -1;
             permissionGranted = false;
             lastInfo = "Shizuku/Stellar binder 已断开";
+            log("binder died");
         }
     };
 
@@ -70,53 +102,199 @@ final class ShizukuBridge {
         @Override
         public void bindApplication(Bundle data) {
             if (data == null) return;
-            serverUid = data.getInt("shizuku:attach-reply-uid", -1);
-            permissionGranted = data.getBoolean("shizuku:attach-reply-permission-granted", false);
+            serverUid = data.getInt("moe.shizuku.privileged.api.intent.extra.SERVER_UID",
+                    data.getInt("shizuku:attach-reply-uid", -1));
+            permissionGranted = data.getBoolean(
+                    "moe.shizuku.privileged.api.intent.extra.PERMISSION_GRANTED",
+                    data.getBoolean("shizuku:attach-reply-permission-granted", false));
+            log("shizuku reply uid=" + serverUid + ", granted=" + permissionGranted);
         }
 
         @Override
         public void dispatchRequestPermissionResult(int requestCode, Bundle data) {
-            if (data != null) {
-                permissionGranted = data.getBoolean("shizuku:request-permission-reply-allowed", false);
-            }
+            if (data == null) return;
+            permissionGranted = data.getBoolean(
+                    "moe.shizuku.privileged.api.intent.extra.ALLOWED",
+                    data.getBoolean("shizuku:request-permission-reply-allowed", false));
+            log("shizuku permission result=" + permissionGranted);
         }
 
         @Override
         public void showPermissionConfirmation(int requestCode, int uid, String label, int userId) {
+            log("shizuku showPermissionConfirmation uid=" + uid);
         }
     };
+
+    /** Callback used by Stellar's native (non-compat) attach transaction. */
+    private static final class StellarApplicationCallback extends Binder implements IInterface {
+        StellarApplicationCallback() {
+            attachInterface(this, STELLAR_APPLICATION);
+        }
+
+        @Override
+        public IBinder asBinder() {
+            return this;
+        }
+
+        @Override
+        protected boolean onTransact(int code, Parcel data, Parcel reply, int flags)
+                throws RemoteException {
+            if (code == INTERFACE_TRANSACTION) {
+                reply.writeString(STELLAR_APPLICATION);
+                return true;
+            }
+            if (data != null) data.enforceInterface(STELLAR_APPLICATION);
+            if (code == 2) {
+                Bundle bundle = readBundle(data);
+                if (bundle != null) {
+                    serverUid = bundle.getInt("stellar:attach-reply-uid",
+                            bundle.getInt("shizuku:attach-reply-uid", -1));
+                    permissionGranted = bundle.getBoolean(
+                            "stellar:attach-reply-permission-granted",
+                            bundle.getBoolean("shizuku:attach-reply-permission-granted", false));
+                    int version = bundle.getInt("stellar:attach-reply-version",
+                            bundle.getInt("shizuku:attach-reply-version", -1));
+                    String secontext = bundle.getString("stellar:attach-reply-secontext");
+                    log("stellar reply uid=" + serverUid + ", version=" + version
+                            + ", granted=" + permissionGranted
+                            + (secontext == null ? "" : ", ctx=" + secontext));
+                }
+                return true;
+            }
+            if (code == 3) {
+                int requestCode = data == null ? -1 : data.readInt();
+                Bundle bundle = readBundle(data);
+                if (bundle != null) {
+                    permissionGranted = bundle.getBoolean(
+                            "stellar:request-permission-reply-allowed",
+                            bundle.getBoolean("shizuku:request-permission-reply-allowed", false));
+                }
+                log("stellar permission result request=" + requestCode
+                        + ", granted=" + permissionGranted);
+                return true;
+            }
+            if (code == 4) {
+                log("stellar callback disconnected");
+                return true;
+            }
+            return super.onTransact(code, data, reply, flags);
+        }
+    }
+
+    private static final IInterface STELLAR_APPLICATION_CALLBACK =
+            new StellarApplicationCallback();
 
     private ShizukuBridge() {
     }
 
     static void init(Context context) {
         if (context == null) return;
-        // A compatible manager normally discovers our exported provider itself. Nudging the two
-        // known managers makes the binder arrive immediately after the app is installed/opened.
-        nudge(context, STELLAR_REQUEST_BINDER, STELLAR_MANAGER);
-        nudge(context, STELLAR_REQUEST_BINDER, SHIZUKU_MANAGER);
+        appContext = new WeakReference<Context>(context.getApplicationContext());
+        nudge(context);
     }
 
-    private static void nudge(Context context, String action, String target) {
+    /** Silent discovery hint. Sending a broadcast never auto-grants anything. */
+    static void nudge(Context context) {
+        if (context == null) context = appContext.get();
+        if (context == null) return;
+        log("nudge managers");
+        Intent intent = new Intent(STELLAR_REQUEST_BINDER).setPackage(STELLAR_MANAGER);
+        intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         try {
-            Intent intent = new Intent(action).setPackage(target);
-            intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
             context.sendBroadcast(intent);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log("stellar nudge failed: " + e.getMessage());
         }
+        intent = new Intent(SHIZUKU_REQUEST_BINDER).setPackage(SHIZUKU_MANAGER);
+        try {
+            context.sendBroadcast(intent);
+        } catch (Exception e) {
+            log("shizuku nudge failed: " + e.getMessage());
+        }
+        queryCompat(context);
+        pullBinder(context);
+    }
+
+    /** getShizukuCompat / getBinder are optional; manager permission may forbid them. */
+    private static void queryCompat(Context context) {
+        try {
+            Bundle out = context.getContentResolver().call(
+                    STELLAR_AUTHORITY, "getShizukuCompat", null, new Bundle());
+            log("stellar compat query returned "
+                    + (out != null ? String.valueOf(out.getBoolean("shizukuCompat", true))
+                            : "null"));
+        } catch (Exception e) {
+            log("compat query unavailable: " + e.getMessage());
+        }
+    }
+
+    private static void pullBinder(Context context) {
+        if (pullFrom(context, STELLAR_AUTHORITY)) return;
+        pullFrom(context, SHIZUKU_AUTHORITY);
+    }
+
+    /** Accept either container type from either authority; the wrapper decides the protocol. */
+    private static boolean pullFrom(Context context, String authority) {
+        try {
+            Bundle out = context.getContentResolver().call(
+                    authority, "getBinder", null, new Bundle());
+            if (out == null) return false;
+            out.setClassLoader(com.stellar.api.BinderContainer.class.getClassLoader());
+            Object value = out.getParcelable(EXTRA_STELLAR_BINDER);
+            boolean stellar = value instanceof com.stellar.api.BinderContainer;
+            if (!stellar) {
+                value = out.getParcelable(EXTRA_SHIZUKU_BINDER);
+                stellar = value instanceof com.stellar.api.BinderContainer;
+            }
+            IBinder b = unwrapBinder(value);
+            if (b == null) return false;
+            log("pulled " + (stellar ? "stellar" : "shizuku") + " binder from " + authority);
+            onBinderReceived(b, stellar ? STELLAR_MANAGER : SHIZUKU_MANAGER, stellar);
+            return true;
+        } catch (Exception e) {
+            log("pull " + authority + " failed: " + e.getMessage());
+            return false;
+        }
+    }
+
+    private static IBinder unwrapBinder(Object value) {
+        if (value instanceof com.stellar.api.BinderContainer) {
+            return ((com.stellar.api.BinderContainer) value).e;
+        }
+        if (value instanceof moe.shizuku.api.BinderContainer) {
+            return ((moe.shizuku.api.BinderContainer) value).binder;
+        }
+        return null;
     }
 
     static IBinder binder() {
         return binder;
     }
 
+    static String kind() {
+        return kind == null ? "" : kind;
+    }
+
     static String lastInfo() {
         return lastInfo == null ? "" : lastInfo;
     }
 
+    static String diagnostics() {
+        String d = detail;
+        return d == null ? "" : d;
+    }
+
+    static void log(String message) {
+        if (message == null || message.isEmpty()) return;
+        String old = detail == null ? "" : detail;
+        String next = old + message + "\n";
+        if (next.length() > MAX_LOG) next = next.substring(next.length() - MAX_LOG);
+        detail = next;
+    }
+
     static boolean isAvailable() {
         IBinder b = binder;
-        if (b == null || service == null) return false;
+        if (b == null) return false;
         try {
             return b.pingBinder();
         } catch (Exception e) {
@@ -124,41 +302,91 @@ final class ShizukuBridge {
         }
     }
 
-    /** Called by ShizukuProvider when a compatible manager sends us its binder. */
-    static void onBinderReceived(IBinder received, String packageName) {
+    /** Called by ShizukuProvider when a compatible manager hands us its service binder. */
+    static void onBinderReceived(IBinder received, String packageName, boolean stellar) {
         if (received == null || received == binder) return;
         try {
-            if (!received.pingBinder()) return;
+            if (!received.pingBinder()) {
+                log("received dead binder");
+                return;
+            }
         } catch (Exception e) {
+            log("received binder ping failed: " + e.getMessage());
             return;
         }
+        IBinder old = binder;
+        if (old != null && old != received) {
+            try {
+                old.unlinkToDeath(DEATH, 0);
+            } catch (Exception ignored) {
+            }
+        }
         binder = received;
-        service = IShizukuService.Stub.asInterface(received);
+        service = null;
+        stellarService = null;
+        serverUid = -1;
+        permissionGranted = false;
         try {
             received.linkToDeath(DEATH, 0);
         } catch (RemoteException ignored) {
         }
-        attach(received, packageName == null ? "com.qingcheng.mask" : packageName);
-        lastInfo = "Shizuku/Stellar binder 已连接";
+        String app = packageName == null ? "com.qingcheng.mask" : packageName;
+        if (stellar) {
+            kind = "stellar";
+            stellarService = received;
+            attachStellar(received, app);
+        } else {
+            kind = "shizuku";
+            service = IShizukuService.Stub.asInterface(received);
+            attachShizuku(received, app);
+        }
+        lastInfo = (stellar ? "Stellar" : "Shizuku") + " binder 已连接";
+        log(lastInfo + " from " + app);
     }
 
-    private static void attach(IBinder remote, String packageName) {
+    private static void attachShizuku(IBinder remote, String packageName) {
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
         try {
-            data.writeInterfaceToken(BINDER_DESCRIPTOR);
+            data.writeInterfaceToken(SHIZUKU_SERVICE);
             data.writeStrongBinder(APPLICATION.asBinder());
             data.writeInt(1);
             Bundle extras = new Bundle();
-            extras.putInt("shizuku:attach-api-version", API_VERSION);
+            extras.putInt("shizuku:attach-api-version", SHIZUKU_API_VERSION);
             extras.putString("shizuku:attach-package-name", packageName);
-            extras.putInt("moe.shizuku.privileged.api.intent.extra.API_VERSION", API_VERSION);
+            extras.putInt("moe.shizuku.privileged.api.intent.extra.API_VERSION",
+                    SHIZUKU_API_VERSION);
             extras.putString("moe.shizuku.privileged.api.intent.extra.PACKAGE_NAME", packageName);
             extras.writeToParcel(data, 0);
-            remote.transact(18, data, reply, 0);
+            remote.transact(TRANSACT_ATTACH, data, reply, 0);
             reply.readException();
+            log("shizuku attach ok");
         } catch (Exception e) {
-            lastInfo = "Shizuku/Stellar attach 失败: " + e.getMessage();
+            lastInfo = "Shizuku attach 失败: " + e.getMessage();
+            log(lastInfo);
+        } finally {
+            reply.recycle();
+            data.recycle();
+        }
+    }
+
+    private static void attachStellar(IBinder remote, String packageName) {
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(STELLAR_SERVICE);
+            data.writeStrongBinder(STELLAR_APPLICATION_CALLBACK.asBinder());
+            data.writeInt(1);
+            Bundle extras = new Bundle();
+            extras.putInt("stellar:attach-api-version", STELLAR_API_VERSION);
+            extras.putString("stellar:attach-package-name", packageName);
+            extras.writeToParcel(data, 0);
+            remote.transact(TRANSACT_ATTACH, data, reply, 0);
+            reply.readException();
+            log("stellar attach ok (api=" + STELLAR_API_VERSION + ")");
+        } catch (Exception e) {
+            lastInfo = "Stellar attach 失败: " + e.getMessage();
+            log(lastInfo);
         } finally {
             reply.recycle();
             data.recycle();
@@ -166,17 +394,29 @@ final class ShizukuBridge {
     }
 
     private static boolean ensurePermission(boolean request) {
-        if (!isAvailable()) return false;
+        if (permissionGranted) return true;
+        if (stellarService != null) {
+            boolean allowed = stellarAllowed();
+            if (allowed) {
+                permissionGranted = true;
+                return true;
+            }
+            // Stellar does not expose a third-party requestPermission() transaction. The real
+            // id -u probe below is authoritative; continue so a shell with --allow-shell still
+            // works even when the attach reply omits the permission boolean.
+            log("stellar permission reply absent; relying on shell id -u probe");
+            return true;
+        }
         IShizukuService s = service;
         if (s == null) return false;
-        if (permissionGranted) return true;
         try {
             if (s.checkSelfPermission()) {
                 permissionGranted = true;
                 return true;
             }
         } catch (Exception e) {
-            lastInfo = "Shizuku/Stellar 权限检查失败: " + e.getMessage();
+            lastInfo = "Shizuku 权限检查失败: " + e.getMessage();
+            log(lastInfo);
             return false;
         }
         if (request) {
@@ -185,13 +425,38 @@ final class ShizukuBridge {
                 lastPermissionRequestAt = now;
                 try {
                     s.requestPermission(PERMISSION_REQUEST_CODE);
-                    lastInfo = "已请求 Shizuku/Stellar 授权";
+                    lastInfo = "已请求 Shizuku 授权";
+                    log(lastInfo);
                 } catch (Exception e) {
-                    lastInfo = "Shizuku/Stellar 请求授权失败: " + e.getMessage();
+                    lastInfo = "Shizuku 请求授权失败: " + e.getMessage();
+                    log(lastInfo);
                 }
             }
         }
         return false;
+    }
+
+    /** transact 112 is a feature flag ("stellar" / "follow_stellar_startup"), not a per-app check. */
+    private static boolean stellarAllowed() {
+        IBinder remote = stellarService;
+        if (remote == null) return false;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(STELLAR_SERVICE);
+            data.writeString("stellar");
+            remote.transact(STELLAR_TRANSACT_ALLOWED, data, reply, 0);
+            reply.readException();
+            boolean allowed = reply.readInt() != 0;
+            log("stellar feature 'stellar'=" + allowed);
+            return allowed;
+        } catch (Exception e) {
+            log("stellar feature query failed: " + e.getMessage());
+            return false;
+        } finally {
+            reply.recycle();
+            data.recycle();
+        }
     }
 
     /**
@@ -200,6 +465,7 @@ final class ShizukuBridge {
     static Shell.Result run(String cmd, long timeoutMs) {
         if (!isAvailable()) {
             lastInfo = "Shizuku/Stellar binder 未连接";
+            log(lastInfo);
             return null;
         }
         if (!ensurePermission(true)) {
@@ -210,11 +476,14 @@ final class ShizukuBridge {
         Shell.Result uid = execRemote(new String[]{"/system/bin/sh", "-c", "id -u"},
                 Math.min(timeoutMs, 8000L), null);
         if (launchFailure(uid)) {
-            lastInfo = "Shizuku/Stellar 创建进程失败: " + uid.out;
+            lastInfo = "远程进程创建失败: " + uid.out;
+            log(lastInfo);
             return null;
         }
         String uidText = findRootId(uid.out);
-        lastInfo = "Shizuku/Stellar shell id=" + uid.out.trim();
+        lastInfo = (stellarService != null ? "Stellar" : "Shizuku") + " shell id="
+                + text(uid.out);
+        log(lastInfo);
         if ("0".equals(uidText)) {
             Shell.Result r = execRemote(new String[]{"/system/bin/sh", "-c", cmd}, timeoutMs, null);
             lastInfo += "; 直接 root shell";
@@ -225,21 +494,23 @@ final class ShizukuBridge {
             Shell.Result probe = execRemote(new String[]{su, "-c", "id -u"},
                     Math.min(timeoutMs, 8000L), null);
             String probeId = findRootId(probe.out);
+            log("su=" + su + " id=" + text(probe.out));
             if (probe.ok() && "0".equals(probeId)) {
                 Shell.Result r = execRemote(new String[]{su, "-c", cmd}, timeoutMs, null);
                 lastInfo += "; su=" + su;
                 return r;
             }
-            if (launchFailure(probe) || probe.out.trim().isEmpty()) {
+            if (launchFailure(probe) || text(probe.out).isEmpty()) {
                 String stdin = "echo '__QC_BEGIN__'\n" + cmd
                         + "\necho '__QC_END__'\nexit\n";
                 Shell.Result viaStdin = execRemote(new String[]{su},
                         Math.min(timeoutMs, 8000L), stdin);
-                if (viaStdin.ok() && viaStdin.out.contains("__QC_END__")) {
-                    int b = viaStdin.out.indexOf("__QC_BEGIN__") + "__QC_BEGIN__".length();
-                    int e = viaStdin.out.indexOf("__QC_END__");
+                String stdinOut = text(viaStdin.out);
+                if (viaStdin.ok() && stdinOut.contains("__QC_END__")) {
+                    int b = stdinOut.indexOf("__QC_BEGIN__") + "__QC_BEGIN__".length();
+                    int e = stdinOut.indexOf("__QC_END__");
                     lastInfo += "; su=" + su + "(stdin)";
-                    return new Shell.Result(0, viaStdin.out.substring(b, e).trim());
+                    return new Shell.Result(0, stdinOut.substring(b, e).trim());
                 }
             }
         }
@@ -260,16 +531,17 @@ final class ShizukuBridge {
         return "";
     }
 
+    private static String text(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static Bundle readBundle(Parcel parcel) {
+        if (parcel == null || parcel.readInt() == 0) return null;
+        return Bundle.CREATOR.createFromParcel(parcel);
+    }
+
     private static Shell.Result execRemote(String[] argv, long timeoutMs, String stdin) {
-        IShizukuService s = service;
-        if (s == null) return new Shell.Result(-1, "EXEC_ERROR: Shizuku/Stellar service 不可用");
-        IRemoteProcess process;
-        try {
-            process = s.newProcess(argv, null, null);
-        } catch (Exception e) {
-            lastInfo = "Shizuku/Stellar newProcess 失败: " + e.getMessage();
-            return new Shell.Result(-1, "EXEC_ERROR: " + e.getMessage());
-        }
+        IRemoteProcess process = newRemoteProcess(argv);
         if (process == null) {
             return new Shell.Result(-1, "EXEC_ERROR: remote process is null");
         }
@@ -317,6 +589,39 @@ final class ShizukuBridge {
         join(outThread, 2000L);
         join(errThread, 2000L);
         return new Shell.Result(code, snapshot(sb));
+    }
+
+    private static IRemoteProcess newRemoteProcess(String[] argv) {
+        IBinder stellar = stellarService;
+        if (stellar != null) {
+            Parcel data = Parcel.obtain();
+            Parcel reply = Parcel.obtain();
+            try {
+                data.writeInterfaceToken(STELLAR_SERVICE);
+                data.writeStringArray(argv);
+                data.writeStringArray(null);
+                data.writeString(null);
+                stellar.transact(TRANSACT_NEW_PROCESS, data, reply, 0);
+                reply.readException();
+                return IRemoteProcess.Stub.asInterface(reply.readStrongBinder(), STELLAR_PROCESS);
+            } catch (Exception e) {
+                lastInfo = "Stellar newProcess 失败: " + e.getMessage();
+                log(lastInfo);
+                return null;
+            } finally {
+                reply.recycle();
+                data.recycle();
+            }
+        }
+        IShizukuService s = service;
+        if (s == null) return null;
+        try {
+            return s.newProcess(argv, null, null);
+        } catch (Exception e) {
+            lastInfo = "Shizuku newProcess 失败: " + e.getMessage();
+            log(lastInfo);
+            return null;
+        }
     }
 
     private static Thread drain(final IRemoteProcess process, final boolean stdout,

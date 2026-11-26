@@ -78,6 +78,7 @@ final class HideManager {
         String fuseApp = RootManager.section(out, "@@FUSE_APP").trim();
         String fuseCount = RootManager.firstLine(RootManager.section(out, "@@FUSE_COUNT"));
         String hmaDir = RootManager.firstLine(RootManager.section(out, "@@HMA_DIR"));
+        String hmaCount = RootManager.firstLine(RootManager.section(out, "@@HMA_COUNT"));
         String tsCount = RootManager.firstLine(RootManager.section(out, "@@TS_COUNT"));
         String zy = RootManager.firstLine(RootManager.section(out, "@@ZYGISK"));
         String sel = RootManager.section(out, "@@SELHIDE").trim();
@@ -93,9 +94,15 @@ final class HideManager {
                 ? ("已隐藏 " + fuseN + " / " + targets + " 个已安装目标")
                 : "未检测到 FuseHide 模块";
 
+        int hmaN = parseCount(hmaCount);
+        int targetCount = DetectCatalog.APPS.length;
         s.hma.modulePresent = mods.contains("hma_oss_zygisk") || !hmaDir.isEmpty();
-        s.hma.configured = !hmaDir.isEmpty();
-        s.hma.detail = s.hma.configured ? ("配置目录：" + hmaDir) : "未检测到 HMA-OSS 配置";
+        s.hma.configured = !hmaDir.isEmpty() && hmaN >= targetCount;
+        s.hma.detail = hmaDir.isEmpty()
+                ? "未检测到 HMA-OSS 配置"
+                : ("固定目标 " + hmaN + " / " + targetCount
+                        + (s.hma.configured ? "，重启后生效" : "，请重新下发配置")
+                        + "\n配置目录：" + hmaDir);
 
         s.zygisk.modulePresent = mods.contains("zygisksu") || !zy.isEmpty();
         s.zygisk.configured = !zy.isEmpty();
@@ -215,21 +222,32 @@ final class HideManager {
 
     private StepResult applyHma() {
         File raw = writeRaw(R.raw.hma_config, "hma_config_src.json");
+        String pkgs = DetectCatalog.packageListShell();
+        int total = DetectCatalog.APPS.length;
         String cmd = ""
                 + "set -e\n"
                 + "SRC=" + Shell.quote(raw.getAbsolutePath()) + "\n"
                 + "[ -f \"$SRC\" ] || { echo '内置配置不存在'; exit 1; }\n"
-                + "DIR=$(ls -d /data/misc/hide_my_applist_* 2>/dev/null | head -n 1)\n"
-                + "if [ -z \"$DIR\" ]; then echo '未找到 HMA-OSS 数据目录，请先启动一次 HMA-OSS'; exit 2; fi\n"
-                + "TMPCFG=\"$DIR/config.json.tmp.$$\"\n"
+                + "VER=$(sed -n 's/.*\"configVersion\":\\([0-9][0-9]*\\).*/\\1/p' \"$SRC\" | head -n1)\n"
+                + "[ -n \"$VER\" ] || { echo 'HMA configVersion 读取失败'; exit 1; }\n"
+                + hmaDirScript()
+                + "[ -n \"$DIR\" ] || { echo '未找到 HMA-OSS 数据目录，请先启动一次 HMA-OSS'; exit 2; }\n"
+                + "TMPCFG=\"$DIR/config.json.qc.$$\"\n"
                 + "trap 'rm -f \"$TMPCFG\"' EXIT\n"
-                + "sed 's/\"configVersion\":[0-9][0-9]*/\"configVersion\":93/' \"$SRC\" > \"$TMPCFG\"\n"
-                + "grep -q '\"configVersion\":93' \"$TMPCFG\" || { echo 'HMA 配置生成校验失败'; exit 3; }\n"
+                + "umask 077\n"
+                + "cp \"$SRC\" \"$TMPCFG\"\n"
+                + "grep -q '\"configVersion\":'\"$VER\" \"$TMPCFG\" || { echo 'HMA configVersion 校验失败'; exit 3; }\n"
+                + "MISS=0\n"
+                + "for p in " + pkgs + "; do\n"
+                + "  grep -q \"\\\"$p\\\"\" \"$TMPCFG\" || MISS=$((MISS+1))\n"
+                + "done\n"
+                + "[ \"$MISS\" -eq 0 ] || { echo \"HMA 固定目标缺失 $MISS / " + total + "\"; exit 3; }\n"
                 + "mv -f \"$TMPCFG\" \"$DIR/config.json\"\n"
                 + "chown -R system:system \"$DIR\" 2>/dev/null || true\n"
                 + "chmod u+rw \"$DIR/config.json\" 2>/dev/null || true\n"
                 + "command -v restorecon >/dev/null 2>&1 && restorecon -R \"$DIR\" 2>/dev/null || true\n"
-                + "echo \"HMA-OSS 配置已写入: $DIR\"\n";
+                + "echo \"HMA-OSS 配置已写入: $DIR（固定目标 " + total + "/" + total
+                + "，configVersion=$VER，重启后生效）\"\n";
         Shell.Result r = Shell.run(cmd, 45000L);
         return fromShell(r);
     }
@@ -303,8 +321,13 @@ final class HideManager {
 
     private StepResult applyKeyMint() {
         String cmd = ""
-                + "if [ -f /data/adb/modules/oh_my_keymint/webroot/script3.sh ]; then\n"
-                + "  sh /data/adb/modules/oh_my_keymint/webroot/script3.sh || { echo '隐藏 BL 远程下载 TS 执行失败'; exit 1; }\n"
+                + "S=/data/adb/modules/oh_my_keymint/webroot/script3.sh\n"
+                + "if [ -f \"$S\" ]; then\n"
+                + "  echo '注意：隐藏 BL 执行模块自带脚本，内容可能随模块更新变化'\n"
+                + "  if command -v sha256sum >/dev/null 2>&1; then\n"
+                + "    echo \"脚本 SHA-256: $(sha256sum \"$S\" | cut -d' ' -f1)\"\n"
+                + "  fi\n"
+                + "  sh \"$S\" || { echo '隐藏 BL 远程下载 TS 执行失败'; exit 1; }\n"
                 + "  echo '隐藏 BL 模块脚本已执行'\n"
                 + "else\n"
                 + "  echo '未找到 oh_my_keymint，跳过'\n"
@@ -338,6 +361,10 @@ final class HideManager {
     private static void say(Progress p, StringBuilder log, String s) {
         log.append(s).append('\n');
         if (p != null) p.step(s);
+    }
+
+    private static String hmaDirScript() {
+        return "DIR=$(ls -d /data/misc/hide_my_applist_* 2>/dev/null | head -n 1)\n";
     }
 
     private static int parseCount(String s) {
@@ -388,6 +415,15 @@ final class HideManager {
                 + "[ -f \"$F\" ] || F=/data/user_de/0/io.github.xiaotong6666.fusehide/shared_prefs/hide_config_snapshot.xml\n"
                 + "if [ -f \"$F\" ]; then sed -n 's/.*<string name=\"hidden_packages\">\\([^<]*\\)<\\/string>.*/\\1/p' \"$F\" | head -n1 | sed 's/&#10;/\\n/g' | grep -c .; else echo 0; fi\n"
                 + "echo '@@HMA_DIR'; ls -d /data/misc/hide_my_applist_* 2>/dev/null | head -n 1\n"
+                + "echo '@@HMA_COUNT'\n"
+                + "D=$(ls -d /data/misc/hide_my_applist_* 2>/dev/null | head -n 1)\n"
+                + "if [ -n \"$D\" ] && [ -f \"$D/config.json\" ]; then\n"
+                + "  C=0\n"
+                + "  for p in " + DetectCatalog.packageListShell() + "; do\n"
+                + "    grep -q \"\\\"$p\\\"\" \"$D/config.json\" && C=$((C+1))\n"
+                + "  done\n"
+                + "  echo \"$C\"\n"
+                + "else echo 0; fi\n"
                 + "echo '@@TS_COUNT'; if [ -f /data/adb/t_store_c/target.txt ]; then grep -c 'A$' /data/adb/t_store_c/target.txt 2>/dev/null || true; else echo 0; fi\n"
                 + "echo '@@ZYGISK'\n"
                 + "for p in /data/adb/modules/zygisksu/bin/zygiskd /data/adb/ksu/bin/znctl /data/adb/apatch/bin/znctl; do [ -x \"$p\" ] && echo \"$p\" && break; done\n"

@@ -33,10 +33,19 @@ public interface IRemoteProcess extends IInterface {
         }
 
         public static IRemoteProcess asInterface(IBinder obj) {
+            return asInterface(obj, DESCRIPTOR);
+        }
+
+        /**
+         * Stellar uses the same wire layout but its own interface token. Keeping the descriptor
+         * injectable lets one proxy serve both managers without duplicating the AIDL code.
+         */
+        public static IRemoteProcess asInterface(IBinder obj, String descriptor) {
             if (obj == null) return null;
-            IInterface local = obj.queryLocalInterface(DESCRIPTOR);
+            String token = descriptor == null || descriptor.isEmpty() ? DESCRIPTOR : descriptor;
+            IInterface local = obj.queryLocalInterface(token);
             if (local instanceof IRemoteProcess) return (IRemoteProcess) local;
-            return new Proxy(obj);
+            return new Proxy(obj, token);
         }
 
         @Override
@@ -46,9 +55,11 @@ public interface IRemoteProcess extends IInterface {
 
         private static class Proxy implements IRemoteProcess {
             private final IBinder remote;
+            private final String token;
 
-            Proxy(IBinder remote) {
+            Proxy(IBinder remote, String descriptor) {
                 this.remote = remote;
+                this.token = descriptor;
             }
 
             @Override
@@ -60,7 +71,7 @@ public interface IRemoteProcess extends IInterface {
                 Parcel data = Parcel.obtain();
                 Parcel reply = Parcel.obtain();
                 try {
-                    data.writeInterfaceToken(DESCRIPTOR);
+                    data.writeInterfaceToken(token);
                     remote.transact(transaction, data, reply, 0);
                     reply.readException();
                     return reply.readInt() != 0
@@ -91,7 +102,7 @@ public interface IRemoteProcess extends IInterface {
                 Parcel data = Parcel.obtain();
                 Parcel reply = Parcel.obtain();
                 try {
-                    data.writeInterfaceToken(DESCRIPTOR);
+                    data.writeInterfaceToken(token);
                     remote.transact(5, data, reply, 0);
                     reply.readException();
                     return reply.readInt();
@@ -106,7 +117,7 @@ public interface IRemoteProcess extends IInterface {
                 Parcel data = Parcel.obtain();
                 Parcel reply = Parcel.obtain();
                 try {
-                    data.writeInterfaceToken(DESCRIPTOR);
+                    data.writeInterfaceToken(token);
                     remote.transact(4, data, reply, 0);
                     reply.readException();
                     return reply.readInt();
@@ -121,7 +132,7 @@ public interface IRemoteProcess extends IInterface {
                 Parcel data = Parcel.obtain();
                 Parcel reply = Parcel.obtain();
                 try {
-                    data.writeInterfaceToken(DESCRIPTOR);
+                    data.writeInterfaceToken(token);
                     data.writeLong(timeout);
                     data.writeString(unit);
                     remote.transact(8, data, reply, 0);
@@ -138,7 +149,7 @@ public interface IRemoteProcess extends IInterface {
                 Parcel data = Parcel.obtain();
                 Parcel reply = Parcel.obtain();
                 try {
-                    data.writeInterfaceToken(DESCRIPTOR);
+                    data.writeInterfaceToken(token);
                     remote.transact(6, data, reply, 0);
                     reply.readException();
                 } finally {

@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 /** Checks the public Gitee release feed and downloads the published APK. */
 final class UpdateManager {
 
-    static final String VERSION = "1.0.4";
+    static final String VERSION = "1.0.5";
     private static final String API =
             "https://gitee.com/api/v5/repos/z20121226/qingcheng-mask/releases/latest";
     private static final long MAX_JSON = 256L * 1024;
@@ -64,7 +64,8 @@ final class UpdateManager {
             Info info = new Info();
             info.version = o.optString("tag_name", "");
             info.notes = o.optString("body", "");
-            Matcher hash = Pattern.compile("(?i)SHA-256[：:]\\s*([0-9a-fA-F]{64})")
+            // Gitee release notes must carry the half-width prefix "SHA-256:" exactly.
+            Matcher hash = Pattern.compile("(?i)SHA-256:\\s*([0-9a-fA-F]{64})")
                     .matcher(info.notes == null ? "" : info.notes);
             if (hash.find()) info.sha256 = hash.group(1).toLowerCase(Locale.ROOT);
             JSONArray assets = o.optJSONArray("assets");

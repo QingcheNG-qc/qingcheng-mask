@@ -107,7 +107,7 @@ final class SettingsPage implements MainActivity.Page {
                         + "越狱模式由外部提权状态自动检测，无法手动切换。\n\n"
                         + "开启后，再次进入倾城只会显示「应用未安装」伪装页；"
                         + "模块、功能页全部隐藏。桌面图标保持可见。\n\n"
-                        + "恢复：在伪装页连点 7 次后输入密码；忘了密码可在安装后首次进入时设置。"
+                        + "恢复：在伪装页连点 7 次后输入字母密码（默认 qingcheng）。"
                         + "拨号盘密令已删除。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
@@ -410,7 +410,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 4）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 6）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），集中配置隐藏链路。\n\n"
                         + "边界：APK 不能凭空获得内核 Root，也不能独立替换 boot 或注入内核模块。"

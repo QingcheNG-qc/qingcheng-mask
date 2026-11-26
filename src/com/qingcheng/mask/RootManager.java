@@ -47,6 +47,12 @@ final class RootManager {
         boolean apatchActive;
         /** Root was borrowed from an external Shizuku/Stellar shell, not from an installed manager. */
         boolean externalBridge;
+        /** Which compatible binder delivered the shell: Stellar (月虹) or Shizuku. */
+        String bridgeKind = "";
+        /** Short binder/permission/attach state for failure diagnosis. */
+        String bridgeState = "";
+        /** Full step-by-step binder probe log. */
+        String bridgeDetail = "";
         /** ksud active without a Manager app: consistent with our own patched image. */
         boolean ownKernelRoot;
         int moduleCount;
@@ -139,10 +145,17 @@ final class RootManager {
 
         Shell.Result r = Shell.run(detectScript(), 30000L);
         info.suExec = Shell.lastSu();
-        info.suProbe = Shell.lastAttemptInfo();
         info.externalBridge = !Shell.channel().isEmpty();
+        info.bridgeKind = ShizukuBridge.kind();
+        info.bridgeState = ShizukuBridge.lastInfo();
+        info.bridgeDetail = ShizukuBridge.diagnostics();
+        info.suProbe = Shell.lastAttemptInfo() + "\nbinder: " + info.bridgeState + "\n"
+                + info.bridgeDetail;
         info.raw = "su_exec=" + info.suExec + "\n"
                 + "external_bridge=" + info.externalBridge + "\n"
+                + "bridge_kind=" + info.bridgeKind + "\n"
+                + "bridge_state=" + info.bridgeState + "\n"
+                + "bridge_detail=" + info.bridgeDetail.replace('\n', ' ') + "\n"
                 + (r.out == null ? "" : r.out);
         if (r.code == -1) info.error = r.out;
 

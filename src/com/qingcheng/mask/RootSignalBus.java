@@ -58,6 +58,10 @@ final class RootSignalBus {
             lastGenericHintAt = now;
         }
 
+        // A grant hint is also the right moment to ask compatible managers for their binder again;
+        // this is a silent broadcast/provider probe, never a prompt.
+        ShizukuBridge.nudge(context.getApplicationContext());
+
         // Never swallow a real grant because an earlier hint arrived milliseconds ago.
         // MainActivity.reloadRoot() is single-flight with a trailing re-check, so posting every
         // hint is cheap; only the background shell work is rate limited.

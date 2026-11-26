@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.4.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.5.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.4.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.5.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,18 +34,21 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="5"') {
-    throw 'AndroidManifest.xml versionCode must be 5 for this release'
+if ($manifest -notmatch 'android:versionCode="6"') {
+    throw 'AndroidManifest.xml versionCode must be 6 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.4"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.4 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.5"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.5 for this release'
 }
-if ($Out -notmatch '1\.0\.4') {
-    throw 'output APK name must contain the release version 1.0.4'
+if ($Out -notmatch '1\.0\.5') {
+    throw 'output APK name must contain the release version 1.0.5'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.4"') {
-    throw 'UpdateManager.VERSION must be 1.0.4'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.5"') {
+    throw 'UpdateManager.VERSION must be 1.0.5'
+}
+if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
+    throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'
 }
 
 $srcAll = Get-ChildItem -Recurse -File "$root\src" -Filter *.java | ForEach-Object { Get-Content $_.FullName -Raw }
@@ -117,9 +120,14 @@ if ($LASTEXITCODE -ne 0) { throw 'javac failed' }
 
 Write-Host '==> d8'
 $classes = Get-ChildItem -Recurse -File "$obj\classes" -Filter *.class | ForEach-Object FullName
-& $java -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 `
-    --release --min-api 24 --lib $platformJar `
-    --output "$obj\dex" @classes
+# Windows CreateProcess has a 32K command-line limit; 258 class paths exceed it.
+# D8 reads one argument per line from an @argfile.
+$d8ArgFile = Join-Path $obj 'd8-args.txt'
+$argLines = @('--release', '--min-api', '24', '--lib', $platformJar,
+    '--output', (Join-Path $obj 'dex')) + $classes
+[System.IO.File]::WriteAllLines($d8ArgFile, $argLines,
+    (New-Object System.Text.UTF8Encoding($false)))
+& $java -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 "@$d8ArgFile"
 if ($LASTEXITCODE -ne 0) { throw 'd8 failed' }
 
 # ---- package / align ------------------------------------------------------

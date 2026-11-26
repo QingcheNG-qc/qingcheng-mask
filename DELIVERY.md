@@ -2,10 +2,11 @@
 
 ## 产物
 
-- APK：`qingcheng-mask-v1.0.4.apk`
+- APK：`qingcheng-mask-v1.0.5.apk`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 版本：`1.0.4`（versionCode 5），minSdk 24 / targetSdk 34
-- SHA-256：`747F01CF4E9A5BE8EA0ADC4021E953A37D7CDAEB0117B421D63C339C51B0A537`
+- 版本：`1.0.5`（versionCode 6），minSdk 24 / targetSdk 34
+- SHA-256：`4E72C29B81F9525673BCC0ADE6071304E121033D74F810342A93981C9BC6F012`
+- 大小：`6,654,624` 字节
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 - 签名方案：V1 + V2 + V3 均已验证通过，证书与旧项目一致
 
@@ -33,6 +34,8 @@
 18. **独立提权工具 Root 识别修复（1.0.3）**：`Shell.run()` 不再盲目执行 PATH 里的 `su`，而是先探测实际可用的 su 路径（`/data/local/tmp/su`、`/data/adb/su`、`/system/bin/su` 等）并用 `id -u` 验证；兼容不支持 `-c`、改从 stdin 读命令的极简 su；探测结果写入 Root 检测日志。此前独立工具推入的非 PATH su 会因 `EXEC_ERROR` 导致整个脚本不执行，界面永远停在「未安装」，现在可正确进入越狱模式。
 
 19. **月虹 / Stellar 兼容（1.0.4）**：新增标准 Shizuku/Stellar Binder 客户端（`ShizukuProvider` + `ShizukuBridge`）。月虹通过 `ksud late-load --allow-shell` 把 Root 留在 shell 进程，普通 App 直接执行 su 会失败；现在通过 Binder 借用该已提权的 shell，用 `id -u` 实证后进入越狱模式。后端归属标记为「外部提权工具」，不会被误判成寄生或工作中。保留直接 su 通道作为首选/回退。
+20. **v1.0.5 协议修正**：按月虹 v1.7.1 重写双通道 attach：`moe.shizuku.server.IShizukuService`（API 13 / 回退 14）与 `com.stellar.server.IStellarService`（API 103，callback `com.stellar.server.IStellarApplication`）；两个 exported provider authority `com.qingcheng.mask.shizuku` / `com.qingcheng.mask.stellar`；兼容 `moe.shizuku.api.BinderContainer.binder` 与 `com.stellar.api.BinderContainer.e`；`IRemoteProcess` 按可注入 descriptor 兼容两套 wire layout。修复 `getBinder` 空 Bundle 导致 provider 直接返回 null 的问题；transact 112 使用正确参数 `stellar`。
+21. **附件对标修复**：HMA 配置改为只以 `DetectCatalog.APPS` 20 个固定包名为目标源，`configVersion` 从内置配置读取（不再硬编码 93），写入后回读模板与 scope 覆盖 20/20；隐藏状态新增 applied / failed / reboot_required / unsupported / managed 表达；「规则完整性」与「已安装 n/20」分开显示；伪装密码强制 A-Z / a-z（UI 过滤 + 存储校验），默认仍是 `qingcheng`。未移植 CPU/MIDR、uname/build time、cmdline/bootconfig、AVC、maps、SUS mount、Kprobe hook 等高侵入反检测能力。
 
 ---
 
@@ -98,7 +101,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 构建后静态复查结果：
 
 - Manifest 包名 / versionCode / 组件与源码一致，无旧包名泄漏；无 `SecretCodeReceiver`、无 `SECRET_CODE` 过滤器、无 `POST_NOTIFICATIONS`。
-- 27 个 Java 类进入 `classes.dex`（本轮新增 `RebootManager.java`、`RootSignalBus.java`、`RootSignalReceiver.java`；此前新增 `MaskPage.java`、`FunctionsPage.java`、`TempRootManager.java`，删除 `HomePage.java`、`FlashPage.java`、`SecretCodeReceiver.java`）。
+- 35 个 Java 类进入 `classes.dex`（其中 `com/qingcheng/mask` 29 个；本轮新增 `ShizukuBridge.java`、`ShizukuProvider.java`、`BinderContainer.java` 等协议类，删除 `HomePage.java`、`FlashPage.java`、`SecretCodeReceiver.java`）。
 - `res/raw/fusehide_config.sh`、`res/raw/hma_config.json`、面具背景图（APK 条目 `res/drawable-nodpi-v4/mask_page_bg.jpg`）、自适应图标、所有 mipmap 均已打包；背景图仅用于面具页。
 - V1/V2/V3 签名验证通过，证书 SHA-256 与要求一致。
 - `lib/arm64-v8a/libkptools.so` 与 `libksud.so` 均为 ELF machine=183、未压缩打包；`assets/patch/**` 保持正斜杠路径，无 backslash entry。
@@ -116,6 +119,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 开启伪装改为统一走 `route()`，清理可能浮在伪装页上的弹窗；`toast` / `showText` / `confirm` 均增加伪装态短路。
 - 重启菜单每项二次确认、执行前 `id -u` 复检、全局防抖；软重启 / 重启 / Recovery / Bootloader / Download / EDL 共 6 项，用户空间重启仅在设备支持时额外显示（无 Fastboot）。
 - 更新下载强制哈希校验并拦截 HTTPS→HTTP 降级；发布说明中的 `SHA-256` 冒号兼容全角与半角。
+- v1.0.5 双通道协议：`getBinder` 传入非 null Bundle；容器类型决定 attach 协议，不靠包名猜测；transact 112 参数修正为 `stellar`；HMA `configVersion` 从内置配置读取并回读校验；伪装密码 UI + 存储双层字母约束；`SettingsPage` 关于版本改为 versionCode 6。
+
+### v1.0.5 最终产物校验
+
+- APK：`qingcheng-mask-v1.0.5.apk`，大小 `6,654,624` 字节。
+- SHA-256：`4E72C29B81F9525673BCC0ADE6071304E121033D74F810342A93981C9BC6F012`。
+- badging：`name='com.qingcheng.mask' versionCode='6' versionName='1.0.5'`，minSdk 24 / targetSdk 34。
+- 签名：V1 / V2 / V3 均验证为 true，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`。
 
 ### 真机镜像结构性验证（K40 / MIUI 13.0.7.0 stock boot.img）
 
