@@ -3,8 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本次发布版本：`1.0.6`（versionCode 7，全提权链路 + 双 LKM 路线适配 + 本轮 bug 修复）
-- 上一版本：`1.0.5`（versionCode 6）
+- 本次发布版本：`1.0.7`（versionCode 8，检测目标对标 + KSU / 内核 4 系隐藏开关校准）
+- 上一版本：`1.0.6`（versionCode 7）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -48,7 +48,7 @@
    下方还有「临时 Root · 越狱工具」快捷区：临时 root 隐藏（移植自原倾城一键隐藏）、一键配置隐藏、环境自查、打开功能页。
 2. **模块 / 内核级** —— 扫描 `/data/adb/modules`，解析 `module.prop`，支持启用/禁用、标记卸载、Action、详情、自定义图标；ZIP 安装前离线检查 `.ko` / KMI / WebUI / Zygisk；内核级页展示后端、SU 路径、原生管理器入口与内核能力。
 3. **功能** —— 一键隐藏（FuseHide、Zygisk Next、HMA-OSS、内核级隐藏、TrickyStore、隐藏 BL）与环境自查，两个子标签页共存在同一页。
-4. **设置** —— 隐藏 SL（SELinux hide）KSU 风格开关、其他内核特性、云端地址、Root Shell、日志、版本检查与更新、密码修改。
+4. **设置** —— 全部隐藏能力以开关呈现：KSU 系（selinux_hide / mount_hide / kernel_umount）、内核 4 系（APatch/KernelPatch selinux_hide、FolkPatch Hide / Umount / 路径隐藏 / 内核伪装）、Magisk DenyList；另有云端地址、Root Shell、日志、版本检查与更新、密码修改。KSU 特性读取/保存放在诊断工具区，不作为隐藏按钮。
 
 ### 修补与安装
 
@@ -58,6 +58,16 @@
 - KSU `.ko` 注入前会按官方发布 SHA-256 在设备端复验；目标分区必须显式为 `boot` / `init_boot` / `vendor_boot`，不依赖 ksud 猜测分区。输出镜像会校验魔数（`ANDROID!` / `VENDORBOOT`）、大小与 SHA-256，失败即阻断。
 - KSU 类 LKM 覆盖 KMI：`android12-5.10 / android13-5.10 / android13-5.15 / android14-5.15 / android14-6.1 / android15-6.6 / android16-6.12 / android17-6.18`；4 系通用内核注入不依赖 `.ko`。
 - **直接安装 / 安装到其他槽位**（需设备已 Root 且 BL 解锁）：二次确认、校验镜像魔数、**写入前自动完整备份原分区**、写回校验；不自动重启、不自动切槽。全新未 Root 设备必须用电脑 fastboot。
+
+### 隐藏开关与后端边界
+
+- **检测软件对标结论**：已按合集中的 AnyCheck / Applist Detector / APT / Holmes / Hunter / Luna / Magisk Detector / Maple / MemoryDetector / Momo / Native Detector / Native Test / Play Integrity / Ruru / SafetyNet / Chunqiu / Checker / 应用列表检测器 / 落叶等 APK 只读反编译，按检测向量下发配置。单纯配置能覆盖应用列表、安装来源、DenyList、FuseHide / FolkPatch 路径、TrickyStore target 与启动属性；`TracerPid`、SELinux oracle、Zygisk 栈、BPF / netlink、Key Attestation 等只能依赖真实模块/内核能力，倾城不伪造通过结果。
+- HMA-OSS 黑名单把 **20 个检测 App** 作为 scope，把 **20 个面具/管理器/隐藏工具包名**（Magisk、KernelSU、KSU Next、SukiSU、APatch、FolkPatch、MapleSU、倾城自身等）放到 `appList`，让检测 App 的 PackageManager 查询看不到它们；同时为检测 scope 打开安装来源伪装。模块 ID 不进 `appList`。
+- KSU / SukiSU：`ksud feature check/set/save`，`unsupported` 与 `managed` 一律跳过，不声称已生效。
+- KernelPatch / APatch / FolkPatch：写对应标记文件（`/data/adb/ap/selinux_hide`、`hide_service`、`umount_service`、`pathhide/enabled`、`uts_enable`），并兼容 FolkPatch 旧版 `/data/adb/.hide_*`、`/data/adb/fp/pathhide/enabled`。PathHide 会按检测 App UID 下发 su / 面具 / 模块路径，不写全局规则；Hide / Umount 额外调用 `fpd -hide` / `-umount` 立即生效。标记由对应后端在启动时接管，倾城不伪造内核能力。
+- 启动属性：按 Checker / 落叶 / Chunqiu 等读取项设置 `ro.boot.flash.locked=1`、`ro.boot.verifiedbootstate=green`、`ro.secureboot.lockstate=locked`、`ro.boot.vbmeta.device_state=locked`；`resetprop` 只改可见值，不能伪造 Key Attestation / Play Integrity / SafetyNet 结果。
+- 4 系 `selinux_hide` 需要 kernel ≥ 4.19 且 KernelPatch 实现支持；不同后端具体实现有差异，不能承诺对所有检测完全不可见。
+- 未检测到对应后端（无 `apd` / `fpd` / `ksud` / `magisk`）时，开关只提示跳过，不会创建孤立标记。
 
 ### 临时 Root 隐藏
 
@@ -97,7 +107,7 @@
 
 对 `E:\工具\面具` 中的 APK 做了只读对标：CPU/MIDR、uname/build time、cmdline/bootconfig、AVC、maps、SUS mount、Kprobe hook、管理器 APK 自身隐藏等能力侵入性较高，本版本**不移植**。本次修复聚焦固定目标配置一致性、状态回读闭环与字母密码约束：
 
-- HMA 配置只以 `DetectCatalog.APPS` 的 20 个包名为目标源，`configVersion` 从内置配置读取，写入后回读校验模板与 scope 覆盖 20/20。
+- HMA 配置以 `DetectCatalog.APPS`（20 个检测 App）+ `DetectCatalog.HIDE_MANAGERS`（20 个面具/管理器/隐藏工具）为目标源，`configVersion` 从内置配置读取，写入后回读校验 40/40；scope 固定覆盖 20 个检测 App，并开启安装来源伪装。
 - 「规则完整性」与「本机已安装 n/20」分开显示；隐藏状态明确区分已生效 / 未生效 / 需重启 / 未安装 / 不支持 / 由模块托管。
 - 伪装密码强制 A-Z / a-z 字母，默认 `qingcheng`；UI 输入过滤 + 存储层双层校验。
 
@@ -111,18 +121,25 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-已发布产物：`qingcheng-mask-v1.0.5.apk`
-
-- SHA-256：`4E72C29B81F9525673BCC0ADE6071304E121033D74F810342A93981C9BC6F012`
-- 大小：`6,654,624` 字节（约 6.35 MiB）
-- 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
-
-待发布产物：`qingcheng-mask-v1.0.6.apk`
+已发布产物：`qingcheng-mask-v1.0.6.apk`
 
 - SHA-256：`45A9CB45F1DA998C3AD937110EE72F94C15881322C46B7EA93B3B177FCF1B83F`
 - 大小：`9,079,644` 字节（约 8.66 MiB）
+- 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
+
+待发布产物：`qingcheng-mask-v1.0.7.apk`
+
+- SHA-256：`E034E823F5839A8C326CA19E3B34B3F7FB984313A6695FB3A7145FB6CF57B677`
+- 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 与已发布版本一致
-- 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` 已作废
+- 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
+
+### v1.0.7 变更
+
+1. 隐藏目标扩展到 20 个检测 App + 20 个面具/管理器包名，HMA 开启安装来源伪装。
+2. 设置页隐藏区统一为 Switch；KSU 三项与 KernelPatch / APatch / FolkPatch 标记开关合并保留。
+3. FolkPatch PathHide 按检测 App UID 下发路径，解析不到 UID 则跳过；Hide / Umount 调用 `fpd` 立即生效。
+4. 启动属性用 `resetprop` 伪装可见值，明确不伪造 Key Attestation / Play Integrity / SafetyNet 结果。
 
 ### 本轮 bug 修复（v1.0.6）
 

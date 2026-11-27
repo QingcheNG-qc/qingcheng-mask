@@ -31,13 +31,29 @@ final class HideManager {
         boolean available;
         String message = "";
         Step fuse = new Step("FuseHide", "按 UID 隐藏 /sdcard 路径");
-        Step hma = new Step("HMA-OSS", "应用列表隔离配置");
+        Step hma = new Step("HMA-OSS", "检测软件视角隐藏面具/管理器");
         Step zygisk = new Step("Zygisk Next", "仅还原挂载 / 匿名内存 / 内置链接器");
         Step kernel = new Step("内核级隐藏", "SELinux hide / Kernel umount / DenyList");
         Step tricky = new Step("TrickyStore", "A 模式 + 20 个检测包 target");
         Step keymint = new Step("隐藏 BL", "KeyMint / 启动状态伪装");
         boolean selinuxHide;
         String selinuxHideDetail = "";
+        boolean apatchHide;
+        String apatchHideDetail = "";
+        boolean fpHide;
+        String fpHideDetail = "";
+        boolean fpUmount;
+        String fpUmountDetail = "";
+        boolean fpPathHide;
+        String fpPathHideDetail = "";
+        boolean fpSpoof;
+        String fpSpoofDetail = "";
+        boolean mountHide;
+        String mountHideDetail = "";
+        boolean kernelUmount;
+        String kernelUmountDetail = "";
+        boolean denyList;
+        String denyListDetail = "";
         int detectTargets;
     }
 
@@ -82,6 +98,14 @@ final class HideManager {
         String tsCount = RootManager.firstLine(RootManager.section(out, "@@TS_COUNT"));
         String zy = RootManager.firstLine(RootManager.section(out, "@@ZYGISK"));
         String sel = RootManager.section(out, "@@SELHIDE").trim();
+        String apHide = RootManager.firstLine(RootManager.section(out, "@@AP_SELHIDE"));
+        String fpBackend = RootManager.section(out, "@@FP_BACKEND").trim();
+        String fpHideVal = RootManager.firstLine(RootManager.section(out, "@@FP_HIDE"));
+        String fpUmountVal = RootManager.firstLine(RootManager.section(out, "@@FP_UMOUNT"));
+        String fpPathVal = RootManager.firstLine(RootManager.section(out, "@@FP_PATHHIDE"));
+        String fpSpoofVal = RootManager.firstLine(RootManager.section(out, "@@FP_SPOOF"));
+        String umount = RootManager.section(out, "@@KUMOUNT").trim();
+        String mount = RootManager.section(out, "@@MOUNTHIDE").trim();
         String deny = RootManager.firstLine(RootManager.section(out, "@@DENYLIST"));
         String key = RootManager.section(out, "@@KEYMINT").trim();
         s.detectTargets = DetectCatalog.installedCount(ctx);
@@ -95,12 +119,13 @@ final class HideManager {
                 : "未检测到 FuseHide 模块";
 
         int hmaN = parseCount(hmaCount);
-        int targetCount = DetectCatalog.APPS.length;
+        int targetCount = DetectCatalog.APPS.length + DetectCatalog.HIDE_MANAGERS.length;
         s.hma.modulePresent = mods.contains("hma_oss_zygisk") || !hmaDir.isEmpty();
         s.hma.configured = !hmaDir.isEmpty() && hmaN >= targetCount;
         s.hma.detail = hmaDir.isEmpty()
                 ? "未检测到 HMA-OSS 配置"
-                : ("固定目标 " + hmaN + " / " + targetCount
+                : ("隐藏目标 " + hmaN + " / " + targetCount
+                        + "（检测软件 + 面具/管理器）"
                         + (s.hma.configured ? "，重启后生效" : "，请重新下发配置")
                         + "\n配置目录：" + hmaDir);
 
@@ -108,17 +133,90 @@ final class HideManager {
         s.zygisk.configured = !zy.isEmpty();
         s.zygisk.detail = s.zygisk.configured ? ("控制命令：" + zy) : "未检测到 Zygisk Next";
 
-        s.selinuxHide = sel.contains("=1") || sel.trim().equals("1");
-        s.selinuxHideDetail = sel.isEmpty() ? "未读取到后端开关状态"
+        // @@SELHIDE can carry both "ksud=..." and "apatch=1"; read them independently so the
+        // KSU toggle and the APatch marker toggle never light up from each other's state.
+        String ksudSel = "";
+        String apatchSel = "";
+        for (String line : sel.split("\n")) {
+            String t = line.trim();
+            if (t.startsWith("ksud=")) ksudSel = t.substring(5).trim();
+            if (t.startsWith("apatch=")) apatchSel = t.substring(7).trim();
+        }
+        s.selinuxHide = !ksudSel.isEmpty() && (ksudSel.contains("=1") || ksudSel.equals("1"))
+                && !ksudSel.contains("unsupported") && !ksudSel.contains("managed");
+        s.selinuxHideDetail = ksudSel.isEmpty() ? "未读取到 KernelSU selinux_hide 状态（当前可能不是 KSU 后端）"
+                : (ksudSel.contains("unsupported") ? "当前内核不支持 selinux_hide"
+                : (ksudSel.contains("managed") ? "selinux_hide 由模块托管"
                 : (s.selinuxHide ? "已开启（内核后端会向检测应用报告原始 SELinux 状态）"
-                : "未开启\n后端返回：" + sel.replace("\n", " · "));
+                : "未开启\n后端返回：ksud=" + ksudSel)));
+        s.apatchHide = "1".equals(apHide.trim());
+        s.apatchHideDetail = s.apatchHide
+                ? "已写入 /data/adb/ap/selinux_hide"
+                : "未检测到 APatch/KernelPatch selinux_hide 标记";
 
-        int denyCount = parseCount(deny);
-        s.kernel.configured = s.selinuxHide || denyCount > 0;
-        s.kernel.detail = !s.selinuxHide && denyCount == 0
-                ? "未检测到内核隐藏开关"
-                : (s.selinuxHide ? "SELinux hide 已开" : "")
-                + (denyCount == 0 ? "" : (s.selinuxHide ? " · " : "") + "DenyList " + denyCount + " 项");
+        // KernelPatch branch (APatch / FolkPatch) uses marker files under /data/adb/ap.
+        // Legacy FolkPatch paths under /data/adb are accepted as well.
+        s.fpHide = "1".equals(fpHideVal.trim());
+        s.fpHideDetail = s.fpHide
+                ? "已启用 Hide（基础属性隐藏）"
+                : "未启用 FolkPatch Hide";
+        s.fpUmount = "1".equals(fpUmountVal.trim());
+        s.fpUmountDetail = s.fpUmount
+                ? "已启用 Umount 服务"
+                : "未启用 FolkPatch Umount 服务";
+        s.fpPathHide = "1".equals(fpPathVal.trim());
+        String fpPathCount = RootManager.firstLine(RootManager.section(out, "@@FP_PATH_COUNT"));
+        s.fpPathHideDetail = s.fpPathHide
+                ? "已启用路径隐藏（内核 VFS 层，按检测 UID 生效）"
+                : "未启用 FolkPatch 路径隐藏";
+        if (!fpPathCount.isEmpty()) s.fpPathHideDetail += "\n" + fpPathCount;
+        s.fpSpoof = "1".equals(fpSpoofVal.trim());
+        s.fpSpoofDetail = s.fpSpoof
+                ? "已启用内核伪装（UTS）"
+                : "未启用 FolkPatch 内核伪装";
+        if (!fpBackend.isEmpty()) {
+            s.fpHideDetail += "\n4 系后端：" + fpBackend.replace("\n", " · ");
+        }
+
+        // SukiSU / KernelSU-Next feature: hide suspicious mounts from non-root processes.
+        // Only meaningful when the running kernel actually exposes mount_hide; otherwise the
+        // backend reports "unsupported" and we must not claim it is configured.
+        String mh = mount.contains("=1") || mount.trim().equals("1") ? "1" : "0";
+        s.mountHide = "1".equals(mh) && !mount.isEmpty()
+                && !mount.contains("unsupported") && !mount.contains("managed");
+        s.mountHideDetail = mount.isEmpty() ? "未读取到后端开关状态"
+                : (mount.contains("unsupported") ? "当前内核不支持 mount_hide"
+                : (mount.contains("managed") ? "mount_hide 由模块托管"
+                : (s.mountHide ? "已开启（内核向非 Root 进程隐藏可疑挂载）"
+                : "未开启\n后端返回：" + mount.replace("\n", " · "))));
+
+        s.kernelUmount = umount.contains("=1") || umount.trim().equals("1");
+        s.kernelUmount = s.kernelUmount && !umount.contains("unsupported") && !umount.contains("managed");
+        s.kernelUmountDetail = umount.isEmpty() ? "未读取到后端开关状态"
+                : (umount.contains("unsupported") ? "当前内核不支持 kernel_umount"
+                : (umount.contains("managed") ? "kernel_umount 由模块托管"
+                : (s.kernelUmount ? "已开启（非 Root 进程的模块挂载会被卸载）"
+                : "未开启\n后端返回：" + umount.replace("\n", " · "))));
+
+        int denyN = parseCount(deny);
+        s.denyList = denyN > 0;
+        s.denyListDetail = denyN > 0
+                ? "已加入 " + denyN + " 项目标"
+                : "未检测到 DenyList 目标";
+
+        s.kernel.configured = s.selinuxHide || s.apatchHide || s.mountHide || s.kernelUmount
+                || s.fpHide || s.fpUmount || s.fpPathHide || s.fpSpoof || s.denyList;
+        StringBuilder kd = new StringBuilder();
+        if (s.selinuxHide) kd.append("KSU SELinux hide");
+        if (s.mountHide) sep(kd).append("KSU mount_hide");
+        if (s.kernelUmount) sep(kd).append("KSU kernel_umount");
+        if (s.apatchHide) sep(kd).append("APatch selinux_hide");
+        if (s.fpHide) sep(kd).append("FP Hide");
+        if (s.fpUmount) sep(kd).append("FP Umount");
+        if (s.fpPathHide) sep(kd).append("FP 路径隐藏");
+        if (s.fpSpoof) sep(kd).append("FP 内核伪装");
+        if (s.denyList) sep(kd).append("DenyList ").append(denyN).append(" 项");
+        s.kernel.detail = s.kernel.configured ? kd.toString() : "未检测到内核隐藏开关";
 
         int tsN = parseCount(tsCount);
         s.tricky.modulePresent = mods.contains("t_store_c");
@@ -222,8 +320,8 @@ final class HideManager {
 
     private StepResult applyHma() {
         File raw = writeRaw(R.raw.hma_config, "hma_config_src.json");
-        String pkgs = DetectCatalog.packageListShell();
-        int total = DetectCatalog.APPS.length;
+        String pkgs = DetectCatalog.packageListShell() + " " + DetectCatalog.hideManagerListShell();
+        int total = DetectCatalog.APPS.length + DetectCatalog.HIDE_MANAGERS.length;
         String cmd = ""
                 + "set -e\n"
                 + "SRC=" + Shell.quote(raw.getAbsolutePath()) + "\n"
@@ -239,20 +337,20 @@ final class HideManager {
                 + "grep -q '\"configVersion\":'\"$VER\" \"$TMPCFG\" || { echo 'HMA configVersion 校验失败'; exit 3; }\n"
                 + "MISS=0\n"
                 + "for p in " + pkgs + "; do\n"
-                + "  grep -q \"\\\"$p\\\"\" \"$TMPCFG\" || MISS=$((MISS+1))\n"
+                + "  grep -q \"\\\"$p\\\"\" \"$TMPCFG\" || { echo \"缺少：$p\"; MISS=$((MISS+1)); }\n"
                 + "done\n"
-                + "[ \"$MISS\" -eq 0 ] || { echo \"HMA 固定目标缺失 $MISS / " + total + "\"; exit 3; }\n"
+                + "[ \"$MISS\" -eq 0 ] || { echo \"HMA 隐藏目标缺失 $MISS / " + total + "\"; exit 3; }\n"
                 + "mv -f \"$TMPCFG\" \"$DIR/config.json\"\n"
                 + "chown -R system:system \"$DIR\" 2>/dev/null || true\n"
                 + "chmod u+rw \"$DIR/config.json\" 2>/dev/null || true\n"
                 + "command -v restorecon >/dev/null 2>&1 && restorecon -R \"$DIR\" 2>/dev/null || true\n"
-                + "echo \"HMA-OSS 配置已写入: $DIR（固定目标 " + total + "/" + total
+                + "echo \"HMA-OSS 配置已写入: $DIR（隐藏目标 " + total + "/" + total
                 + "，configVersion=$VER，重启后生效）\"\n";
         Shell.Result r = Shell.run(cmd, 45000L);
         return fromShell(r);
     }
 
-    /** Kernel-level hiding: KSU features, APatch flag, Magisk DenyList. */
+    /** Kernel-level hiding: KSU features, 4-series markers, Magisk DenyList. */
     private StepResult applyKernelHide() {
         String pkgs = DetectCatalog.packageListShell();
         String cmd = ""
@@ -263,7 +361,7 @@ final class HideManager {
                 + "[ -z \"$KSUD\" ] && KSUD=$(command -v ksud 2>/dev/null)\n"
                 + "if [ -n \"$KSUD\" ]; then\n"
                 + "  echo \"内核后端: $KSUD\"\n"
-                + "  for f in selinux_hide kernel_umount; do\n"
+                + "  for f in selinux_hide mount_hide kernel_umount; do\n"
                 + "    CHK=$(\"$KSUD\" feature check \"$f\" 2>&1)\n"
                 + "    echo \"$f check: $CHK\"\n"
                 + "    case \"$CHK\" in\n"
@@ -277,11 +375,38 @@ final class HideManager {
                 + "  \"$KSUD\" feature get selinux_hide 2>&1 || true\n"
                 + "  \"$KSUD\" feature get kernel_umount 2>&1 || true\n"
                 + "fi\n"
-                + "if [ -x /data/adb/ap/bin/apd ] || [ -x /data/adb/apd ]; then\n"
-                + "  mkdir -p /data/adb/ap\n"
-                + "  : > /data/adb/ap/selinux_hide\n"
-                + "  chmod 600 /data/adb/ap/selinux_hide\n"
-                + "  echo 'APatch/KernelPatch: 已写入 selinux_hide 标记'\n"
+                + "APBACK=0\n"
+                + "for x in /data/adb/apd /data/adb/ap/bin/apd /data/adb/apatch/bin/apd \\\n"
+                + "         /data/adb/kernelpatch/apd /data/adb/kpatch \\\n"
+                + "         /data/adb/ap/bin/fpd /data/adb/fp/bin/fpd; do\n"
+                + "  [ -x \"$x\" ] && APBACK=1 && break\n"
+                + "done\n"
+                + "if [ \"$APBACK\" -eq 1 ]; then\n"
+                + "  mkdir -p /data/adb/ap /data/adb/ap/pathhide /data/adb/fp/pathhide\n"
+                + DetectCatalog.pathHideConfigScript()
+                + "  for m in /data/adb/ap/selinux_hide \\\n"
+                + "           /data/adb/ap/hide_service /data/adb/.hide_service_enable \\\n"
+                + "           /data/adb/ap/umount_service /data/adb/.umount_service_enable; do\n"
+                + "    : > \"$m\" || RC=1\n"
+                + "    chmod 600 \"$m\" 2>/dev/null || true\n"
+                + "  done\n"
+                + "  if [ \"$QC_UIDS_OK\" -eq 1 ]; then\n"
+                + "    for m in /data/adb/ap/pathhide/enabled /data/adb/fp/pathhide/enabled; do\n"
+                + "      : > \"$m\" || RC=1\n"
+                + "      chmod 600 \"$m\" 2>/dev/null || true\n"
+                + "    done\n"
+                + "  else\n"
+                + "    rm -f /data/adb/ap/pathhide/enabled /data/adb/fp/pathhide/enabled\n"
+                + "    echo '未解析到检测 App UID，已跳过 FolkPatch 路径隐藏以免全局误伤'\n"
+                + "  fi\n"
+                + "  FPD=''\n"
+                + "  for x in /data/adb/ap/bin/fpd /data/adb/fp/bin/fpd; do [ -x \"$x\" ] && FPD=\"$x\" && break; done\n"
+                + "  [ -z \"$FPD\" ] && FPD=$(command -v fpd 2>/dev/null)\n"
+                + "  if [ -n \"$FPD\" ]; then\n"
+                + "    \"$FPD\" -hide 2>&1 || echo 'fpd -hide 立即执行失败，标记将在下次启动生效'\n"
+                + "    \"$FPD\" -umount 2>&1 || echo 'fpd -umount 立即执行失败，标记将在下次启动生效'\n"
+                + "  fi\n"
+                + "  echo 'KernelPatch/APatch/FolkPatch: 已写入隐藏标记（重启后完整生效）'\n"
                 + "  DID=1\n"
                 + "fi\n"
                 + "if command -v magisk >/dev/null 2>&1 || [ -x /data/adb/magisk/magisk ]; then\n"
@@ -320,7 +445,26 @@ final class HideManager {
     }
 
     private StepResult applyKeyMint() {
+        // Checker / 落叶 / Chunqiu read these props. resetprop only changes the visible value;
+        // it cannot forge Key Attestation, SafetyNet or Play Integrity results.
         String cmd = ""
+                + "RC=0\n"
+                + "DID=0\n"
+                + "RP=''\n"
+                + "for x in /data/adb/magisk/resetprop /data/adb/ksu/bin/resetprop \\\n"
+                + "         /data/adb/ap/bin/resetprop /data/adb/apatch/bin/resetprop; do\n"
+                + "  [ -x \"$x\" ] && RP=\"$x\" && break\n"
+                + "done\n"
+                + "[ -z \"$RP\" ] && RP=$(command -v resetprop 2>/dev/null)\n"
+                + "if [ -n \"$RP\" ]; then\n"
+                + "  echo \"使用 resetprop: $RP\"\n"
+                + "  \"$RP\" ro.boot.flash.locked 1 2>&1 || RC=1\n"
+                + "  \"$RP\" ro.boot.verifiedbootstate green 2>&1 || RC=1\n"
+                + "  \"$RP\" ro.secureboot.lockstate locked 2>&1 || RC=1\n"
+                + "  \"$RP\" ro.boot.vbmeta.device_state locked 2>&1 || RC=1\n"
+                + "  echo '启动属性已伪装；重启后需由已安装模块继续维持'\n"
+                + "  DID=1\n"
+                + "fi\n"
                 + "S=/data/adb/modules/oh_my_keymint/webroot/script3.sh\n"
                 + "if [ -f \"$S\" ]; then\n"
                 + "  echo '注意：隐藏 BL 执行模块自带脚本，内容可能随模块更新变化'\n"
@@ -329,10 +473,12 @@ final class HideManager {
                 + "  fi\n"
                 + "  sh \"$S\" || { echo '隐藏 BL 远程下载 TS 执行失败'; exit 1; }\n"
                 + "  echo '隐藏 BL 模块脚本已执行'\n"
+                + "  DID=1\n"
                 + "else\n"
-                + "  echo '未找到 oh_my_keymint，跳过'\n"
-                + "  exit 2\n"
-                + "fi\n";
+                + "  echo '未找到 oh_my_keymint；若已执行 resetprop，本次伪装仅在本次启动有效'\n"
+                + "fi\n"
+                + "[ \"$DID\" -eq 0 ] && { echo '未找到 resetprop 或隐藏 BL 模块，跳过'; exit 2; }\n"
+                + "exit $RC\n";
         Shell.Result r = Shell.run(cmd, 300000L);
         return fromShell(r);
     }
@@ -365,6 +511,10 @@ final class HideManager {
 
     private static String hmaDirScript() {
         return "DIR=$(ls -d /data/misc/hide_my_applist_* 2>/dev/null | head -n 1)\n";
+    }
+
+    private static StringBuilder sep(StringBuilder sb) {
+        return sb.length() == 0 ? sb : sb.append(" · ");
     }
 
     private static int parseCount(String s) {
@@ -419,7 +569,7 @@ final class HideManager {
                 + "D=$(ls -d /data/misc/hide_my_applist_* 2>/dev/null | head -n 1)\n"
                 + "if [ -n \"$D\" ] && [ -f \"$D/config.json\" ]; then\n"
                 + "  C=0\n"
-                + "  for p in " + DetectCatalog.packageListShell() + "; do\n"
+                + "  for p in " + DetectCatalog.packageListShell() + " " + DetectCatalog.hideManagerListShell() + "; do\n"
                 + "    grep -q \"\\\"$p\\\"\" \"$D/config.json\" && C=$((C+1))\n"
                 + "  done\n"
                 + "  echo \"$C\"\n"
@@ -431,7 +581,27 @@ final class HideManager {
                 + "KSUD=''; for p in /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/sevenk/ksud /data/adb/sevenk/bin/ksud; do [ -x \"$p\" ] && KSUD=\"$p\" && break; done\n"
                 + "[ -z \"$KSUD\" ] && KSUD=$(command -v ksud 2>/dev/null)\n"
                 + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get selinux_hide 2>/dev/null | head -n 1)\"; fi\n"
-                + "[ -f /data/adb/ap/selinux_hide ] && echo 'apatch=1'\n"
+                + "echo '@@AP_SELHIDE'; [ -f /data/adb/ap/selinux_hide ] && echo 1 || echo 0\n"
+                + "echo '@@FP_BACKEND'\n"
+                + "APD=''; for x in /data/adb/apd /data/adb/ap/bin/apd /data/adb/kpatch; do [ -x \"$x\" ] && APD=\"$x\" && break; done\n"
+                + "[ -z \"$APD\" ] && APD=$(command -v apd 2>/dev/null)\n"
+                + "[ -n \"$APD\" ] && echo \"apd=$APD\"\n"
+                + "FPD=''; for x in /data/adb/ap/bin/fpd /data/adb/fp/bin/fpd; do [ -x \"$x\" ] && FPD=\"$x\" && break; done\n"
+                + "[ -z \"$FPD\" ] && FPD=$(command -v fpd 2>/dev/null)\n"
+                + "[ -n \"$FPD\" ] && echo \"fpd=$FPD\"\n"
+                + "echo '@@FP_HIDE'; if [ -f /data/adb/ap/hide_service ] || [ -f /data/adb/.hide_service_enable ]; then echo 1; else echo 0; fi\n"
+                + "echo '@@FP_UMOUNT'; if [ -f /data/adb/ap/umount_service ] || [ -f /data/adb/.umount_service_enable ]; then echo 1; else echo 0; fi\n"
+                + "echo '@@FP_PATHHIDE'; if [ -f /data/adb/ap/pathhide/enabled ] || [ -f /data/adb/fp/pathhide/enabled ]; then echo 1; else echo 0; fi\n"
+                + "echo '@@FP_SPOOF'; if [ -f /data/adb/ap/uts_enable ] || [ -f /data/adb/.uts_spoof_enable ]; then echo 1; else echo 0; fi\n"
+                + "echo '@@FP_PATH_COUNT'\n"
+                + "P=/data/adb/ap/pathhide/paths; U=/data/adb/ap/pathhide/uids\n"
+                + "[ -f \"$P\" ] || P=/data/adb/fp/pathhide/paths\n"
+                + "[ -f \"$U\" ] || U=/data/adb/fp/pathhide/uids\n"
+                + "echo \"paths=$(grep -c . \"$P\" 2>/dev/null || true) uids=$(grep -c . \"$U\" 2>/dev/null || true) uid_mode=$([ -f /data/adb/ap/pathhide/uid_mode ] || [ -f /data/adb/fp/pathhide/uid_mode ] && echo 1 || echo 0)\"\n"
+                + "echo '@@KUMOUNT'\n"
+                + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get kernel_umount 2>/dev/null | head -n 1)\"; fi\n"
+                + "echo '@@MOUNTHIDE'\n"
+                + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get mount_hide 2>/dev/null | head -n 1)\"; fi\n"
                 + "echo '@@DENYLIST'\n"
                 + "MG=$(command -v magisk 2>/dev/null); [ -z \"$MG\" ] && [ -x /data/adb/magisk/magisk ] && MG=/data/adb/magisk/magisk\n"
                 + "if [ -n \"$MG\" ]; then \"$MG\" --denylist ls 2>/dev/null | grep -c .; else echo 0; fi\n"

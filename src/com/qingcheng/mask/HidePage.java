@@ -259,7 +259,9 @@ final class HidePage implements MainActivity.Page {
     private void renderPrinciples() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "各层负责什么", 14f, AppUi.TEXT, true));
-        String text = "• 内核级：KernelSU selinux_hide / kernel_umount、APatch KernelPatch、Magisk DenyList\n"
+        String text = "• 内核级 KSU：KernelSU selinux_hide / mount_hide / kernel_umount\n"
+                + "• 内核 4 系：APatch/KernelPatch selinux_hide、FolkPatch Hide / Umount / 路径隐藏 / 内核伪装\n"
+                + "• Magisk：DenyList（仅当前后端为 Magisk 时生效）\n"
                 + "• Zygisk Next：仅还原挂载、匿名内存、内置链接器\n"
                 + "• FuseHide：对指定 UID 隐藏 /sdcard 路径\n"
                 + "• HMA-OSS：应用列表隔离\n"

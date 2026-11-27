@@ -367,7 +367,12 @@ final class CheckPage implements MainActivity.Page {
             out.add(new Item("HMA-OSS", hs.hma.configured ? OK
                             : (hs.hma.modulePresent ? WARN : FAIL), hs.hma.detail));
             out.add(new Item("内核级隐藏", hs.kernel.configured ? OK : WARN, hs.kernel.detail));
-            out.add(new Item("SELinux 隐藏", hs.selinuxHide ? OK : WARN, hs.selinuxHideDetail));
+            out.add(new Item("KSU SELinux 隐藏", hs.selinuxHide ? OK : WARN, hs.selinuxHideDetail));
+            out.add(new Item("APatch/KP selinux_hide", hs.apatchHide ? OK : WARN, hs.apatchHideDetail));
+            out.add(new Item("FolkPatch Hide", hs.fpHide ? OK : WARN, hs.fpHideDetail));
+            out.add(new Item("FolkPatch Umount", hs.fpUmount ? OK : WARN, hs.fpUmountDetail));
+            out.add(new Item("路径隐藏", hs.fpPathHide ? OK : WARN, hs.fpPathHideDetail));
+            out.add(new Item("内核伪装", hs.fpSpoof ? OK : WARN, hs.fpSpoofDetail));
             out.add(new Item("TrickyStore", hs.tricky.configured ? OK
                             : (hs.tricky.modulePresent ? WARN : FAIL), hs.tricky.detail));
             out.add(new Item("隐藏 BL", hs.keymint.configured ? OK

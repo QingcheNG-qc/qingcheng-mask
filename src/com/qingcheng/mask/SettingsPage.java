@@ -19,6 +19,14 @@ final class SettingsPage implements MainActivity.Page {
     private boolean hideStatusLoading;
     private boolean suppressSwitch;
     private Boolean selinuxHide;
+    private Boolean apatchHide;
+    private Boolean fpHide;
+    private Boolean fpUmount;
+    private Boolean fpPathHide;
+    private Boolean fpSpoof;
+    private Boolean kernelUmount;
+    private Boolean mountHide;
+    private Boolean denyList;
     /** Stale探测/开关回调不得覆盖用户的最新操作。 */
     private long featureGeneration;
 
@@ -58,7 +66,16 @@ final class SettingsPage implements MainActivity.Page {
                     public void run() {
                         hideStatusLoading = false;
                         if (!a.alive() || gen != featureGeneration) return;
-                        selinuxHide = status != null && status.available && status.selinuxHide;
+                        boolean ok = status != null && status.available;
+                        selinuxHide = ok && status.selinuxHide;
+                        apatchHide = ok && status.apatchHide;
+                        fpHide = ok && status.fpHide;
+                        fpUmount = ok && status.fpUmount;
+                        fpPathHide = ok && status.fpPathHide;
+                        fpSpoof = ok && status.fpSpoof;
+                        kernelUmount = ok && status.kernelUmount;
+                        mountHide = ok && status.mountHide;
+                        denyList = ok && status.denyList;
                         render();
                     }
                 });
@@ -147,44 +164,68 @@ final class SettingsPage implements MainActivity.Page {
         RootManager.Info info = a.root();
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "内核特性开关", 15f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "隐藏开关（KSU + 内核 4 系）", 15f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, info == null ? "读取中" : info.kernelDisplay(),
                 info != null && info.kernelSupported ? AppUi.OK : AppUi.WARN,
                 info != null && info.kernelSupported ? AppUi.OK_TINT : AppUi.WARN_TINT));
         card.addView(top);
-        card.addView(AppUi.text(a, "仅对当前内核实际支持的开关生效；KernelSU 使用 "
-                        + "ksud feature check/set/save，APatch 使用 KernelPatch 标记，"
-                        + "Magisk 使用 DenyList。\n不支持的开关会被明确跳过，不会强行刷写。",
+        card.addView(AppUi.text(a, "全部隐藏能力统一为开关：KSU 系走 ksud feature；"
+                        + "KernelPatch / APatch / FolkPatch 走各自标记文件；Magisk 走 DenyList。"
+                        + "\n后端缺失或内核不支持时自动跳过，不会强行刷写。标记类开关重启后完整生效。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
-        LinearLayout r1 = AppUi.row(a);
-        TextView read = AppUi.smallAction(a, "读取特性", AppUi.ACCENT);
-        read.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ksuFeatures("读取 KSU 特性", "get");
-            }
-        });
-        r1.addView(read, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView save = AppUi.smallAction(a, "保存特性", AppUi.ACCENT);
-        save.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ksuFeatures("保存 KSU 特性", "save");
-            }
-        });
-        r1.addView(save, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
-        card.addView(r1, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+        // Every hide feature is a switch. No hide buttons; the two KSU feature actions live
+        // in the diagnostics card below.
+        card.addView(AppUi.section(a, "KERNELSU / SUKISU"),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+        addHideToggle(card, "隐藏可疑挂载（mount_hide）",
+                "SukiSU / KernelSU-Next：向非 Root 进程隐藏可疑挂载项。不支持的内核自动跳过。",
+                mountHide, 0, "mount_hide");
+        addHideToggle(card, "隐藏 SL（SELinux hide）",
+                "让内核向检测应用报告原始 SELinux 状态。不支持的内核自动跳过。",
+                selinuxHide, 0, "selinux_hide");
+        addHideToggle(card, "内核卸载挂载（kernel_umount）",
+                "非 Root 进程的模块挂载由内核卸载。不支持的内核自动跳过。",
+                kernelUmount, 0, "kernel_umount");
 
-        // KSU-style switch: SELinux hide is now a real toggle, not a one-way button.
-        card.addView(AppUi.toggleRow(a, "隐藏 SL（SELinux hide）",
-                "开启后内核向检测应用报告原始 SELinux 状态；当前内核不支持时会自动跳过。",
-                selinuxHide != null && selinuxHide,
+        card.addView(AppUi.section(a, "KERNELPATCH / APATCH / FOLKPATCH"),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
+        addHideToggle(card, "APatch/KP SELinux 隐藏",
+                "/data/adb/ap/selinux_hide 标记；需要内核 ≥ 4.19 与 KernelPatch 支持。",
+                apatchHide, 1, "apatch_hide");
+        addHideToggle(card, "FolkPatch Hide",
+                "写 hide_service 标记并调用 fpd -hide，立即生效；兼容旧版 .hide_service_enable。",
+                fpHide, 1, "fp_hide");
+        addHideToggle(card, "FolkPatch Umount 服务",
+                "写 umount_service 标记并调用 fpd -umount；路径表 /data/adb/ap/UmountPATH。",
+                fpUmount, 1, "fp_umount");
+        addHideToggle(card, "FolkPatch 路径隐藏",
+                "按检测 App UID 隐藏 su/面具/模块路径（pathhide + uid_mode），避免全局误伤。",
+                fpPathHide, 1, "fp_pathhide");
+        addHideToggle(card, "FolkPatch 内核伪装",
+                "UTS 伪装：需已有 uts_config；写 uts_enable 标记，重启后生效。",
+                fpSpoof, 1, "fp_spoof");
+
+        card.addView(AppUi.section(a, "MAGISK"),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
+        addHideToggle(card, "Magisk DenyList",
+                "把固定检测目标加入 DenyList；当前后端不是 Magisk 时跳过。",
+                denyList, 2, "magisk_deny");
+        AppUi.add(col, card, 14);
+    }
+
+    /**
+     * Build one hide switch. kind 0 = ksud feature, 1 = 4-series marker, 2 = Magisk DenyList.
+     * A toggle never assumes success: unsupported/managed backends revert via a full redraw.
+     */
+    private void addHideToggle(LinearLayout parent, String label, String sub,
+                               Boolean state, final int kind, final String feature) {
+        parent.addView(AppUi.toggleRow(a, label, sub, state != null && state,
                 new android.widget.CompoundButton.OnCheckedChangeListener() {
                     @Override
                     public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
@@ -196,59 +237,44 @@ final class SettingsPage implements MainActivity.Page {
                         }
                         final boolean want = checked;
                         final long gen = ++featureGeneration;
-                        setKsuFeature("selinux_hide", want ? 1 : 0, new Runnable() {
-                            @Override
-                            public void run() {
+                        Runnable ok = new Runnable() {
+                            @Override public void run() {
                                 if (!a.alive() || gen != featureGeneration) return;
-                                selinuxHide = want;
+                                writeHideState(kind, feature, want);
                                 render();
                             }
-                        }, new Runnable() {
-                            @Override
-                            public void run() {
+                        };
+                        Runnable no = new Runnable() {
+                            @Override public void run() {
                                 if (!a.alive() || gen != featureGeneration) return;
                                 render(); // authoritative redraw; never poke a detached Switch
                                 loadHideStatus();
                             }
-                        });
+                        };
+                        if (kind == 1) setMarker(feature, want, ok, no);
+                        else if (kind == 2) setMagiskDeny(want, ok, no);
+                        else setKsuFeature(feature, want ? 1 : 0, ok, no);
                     }
                 }), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+    }
 
-        LinearLayout r2 = AppUi.row(a);
-        TextView umount = AppUi.smallAction(a, "Kernel umount", AppUi.ACCENT);
-        umount.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                setKsuFeature("kernel_umount", 1);
-            }
-        });
-        r2.addView(umount, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView deny = AppUi.smallAction(a, "Magisk DenyList", AppUi.MUTED);
-        deny.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                runDenyList();
-            }
-        });
-        r2.addView(deny, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
-        card.addView(r2, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
-
-        TextView ap = AppUi.smallAction(a, "写入 APatch KernelPatch 标记", AppUi.MUTED);
-        ap.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                runShell("APatch KernelPatch", "mkdir -p /data/adb/ap; "
-                        + ": > /data/adb/ap/selinux_hide; chmod 600 /data/adb/ap/selinux_hide; "
-                        + "echo '已写入 /data/adb/ap/selinux_hide'");
-            }
-        });
-        card.addView(ap, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
-        AppUi.add(col, card, 14);
+    private void writeHideState(int kind, String feature, boolean want) {
+        if (kind == 1) {
+            if ("apatch_hide".equals(feature)) apatchHide = want;
+            else if ("fp_hide".equals(feature)) fpHide = want;
+            else if ("fp_umount".equals(feature)) fpUmount = want;
+            else if ("fp_pathhide".equals(feature)) fpPathHide = want;
+            else if ("fp_spoof".equals(feature)) fpSpoof = want;
+        } else if (kind == 2) {
+            denyList = want;
+        } else if ("mount_hide".equals(feature)) {
+            mountHide = want;
+        } else if ("kernel_umount".equals(feature)) {
+            kernelUmount = want;
+        } else if ("selinux_hide".equals(feature)) {
+            selinuxHide = want;
+        }
     }
 
     private void renderCloud() {
@@ -284,6 +310,28 @@ final class SettingsPage implements MainActivity.Page {
     private void renderTools() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "诊断工具", 15f, AppUi.TEXT, true));
+        LinearLayout feat = AppUi.row(a);
+        TextView read = AppUi.smallAction(a, "读取 KSU 特性", AppUi.ACCENT);
+        read.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ksuFeatures("读取 KSU 特性", "get");
+            }
+        });
+        feat.addView(read, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView save = AppUi.smallAction(a, "保存 KSU 特性", AppUi.ACCENT);
+        save.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ksuFeatures("保存 KSU 特性", "save");
+            }
+        });
+        feat.addView(save, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(feat, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+
         LinearLayout r1 = AppUi.row(a);
         TextView shell = AppUi.smallAction(a, "Root Shell", AppUi.ACCENT);
         shell.setOnClickListener(new View.OnClickListener() {
@@ -486,6 +534,7 @@ final class SettingsPage implements MainActivity.Page {
         } else {
             cmd += "\"$KSUD\" feature get selinux_hide 2>&1\n"
                     + "\"$KSUD\" feature get kernel_umount 2>&1\n"
+                    + "\"$KSUD\" feature get mount_hide 2>&1\n"
                     + "\"$KSUD\" feature get su_log 2>&1\n"
                     + "\"$KSUD\" feature get adb_root 2>&1\n";
         }
@@ -539,14 +588,146 @@ final class SettingsPage implements MainActivity.Page {
         });
     }
 
-    private void runDenyList() {
+    /** KernelPatch branch marker toggle. Absence of a 4-series backend is a skip, never a success. */
+    private void setMarker(final String feature, final boolean want, final Runnable onSuccess,
+                           final Runnable onNotApplied) {
+        String cmd = markerScript(feature, want);
+        runShell(markerLabel(feature) + (want ? "：开启" : "：关闭"), cmd, new ShellCallback() {
+            @Override public void onResult(Shell.Result r) {
+                boolean skipped = r.code == 2;
+                LogStore.add(a, markerLabel(feature) + "=" + want
+                        + " → " + (skipped ? "跳过" : r.ok() ? "成功" : "失败"));
+                if (skipped) {
+                    a.toast("当前条件不满足，已跳过（详见日志）");
+                    if (onNotApplied != null) onNotApplied.run();
+                } else if (r.ok()) {
+                    if (onSuccess != null) onSuccess.run();
+                } else if (onNotApplied != null) {
+                    onNotApplied.run();
+                }
+            }
+        });
+    }
+
+    private static String markerLabel(String feature) {
+        if ("apatch_hide".equals(feature)) return "APatch/KP selinux_hide";
+        if ("fp_hide".equals(feature)) return "FolkPatch Hide";
+        if ("fp_umount".equals(feature)) return "FolkPatch Umount";
+        if ("fp_pathhide".equals(feature)) return "FolkPatch 路径隐藏";
+        if ("fp_spoof".equals(feature)) return "FolkPatch 内核伪装";
+        return feature;
+    }
+
+    /** Builds a marker-file toggle: current /data/adb/ap paths plus legacy /data/adb paths. */
+    private String markerScript(String feature, boolean want) {
+        String cur;
+        String legacy;
+        String mkdir;
+        if ("apatch_hide".equals(feature)) {
+            cur = "/data/adb/ap/selinux_hide";
+            legacy = "";
+            mkdir = "mkdir -p /data/adb/ap\n";
+        } else if ("fp_hide".equals(feature)) {
+            cur = "/data/adb/ap/hide_service";
+            legacy = "/data/adb/.hide_service_enable";
+            mkdir = "mkdir -p /data/adb/ap\n";
+        } else if ("fp_umount".equals(feature)) {
+            cur = "/data/adb/ap/umount_service";
+            legacy = "/data/adb/.umount_service_enable";
+            mkdir = "mkdir -p /data/adb/ap\n";
+        } else if ("fp_pathhide".equals(feature)) {
+            cur = "/data/adb/ap/pathhide/enabled";
+            legacy = "/data/adb/fp/pathhide/enabled";
+            mkdir = "mkdir -p /data/adb/ap/pathhide /data/adb/fp/pathhide\n";
+        } else {
+            cur = "/data/adb/ap/uts_enable";
+            legacy = "/data/adb/.uts_spoof_enable";
+            mkdir = "mkdir -p /data/adb/ap\n";
+        }
+        String head = ""
+                + "BACKEND=''\n"
+                + "for x in /data/adb/apd /data/adb/ap/bin/apd /data/adb/apatch/bin/apd \\\n"
+                + "         /data/adb/kernelpatch/apd /data/adb/kpatch \\\n"
+                + "         /data/adb/ap/bin/fpd /data/adb/fp/bin/fpd; do\n"
+                + "  [ -x \"$x\" ] && BACKEND=\"$x\" && break\n"
+                + "done\n"
+                + "[ -z \"$BACKEND\" ] && BACKEND=$(command -v apd 2>/dev/null)\n"
+                + "[ -z \"$BACKEND\" ] && BACKEND=$(command -v fpd 2>/dev/null)\n"
+                + "if [ -z \"$BACKEND\" ]; then echo '未检测到 APatch / KernelPatch / FolkPatch'; exit 2; fi\n"
+                + "echo \"后端: $BACKEND\"\n"
+                + mkdir;
+        // FolkPatch checks marker existence only. Hide/Umount additionally run fpd immediately;
+        // PathHide and UTS are applied by the kernel/daemon and need a reboot for full effect.
+        String immediateFlag = "fp_hide".equals(feature) ? "-hide"
+                : ("fp_umount".equals(feature) ? "-umount" : "");
+        StringBuilder body = new StringBuilder();
+        String[] targets = legacy.isEmpty() ? new String[]{cur} : new String[]{cur, legacy};
+        if (want) {
+            if ("fp_pathhide".equals(feature)) {
+                body.append(DetectCatalog.pathHideConfigScript())
+                        .append("[ \"$QC_UIDS_OK\" -eq 1 ] || { echo '未解析到检测 App UID，跳过全局路径隐藏以免误伤'; exit 2; }\n");
+            }
+            if ("fp_spoof".equals(feature)) {
+                body.append("if [ ! -s /data/adb/ap/uts_config ] && [ ! -s /data/adb/.uts_spoof_config ]; then\n")
+                        .append("  echo '未找到内核伪装配置：请先在 FolkPatch 设置页配置 release/version'; exit 2\n")
+                        .append("fi\n");
+            }
+            for (String p : targets) {
+                body.append(": > ").append(p).append(" || exit 1\n");
+                body.append("chmod 600 ").append(p).append(" 2>/dev/null || true\n");
+            }
+            body.append("echo '已写入 ").append(markerLabel(feature)).append(" 标记'\n");
+            if ("fp_umount".equals(feature)) {
+                body.append("if [ ! -s /data/adb/ap/UmountPATH ] && [ ! -s /data/adb/fp/UmountPATH ]; then\n")
+                        .append("  echo '提示：未找到 UmountPATH 路径列表，标记已写入但暂无条目'\n")
+                        .append("fi\n");
+            }
+            if ("fp_pathhide".equals(feature)) {
+                body.append("echo \"路径隐藏已按 $(grep -c . /data/adb/ap/pathhide/paths 2>/dev/null || true) 条路径 / $(grep -c . /data/adb/ap/pathhide/uids 2>/dev/null || true) 个检测 UID 下发\"\n");
+            }
+            if (!immediateFlag.isEmpty()) {
+                body.append("FPD=''\n")
+                        .append("for x in /data/adb/ap/bin/fpd /data/adb/fp/bin/fpd; do [ -x \"$x\" ] && FPD=\"$x\" && break; done\n")
+                        .append("[ -z \"$FPD\" ] && FPD=$(command -v fpd 2>/dev/null)\n")
+                        .append("if [ -n \"$FPD\" ]; then\n")
+                        .append("  echo \"立即执行：$FPD ").append(immediateFlag).append("\"\n")
+                        .append("  \"$FPD\" ").append(immediateFlag)
+                        .append(" 2>&1 || echo '立即执行失败，标记将在下次启动时由后端应用'\n")
+                        .append("else\n")
+                        .append("  echo '未找到 fpd，标记将在下次启动时由后端应用'\n")
+                        .append("fi\n");
+            }
+        } else {
+            for (String p : targets) {
+                body.append("rm -f ").append(p).append(" || exit 1\n");
+            }
+            body.append("echo '已移除 ").append(markerLabel(feature)).append(" 标记'\n");
+        }
+        body.append("echo '提示：标记类开关通常重启后完整生效'\n");
+        return head + body.toString();
+    }
+
+    /** Magisk DenyList toggle: add targets on, remove targets off. Absence of Magisk is a skip. */
+    private void setMagiskDeny(final boolean want, final Runnable onSuccess, final Runnable onNotApplied) {
         String cmd = ""
                 + "MG=$(command -v magisk 2>/dev/null); [ -z \"$MG\" ] && [ -x /data/adb/magisk/magisk ] && MG=/data/adb/magisk/magisk\n"
                 + "if [ -z \"$MG\" ]; then echo '未检测到 Magisk'; exit 2; fi\n"
-                + "\"$MG\" --denylist enable 2>&1\n"
-                + "for p in " + DetectCatalog.packageListShell() + "; do \"$MG\" --denylist add \"$p\" 2>&1 || true; done\n"
+                + (want
+                    ? "\"$MG\" --denylist enable 2>&1 || exit 1\n"
+                        + "for p in " + DetectCatalog.packageListShell() + "; do \"$MG\" --denylist add \"$p\" 2>&1 || true; done\n"
+                    : "for p in " + DetectCatalog.packageListShell() + "; do \"$MG\" --denylist rm \"$p\" 2>&1 || true; done\n"
+                        + "\"$MG\" --denylist disable 2>&1 || true\n")
                 + "echo \"DenyList 条目数: $(\"$MG\" --denylist ls 2>/dev/null | grep -c .)\"\n";
-        runShell("Magisk DenyList", cmd);
+        runShell("Magisk DenyList " + (want ? "开" : "关"), cmd, new ShellCallback() {
+            @Override public void onResult(Shell.Result r) {
+                boolean skipped = r.code == 2;
+                LogStore.add(a, "Magisk DenyList=" + want
+                        + " → " + (skipped ? "跳过" : r.ok() ? "成功" : "失败"));
+                if (skipped) { a.toast("未检测到 Magisk 后端，已跳过"); if (onNotApplied != null) onNotApplied.run(); }
+                else if (r.ok()) { if (onSuccess != null) onSuccess.run(); }
+                else if (onNotApplied != null) onNotApplied.run();
+            }
+        });
     }
 
     private interface ShellCallback {

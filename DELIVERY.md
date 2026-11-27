@@ -2,13 +2,13 @@
 
 ## 产物
 
-- 本次发布 APK：`qingcheng-mask-v1.0.6.apk`
+- 本次发布 APK：`qingcheng-mask-v1.0.7.apk`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本次发布版本：`1.0.6`（versionCode 7），minSdk 24 / targetSdk 34
-- 本次发布 SHA-256：`45A9CB45F1DA998C3AD937110EE72F94C15881322C46B7EA93B3B177FCF1B83F`
-- 本次发布大小：`9,079,644` 字节
-- 上一版本：`1.0.5`（versionCode 6），SHA-256 `4E72C29B81F9525673BCC0ADE6071304E121033D74F810342A93981C9BC6F012`，大小 `6,654,624` 字节
-- 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk`、`qingcheng-mask-v1.0.6-lkm-k40.apk`、`qingcheng-mask-v1.0.6-rootall.apk` 已作废
+- 本次发布版本：`1.0.7`（versionCode 8），minSdk 24 / targetSdk 34
+- 本次发布 SHA-256：`E034E823F5839A8C326CA19E3B34B3F7FB984313A6695FB3A7145FB6CF57B677`
+- 本次发布大小：`9,087,836` 字节
+- 上一版本：`1.0.6`（versionCode 7），SHA-256 `45A9CB45F1DA998C3AD937110EE72F94C15881322C46B7EA93B3B177FCF1B83F`，大小 `9,079,644` 字节
+- 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk`、`qingcheng-mask-v1.0.6-lkm-k40.apk`、`qingcheng-mask-v1.0.6-rootall.apk`、`qingcheng-mask-v1.0.6-hidetargets-verify.apk`、`qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 - 签名方案：V1 + V2 + V3 均已验证通过，证书与旧项目一致
 
@@ -21,7 +21,7 @@
 3. **KSU 风格面具首页**：`MaskPage.java` 顶部「未安装」卡片点击进入三项操作（选择并修补 / 直接安装 / 安装到其他槽位）；删除 7KSU 修补入口。
 4. **四种自动检测模式**：未安装（默认）、寄生模式（外部管理器给 Root）、工作中（刷入镜像后的内核级 Root）、越狱模式（无已知管理器，由外部提权工具提供临时 Root，不创造漏洞）。模式不可手动切换，Root 状态变化后自动刷新并跳转到面具页。
 5. **修补分流**：4 系全版本走 LKM【加强版】（增强 kpimg/kptools 通用内核注入，非 insmod `.ko`）；5/6 系走 KSU 类 LKM【增强综合版】（KMI 精确匹配 + ramdisk/insmod，无匹配时回退 Boot 注入并附完整校验）。
-6. **设置页**：隐藏 SL（SELinux hide）改为 KSU 风格真实 Switch；不支持的内核会提示跳过，不误报成功。
+6. **设置页**：隐藏能力全部改为 Switch：KSU 三项 + 内核 4 系五项 + Magisk DenyList；不支持的内核/缺失的后端会提示跳过，不误报成功。
 7. **面具页背景图**：使用用户提供的 JPG 作为「面具」页背景（仅该页，加暗色遮罩保证可读性）；不改图标、不改全局主题。
 8. **临时 Root 快捷区**：把原「倾城一键隐藏」的「临时 root 隐藏」路线移植到面具页：云端下载并依次刷入 Zygisk Next → HMA-OSS → FuseHide；同时提供一键配置隐藏、环境自查和打开功能页入口。
 9. **文档/文案**：清理 `*#*#9527#*#*`、`*#*#70707#*#*`、7KSU 修补入口等旧描述。
@@ -43,6 +43,7 @@
 24. **K40 / MIUI 13.0.7.0 定向优化（v1.0.6）**：从 boot.img 提取到内核 `4.19.157-perf-g42d3bfdbbffc`、IKCONFIG 完整配置（`CONFIG_MODULES=y`、`CONFIG_MODVERSIONS=y`、`CONFIG_KALLSYMS=y`、`CONFIG_MODULE_SIG` 未开启）与 vermagic `4.19.157-perf-g42d3bfdbbffc SMP preempt mod_unload modversions aarch64`。应用新增精确指纹自动识别，命中时在修补日志标注 K40 定向优化；未命中时完全走原有 4 系通用路线，fail-closed 不加载不匹配模块。当前未打包机型专用 `.ko`（公开源码 4.19.113 与 boot 4.19.157 不一致，且 `g42d3bfdbbffc` 提交未公开，无法验证 CRC/结构布局）。
 25. **LKM bug 修复（v1.0.6）**：修正 Android 11 及更早系统被映射成 `android12-5.10` 伪精确 KMI 的问题，改为无法匹配 KMI_LIST 的代际字符串并 fail-closed 回退；`MaskPage.runPatch()` 在派发前强制 `KernelCompat.supported()` 范围检查，阻断 3.10 / 6.19 等越界内核；`CheckPage` 的 KMI 自检改用 `exactKmi()`，不再把 `legacy-*` / `kernel-*` 标成 OK；设置页「关于」文案同步 3.18–6.18 双路线与 8 个 KSU KMI。
 26. **发布前只读审查修复（v1.0.6）**：已修补镜像检测改为先用 `kptools unpack` 展开压缩 ramdisk，再扫描 CPIO 条目名与文件内容中的 `kernelsu.ko` / `init.real` / `kernelpatch` / `sevenk.ko` / `ksu_config` 标记；解包失败、无 ramdisk、读文件异常一律 fail-closed，KSU LKM 路线与 Boot 注入回退路线共用同一检测。Root 后端归属不再把 `/data/local/tmp` 残留文件当实证：只有本次 su 会话实际执行的 su/ksud 路径或成功的外部 binder 通道才标记外部提权，已安装并授权的本地管理器优先；新增 `@@KSUD_EXEC` 只记录 `-V` 成功的 ksud。移除 IKCONFIG `CONFIG_KALLSYMS=y` 字符串硬门槛，缺失配置仅记警告，以 `kptools -p` 的 `patch done` 为准。「环境自查」KMI 映射项对受支持的 4 系内核显示 OK。
+27. **检测目标对标与隐藏开关校准（v1.0.7）**：按 20 个检测 APK 静态分析收紧隐藏配置：HMA 黑名单扩至 20 个检测 App + 20 个面具/管理器包名，开启安装来源伪装；FuseHide / TrickyStore / DenyList 固定覆盖 20 个检测目标；设置页隐藏区全部改为 Switch，保留 KSU 三项并与 KernelPatch / APatch / FolkPatch 标记开关合并；FolkPatch PathHide 按检测 App UID 下发 `paths/uids/uid_mode`，解析不到 UID 时跳过以免全局误伤，Hide / Umount 调用 `fpd` 立即生效；启动属性用 `resetprop` 伪装可见值，不伪造 Key Attestation / Play Integrity / SafetyNet 结果。
 
 ---
 
@@ -53,7 +54,7 @@
 1. **面具**：专属背景图 + 状态卡（随模式变化）+ 右上角 KSU 风格重启菜单 + 机型信息 + 四种自动检测模式 + 修补/直刷入口 + 临时 Root 快捷区；修补结果保留路径、分区、内核与 SHA-256，可查看日志。
 2. **模块 / 内核级**：扫描 `/data/adb/modules`，解析 `module.prop`，支持启用/禁用、标记卸载、Action、详情、自定义图标；ZIP 安装前离线检查 `.ko` / KMI / WebUI / Zygisk；内核级页展示后端、SU 路径、原生管理器、Magisk 授权记录与内核能力。
 3. **功能**：子标签「一键隐藏」与「环境自查」。一键隐藏配置 6 步链路：FuseHide、Zygisk Next、HMA-OSS、内核级隐藏、TrickyStore、隐藏 BL；每步可单独配置，缺失模块会明确提示。环境自查覆盖 Root、内核、KMI、SELinux、启动状态、分区与槽位、后端路径、模块数、隐藏链路和 20 个检测目标。
-4. **设置**：隐藏 SL 开关、其他内核特性、云端地址、Root Shell、日志、版本检查与更新、密码修改、关于与能力边界。
+4. **设置**：隐藏开关全覆盖（KSU 三项、4 系五项、Magisk DenyList）、云端地址、Root Shell / KSU 特性诊断、日志、版本检查与更新、密码修改、关于与能力边界。
 
 ### 修补与直刷
 
@@ -73,11 +74,13 @@
 
 ### 隐藏与伪装
 
-- 隐藏目标固定为 `DetectCatalog.APPS` 的 20 个检测包名，FuseHide / HMA / TrickyStore / DenyList 全部写入完整名单。
+- 隐藏目标固定为 `DetectCatalog.APPS` 的 20 个检测包名；FuseHide / TrickyStore / DenyList 以这 20 个为目标。HMA 额外把 `DetectCatalog.HIDE_MANAGERS` 的 20 个面具/管理器/隐藏工具包名放入黑名单模板，让检测 App 的 PackageManager 查询看不到它们；scope 固定为 20 个检测 App，安装来源伪装已开启。回读校验 40/40。
 - FuseHide 配置脚本保留原 v14 逻辑：主配置 + device-protected 快照、属主/SELinux 修复、RELOAD 广播、损坏时拒绝覆盖。
-- 内核级隐藏按后端能力下发：
-  - KernelSU / Next / SukiSU 等：`ksud feature set selinux_hide / kernel_umount` + `save`。
-  - APatch / FolkPatch：`/data/adb/ap/selinux_hide` 标记。
+- 内核级隐藏按后端能力下发（设置页全部是 Switch；KSU 特性读取/保存仅在诊断区）：
+  - KernelSU / Next / SukiSU 等：`ksud feature set selinux_hide / mount_hide / kernel_umount` + `save`；`unsupported` / `managed` 跳过。
+  - APatch / KernelPatch：`/data/adb/ap/selinux_hide` 标记（需 kernel ≥ 4.19）。
+  - FolkPatch：Hide（`hide_service`）、Umount（`umount_service` + `UmountPATH`）、路径隐藏（`pathhide/enabled` + 按检测 App UID 的 `uid_mode/paths/uids`）、内核伪装（`uts_enable`），兼容 `/data/adb/fp/` 与 `/data/adb/.hide_*` 旧路径。
+  - 启动属性：Checker / 落叶 / Chunqiu 等读取的 `ro.boot.flash.locked`、`ro.boot.verifiedbootstate`、`ro.secureboot.lockstate`、`ro.boot.vbmeta.device_state` 用 `resetprop` 伪装；不声称能改变 Key Attestation / Play Integrity / SafetyNet 服务端结果。
   - Magisk：DenyList 启用并加入 20 个包名。
 - **临时 root 隐藏（移植自原倾城一键隐藏）**：面具页「临时 root 隐藏」按钮依次下载并刷入 `temp_1_zygisk.zip`、`temp_2_hma.zip`、`temp_3_fusehide.zip`（Zygisk Next / HMA-OSS / FuseHide）；自动回退 Magisk / KernelSU / APatch 安装命令；要求 Android 10+ 和已授权 Root；完成后可选择重启，删除这三个模块即可恢复。该路线不创建 Root，只使用外部工具已经给出的临时 Root。
 - 伪装模式（应用未安装）：由设置页独立开关控制，显示「应用未安装」，模块/功能页不可见，桌面图标保持可见；**仅**在伪装页连点 7 次后输入密码恢复。默认密码 `qingcheng`，可修改。它与自动检测的「越狱模式」互不触发。
@@ -114,7 +117,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - V1/V2/V3 签名验证通过，证书 SHA-256 与要求一致。
 - `lib/arm64-v8a/libkptools.so` 为增强 KernelPatch 0.13.9，`libksud.so` 为 KernelSU-Next v3.4.2 官方 `ksud-aarch64-linux-android`；二者均为 ELF machine=183、未压缩打包，构建脚本校验其 SHA-256。
 - `assets/patch/kernelsu/` 内 8 个 aarch64 `kernelsu.ko` 均按官方 release SHA-256 校验；未打包 SUSFS guard 和旧 `kernelpatch.ko`。`assets/patch/**` 保持正斜杠路径，无 backslash entry。
-- 源码/文档中已无拨号密令字符串；设置页「隐藏 SL」为真实 Switch，且遇 `unsupported` / `managed` 会跳过而不是误报成功。
+- 源码/文档中已无拨号密令字符串；设置页隐藏能力全部为 Switch（KSU 三项、4 系五项、Magisk DenyList），KSU 遇 `unsupported` / `managed`、其他后端缺失时会跳过而不是误报成功。
 - Root Shell 执行期间禁用按钮防重复提交；异步回调查 `alive()`；云端下载失败复位 `installingCloud`；文件选择取消时清空回调。
 - 进度对话框逐 handle 隔离，隐身切换会清理弹窗并作废更新下载。
 - 普通弹窗统一登记，隐身切换时不会残留在伪装页之上；密码解锁窗除外且仍会被后续路由清理。
