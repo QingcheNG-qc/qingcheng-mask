@@ -69,9 +69,12 @@ final class StealthManager {
      */
     static int mode(Context c, RootManager.Info info) {
         if (info == null || !info.granted) return MODE_UNINSTALLED;
-        // Root borrowed from an external privilege tool is always "越狱模式", even when that
-        // tool happens to load KernelSU internally. A stale local flash flag must not override it.
-        if (info.externalBridge) return MODE_JAILBREAK;
+        // Root borrowed from an external privilege tool is "越狱模式". A successful binder
+        // channel is definitive; a /data/local/tmp su+ksud hand-off only counts when this session
+        // actually executed it and no active local manager owns the su backend, so stale files
+        // cannot override a normal KernelSU/Magisk/APatch grant.
+        if (info.externalBridge || (info.externalEscalation && !info.hasKnownManager()))
+            return MODE_JAILBREAK;
         // "工作中" requires evidence that this app's patched image owns the active ksud and no
         // third-party Manager app is driving it. A stale flash flag alone must never mask a
         // temporary Root supplied by an external escalation tool.

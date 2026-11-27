@@ -3,7 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 版本：`1.0.5`（versionCode 6）
+- 本次发布版本：`1.0.6`（versionCode 7，全提权链路 + 双 LKM 路线适配 + 本轮 bug 修复）
+- 上一版本：`1.0.5`（versionCode 6）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -51,11 +52,11 @@
 
 ### 修补与安装
 
-- **4 系及以下内核**：走 **FP 修补方式**（`kptools` 解包 → 内核注入 → 重打包）。
-- **5 / 6 系内核**：走 **倾城独家补丁【进行大升级】**。优先使用 KMI 匹配的预编译 `kernelpatch.ko` 经 ramdisk 注入器写入；没有匹配 `.ko` 时自动回退到 Boot 注入，绝不加载不匹配的模块。
-- 已移除 7KSU 修补入口；`libksud.so` 仅作为 ARM64 ramdisk 注入工具使用，不再注入七公里苏自带的 `sevenk.ko`。
-- 输出镜像会校验魔数（`ANDROID!` / `VENDORBOOT`）、大小与 SHA-256，失败即阻断。
-- LKM 仅覆盖已打包 KMI：`5.10 / 5.15 / 6.1 / 6.6 / 6.12`；低内核使用 Boot 修补。
+- **4 系全版本内核**：走 **LKM【加强版】**，即增强 `kpimg` + `kptools` 的通用内核注入链（解包 → 运行时解析符号 → 内核注入 → 重打包）。它不是 `insmod .ko` 模块，因此不受单个预编译模块 KMI 限制。
+- **5 / 6 系内核**：走 **KSU 类 LKM【增强综合版】**。使用 KernelSU-Next v3.4.2 aarch64 `kernelsu.ko`，按 Android 代际 + 内核小版本精确匹配 KMI，经 `ksud boot-patch` 注入 ramdisk；没有精确匹配时自动回退通用 Boot 内核注入，绝不加载不匹配的模块。
+- `libksud.so` 换成 KernelSU-Next v3.4.2 官方 ARM64 CLI，只用于 `boot-patch` ramdisk 注入与 KSU 风格软重启；不安装 KSU 管理器 APK、不注入七公里苏 `sevenk.ko`、不创建另一套提权链。
+- KSU `.ko` 注入前会按官方发布 SHA-256 在设备端复验；目标分区必须显式为 `boot` / `init_boot` / `vendor_boot`，不依赖 ksud 猜测分区。输出镜像会校验魔数（`ANDROID!` / `VENDORBOOT`）、大小与 SHA-256，失败即阻断。
+- KSU 类 LKM 覆盖 KMI：`android12-5.10 / android13-5.10 / android13-5.15 / android14-5.15 / android14-6.1 / android15-6.6 / android16-6.12 / android17-6.18`；4 系通用内核注入不依赖 `.ko`。
 - **直接安装 / 安装到其他槽位**（需设备已 Root 且 BL 解锁）：二次确认、校验镜像魔数、**写入前自动完整备份原分区**、写回校验；不自动重启、不自动切槽。全新未 Root 设备必须用电脑 fastboot。
 
 ### 临时 Root 隐藏
@@ -110,11 +111,40 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-产物：`qingcheng-mask-v1.0.5.apk`
+已发布产物：`qingcheng-mask-v1.0.5.apk`
 
 - SHA-256：`4E72C29B81F9525673BCC0ADE6071304E121033D74F810342A93981C9BC6F012`
 - 大小：`6,654,624` 字节（约 6.35 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
+
+待发布产物：`qingcheng-mask-v1.0.6.apk`
+
+- SHA-256：`45A9CB45F1DA998C3AD937110EE72F94C15881322C46B7EA93B3B177FCF1B83F`
+- 大小：`9,079,644` 字节（约 8.66 MiB）
+- 签名：V1 / V2 / V3 全部通过，证书 SHA-256 与已发布版本一致
+- 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` 已作废
+
+### 本轮 bug 修复（v1.0.6）
+
+1. 已修补镜像检测改为先解压 ramdisk 再扫描 CPIO 条目名/内容，解析或解压失败一律 fail-closed；两条修补路线共用同一检测，避免叠加修补导致无法开机。
+2. `/data/local/tmp` 残留文件不再把本地管理器 Root 误判成「越狱模式」：只有本次 su 会话实际执行的 su/ksud 路径或成功的外部 binder 通道才作为证据；已安装并授权的本地管理器优先。
+3. 取消 `CONFIG_KALLSYMS=y` 字符串硬门槛；缺失 IKCONFIG 仅记警告，以 `kptools -p` 的 `patch done` 为准。
+4. 「环境自查」的 KMI 映射项对受支持的 4 系内核显示 OK，不再把 `legacy-*` 伪 KMI 误报为 WARN。
+
+### K40 / MIUI 13.0.7.0 专项优化说明
+
+用户提供的 boot.img 解包结果已核对：`4.19.157-perf-g42d3bfdbbffc`（构建时间 2022-08-16），
+`CONFIG_MODULES=y`、`CONFIG_MODVERSIONS=y`、`CONFIG_KALLSYMS=y`，且 **`CONFIG_MODULE_SIG` 未开启**，
+ramdisk 自带 `insmod` / `modinfo` / `lsmod`。应用现在会按内核版本串自动识别该精确指纹，
+在日志中标注 Redmi K40 定向优化已启用；其它 4.x 内核继续走通用 kpimg/kptools 路线，不受影响。
+
+关于「不换内核也能用 .ko」：该 K40 内核的 vermagic 为
+`4.19.157-perf-g42d3bfdbbffc SMP preempt mod_unload modversions aarch64`。真正可 `insmod` 的
+`.ko` 必须与该 vermagic、符号 CRC 及结构布局逐位一致；小米公开的 `alioth-r-oss` 分支是
+4.19.113（2021-03），与 boot 中的 4.19.157（2022-08）并非同一构建，且
+`g42d3bfdbbffc` 提交未公开。**因此本候选不打包无法验证 CRC/布局的伪 .ko**，4 系仍使用
+运行时解析符号的 kpimg/kptools 注入（LKM【加强版】）。若后续用户提供与该 boot 完全对应的
+内核源码 / `Module.symvers` / `System.map`，可按同一指纹单独构建机型专用 `.ko` 并加入资产白名单。
 
 > **签名说明**：仓库**不含** `keystore.jks`（签名私钥）。构建脚本依赖同名文件才能签名。请自备密钥，并修改 `build.ps1` 中的签名配置（第 163–191 行：`keystore.jks` 检查、`expectedCert` 证书哈希断言、`alias` / `storepass` / `keypass`），否则固定的原证书哈希校验会拦下你的新密钥。**切勿把私钥提交进仓库。**
 >
@@ -161,9 +191,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ## 已知限制
 
 - Windows 主机无法直接执行 ARM64 的 `libkptools.so` / `libksud.so`；真实注入、重打包、刷回与 Root 授权需在 arm64 Android 真机或等效环境验证。
-- `--lkm` 注入自定义 `kernelpatch.ko` 后，引导程序能否加载非 KernelSU 模块尚未在全部机型上验证；`CONFIG_KALLSYMS_ALL=y` 的设备属 APatch 上游标注的 initial support 范围。
+- KSU 类 `.ko` 的加载与授权依赖设备上的 KernelSU 管理器；倾城只负责 KMI 精确匹配与 ramdisk 注入，不保证所有机型的管理器白名单策略一致。`CONFIG_KALLSYMS_ALL=y` 的设备属 APatch 上游标注的 initial support 范围。
 - 云端下载未做 SHA-256 校验（取决于上游是否提供哈希）。
-- 内核 Root 只能来自启动镜像修补或 KMI 匹配的 LKM；未解锁 Bootloader 的设备不能通过本 App 获得内核 Root。
+- 内核 Root 只能来自启动镜像内核注入或 KMI 精确匹配的 LKM/ramdisk 注入；未解锁 Bootloader 的设备不能通过本 App 获得内核 Root。
 
 ---
 

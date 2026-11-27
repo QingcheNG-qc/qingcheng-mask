@@ -410,13 +410,16 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 6）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 7）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），集中配置隐藏链路。\n\n"
-                        + "边界：APK 不能凭空获得内核 Root，也不能独立替换 boot 或注入内核模块。"
-                        + "真正的 LKM / GKI 补丁必须由对应后端和内核提供。\n\n"
-                        + "内核覆盖：探测 5.4 / 5.10 / 5.15 / 6.1 / 6.6 / 6.12 及 KMI，"
-                        + "模块安装前离线检查 zip 内的 .ko 与 KMI 标记。\n\n"
+                        + "边界：APK 不能凭空获得内核 Root，也不能独立替换 boot 或加载任意内核模块；"
+                        + "4 系使用 kpimg/kptools 通用内核注入，5/6 系使用 KMI 精确匹配的 "
+                        + "KSU-Next kernelsu.ko 经 ksud 注入 ramdisk，Root 授权仍归对应管理器。\n\n"
+                        + "内核覆盖：支持 3.18-6.18；4 系全版本 kpimg/kptools 内核注入（非 insmod .ko），"
+                        + "5/6 系精确 KMI：android12-5.10 / android13-5.10 / android13-5.15 / "
+                        + "android14-5.15 / android14-6.1 / android15-6.6 / android16-6.12 / "
+                        + "android17-6.18，未匹配则 fail-closed 回退 Boot 注入。\n\n"
                         + "隐藏：FuseHide / HMA-OSS / Zygisk Next / TrickyStore / KeyMint "
                         + "均依赖真实安装的模块；缺失会明确提示。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,

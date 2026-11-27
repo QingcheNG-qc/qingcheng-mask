@@ -37,12 +37,22 @@ final class Shell {
 
     private static final int MAX_OUTPUT = 512 * 1024;
 
-    /** su locations used by the known managers and by adb-root standalone binaries. */
+    /**
+     * su locations used by Magisk / KernelSU / APatch and by external escalation tools.
+     * 月虹 DF/DirtyFrag, GhostKey CVE98260 and GhostLock all stage su/ksud under
+     * /data/local/tmp before handing off to KernelSU, so that prefix is a first-class candidate.
+     */
     private static final String[] SU_CANDIDATES = new String[]{
             "/system/bin/su", "/system/xbin/su", "/sbin/su", "/vendor/bin/su",
-            "/data/local/tmp/su", "/data/adb/su", "/data/adb/magisk/su",
-            "/data/adb/ksu/bin/su", "/data/adb/ap/bin/su", "/data/adb/apatch/bin/su",
-            "/data/adb/kernelpatch/su", "/su", "/system/su"
+            "/odm/bin/su", "/product/bin/su", "/apex/com.android.virt/bin/su",
+            "/debug_ramdisk/su", "/data/local/tmp/su", "/data/adb/su",
+            "/data/adb/magisk/su", "/data/adb/ksu/bin/su", "/data/adb/ap/bin/su",
+            "/data/adb/apatch/bin/su", "/data/adb/kernelpatch/su",
+            "/data/local/tmp/ksu/bin/su", "/data/local/tmp/kernelpatch/su",
+            "/data/local/tmp/magisk/su", "/data/local/tmp/apatch/su",
+            "/data/local/tmp/yuehong/su", "/data/adb/yuehong/su",
+            "/data/local/tmp/cve98260-app/su", "/data/local/tmp/ghostlock-app/su",
+            "/su", "/system/su"
     };
 
     private static volatile String workingSu;

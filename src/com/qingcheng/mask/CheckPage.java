@@ -312,12 +312,24 @@ final class CheckPage implements MainActivity.Page {
                 parts.isEmpty() ? "未能读取 /dev/block/by-name（需要 Root）"
                         : parts + (dev.slotSuffix.isEmpty() ? "" : "\n当前槽位 " + dev.slotSuffix)
                         + "\n修补前必须确认目标分区，刷回时写回同一分区；"
-                        + (dev.hasInitBoot ? "本机有 init_boot（纯 ramdisk 时走独家 LKM 注入）"
+                        + (dev.hasInitBoot ? "本机有 init_boot（5/6 系 KSU 类增强综合版 ramdisk/insmod 注入）"
                         : "本机无 init_boot")));
 
-        out.add(new Item("KMI 映射", !"未知".equals(kmi) ? OK : WARN,
-                "当前 " + (info == null ? "未知" : info.kernelDisplay())
-                        + "；.ko 模块安装前会按此匹配"));
+        boolean legacyKernel = KernelCompat.isLegacyFamily(kernel);
+        boolean modernKernel = KernelCompat.isModernFamily(kernel);
+        boolean exactKmi = KernelCompat.exactKmi(kmi);
+        boolean kmiOk = info != null && info.kernelSupported
+                && (legacyKernel || !modernKernel || exactKmi);
+        String kmiDetail = "当前 " + (info == null ? "未知" : info.kernelDisplay())
+                + "；KSU kernelsu.ko 按 Android 代际 + 内核小版本精确匹配";
+        if (legacyKernel) {
+            kmiDetail += "\n4 系走 kpimg/kptools 内核注入，不需要 KSU KMI";
+        } else if (!modernKernel) {
+            kmiDetail += "\n该内核不在 3.18-6.18 支持范围内";
+        } else if (!exactKmi) {
+            kmiDetail += "\n该 KMI 不是 KSU-Next v3.4.2 精确支持的版本，LKM 路线将 fail-closed 回退通用 Boot 注入";
+        }
+        out.add(new Item("KMI 映射", kmiOk ? OK : WARN, kmiDetail));
 
         String selinux = info == null ? "" : info.selinux;
         out.add(new Item("SELinux", !selinux.isEmpty() && !"未知".equals(selinux) ? OK : WARN,
@@ -392,8 +404,8 @@ final class CheckPage implements MainActivity.Page {
             sb.append(tag).append(i.name).append("：")
                     .append(i.detail.replace('\n', ' ')).append('\n');
         }
-        sb.append("\n说明：倾城不内置提权漏洞；内核级 Root 由设备已有的 "
-                + "Magisk / KernelSU / APatch 提供。\n");
+        sb.append("\n说明：倾城不内置提权漏洞；4 系使用 kpimg/kptools 通用内核注入，"
+                + "5/6 系使用 KSU 类 KMI 精确 LKM；内核级 Root 由设备已有管理器授权。\n");
         return sb.toString();
     }
 

@@ -2,7 +2,6 @@ package com.qingcheng.mask;
 
 import android.content.Context;
 import android.content.res.AssetManager;
-import android.os.Build;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -19,13 +18,13 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * On-device kernel patch engine built from the bundled APatch / KernelPatch toolchain
- * (kptools + kpimg + per-KMI kernelpatch.ko).
+ * On-device image patch engine for the two enhanced routes.
  *
- * Boot mode: kptools unpack -> -p -S superkey -k kpimg -> repack => new-boot.img.
- *   This resolves kernel symbols at runtime, so one kpimg works across 5.x / 6.x (KMI-agnostic).
- * LKM mode: build a flashable Magisk/KernelSU/APatch module carrying the KMI-matched
- *   kernelpatch.ko and insmod it at post-fs-data, installed via the existing module chain.
+ * 4.x and older: LKM【加强版】, a generic kernel-injection route using kptools + kpimg.
+ *   This resolves kernel symbols at runtime, so it is not an insmod .ko and is not limited
+ *   by a per-KMI prebuilt module.
+ * 5.x / 6.x: KSU 类 LKM【增强综合版】, a KMI-exact kernelsu.ko injected into the ramdisk
+ *   by the bundled ARM64 ksud CLI. An unmatched KMI falls back to generic Boot injection.
  */
 final class PatchEngine {
 
@@ -41,6 +40,26 @@ final class PatchEngine {
         }
     }
 
+    /** Result of the fail-closed "is this image already patched?" check. */
+    static final class PatchCheck {
+        final boolean blocked;
+        final String detail;
+
+        PatchCheck(boolean blocked, String detail) {
+            this.blocked = blocked;
+            this.detail = detail == null ? "" : detail;
+        }
+    }
+
+    /**
+     * Markers left in a boot-family ramdisk/kernel by KSU, SevenKSU and KernelPatch. The last one
+     * is also used by our own kpimg/kptools injection. A raw ASCII scan alone misses them because
+     * the ramdisk is normally gzip/lz4 compressed, so callers must use {@link #checkPatched}.
+     */
+    private static final String[] PATCH_MARKS = new String[]{
+            "sevenk.ko", "kernelsu.ko", "init.real", "kernelpatch", "ksu_config"
+    };
+
     /** Default SuperKey used by the fixed FP / exclusive boot-injection routes. */
     static final String DEFAULT_SUPERKEY = "qingcheng123";
 
@@ -48,14 +67,16 @@ final class PatchEngine {
     static final Object WORK_LOCK = new Object();
     static final AtomicBoolean BUSY = new AtomicBoolean(false);
 
-    private static final String[] KO_ASSETS = new String[]{
-            "android12-5.10_kernelpatch.ko",
-            "android13-5.10_kernelpatch.ko",
-            "android13-5.15_kernelpatch.ko",
-            "android14-5.15_kernelpatch.ko",
-            "android14-6.1_kernelpatch.ko",
-            "android15-6.6_kernelpatch.ko",
-            "android16-6.12_kernelpatch.ko"
+    /** KernelSU-Next v3.4.2 aarch64 LKM assets used by the 5/6-series enhanced route. */
+    private static final String[] KSU_KO_ASSETS = new String[]{
+            "aarch64_android12-5.10_kernelsu.ko",
+            "aarch64_android13-5.10_kernelsu.ko",
+            "aarch64_android13-5.15_kernelsu.ko",
+            "aarch64_android14-5.15_kernelsu.ko",
+            "aarch64_android14-6.1_kernelsu.ko",
+            "aarch64_android15-6.6_kernelsu.ko",
+            "aarch64_android16-6.12_kernelsu.ko",
+            "aarch64_android17-6.18_kernelsu.ko"
     };
 
     private PatchEngine() {
@@ -83,50 +104,168 @@ final class PatchEngine {
         return f != null && f.length() > 0;
     }
 
+    /**
+     * Fail-closed check for an already-patched image. kptools unpack expands the compressed
+     * ramdisk, then both entry names and file contents are scanned. Any unpack error, missing
+     * ramdisk or IO exception blocks the patch instead of allowing a second injection.
+     */
+    static PatchCheck checkPatched(Context c, File image) {
+        File kt = kptools(c);
+        if (kt == null) return block("缺少 kptools 原生组件，无法确认镜像是否已被修补");
+        if (image == null || !image.isFile()) return block("镜像不存在，无法确认是否已被修补");
+
+        File w = new File(workDir(c), "patchcheck");
+        synchronized (WORK_LOCK) {
+            try {
+                if (!w.isDirectory() && !w.mkdirs()) return block("无法创建镜像校验目录");
+                deleteContents(w);
+                File src = new File(w, "image.img");
+                copy(image, src);
+
+                Shell.Result r = Shell.execAt(
+                        new String[]{kt.getAbsolutePath(), "unpack", "image.img"}, w, 180000L);
+                logCheck(r);
+                if (!r.ok()) return block("镜像解包失败，无法确认是否已被 Root 方案修补；已阻断继续修补。");
+
+                String hit = fileMark(new File(w, "kernel"), "kernel");
+                if (hit != null) return patched(hit);
+
+                File ramdisk = new File(w, "ramdisk");
+                if (ramdisk.isDirectory()) {
+                    hit = treeMark(ramdisk, ramdisk);
+                    if (hit != null) return patched(hit);
+                } else {
+                    // kptools versions differ: some leave ramdisk.cpio / ramdisk.cpio.gz instead
+                    // of an expanded directory. Scan those before giving up.
+                    File[] files = w.listFiles();
+                    if (files != null) {
+                        for (File f : files) {
+                            if (!f.isFile()) continue;
+                            String n = f.getName().toLowerCase(Locale.ROOT);
+                            if (!n.contains("ramdisk")) continue;
+                            hit = fileMark(f, f.getName());
+                            if (hit != null) return patched(hit);
+                        }
+                    }
+                    // No expanded ramdisk at all: fall back to the raw image, then fail closed.
+                    hit = fileMark(src, "image");
+                    if (hit != null) return patched(hit);
+                    return block("解包后未找到 ramdisk 内容，无法确认镜像是否已被修补；已阻断继续修补。");
+                }
+
+                // Extra safety: a stock image can still carry an uncompressed marker.
+                hit = fileMark(src, "image");
+                if (hit != null) return patched(hit);
+                return new PatchCheck(false, "已解包扫描 kernel / ramdisk，未发现已修补标记");
+            } catch (Exception e) {
+                return block("镜像校验异常：" + e.getMessage());
+            }
+        }
+    }
+
+    private static PatchCheck block(String detail) {
+        return new PatchCheck(true, detail);
+    }
+
+    private static PatchCheck patched(String hit) {
+        return new PatchCheck(true, "该镜像已被 Root 方案修补（" + hit
+                + "），拒绝叠加以免无法开机。请改用对应机型的 stock 镜像。");
+    }
+
+    private static void logCheck(Shell.Result r) {
+        // Kept for diagnostics parity with the patch log; the result itself is not trusted here.
+        if (r == null || r.out == null) return;
+    }
+
+    private static String treeMark(File root, File dir) throws IOException {
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        String canonicalRoot;
+        try {
+            canonicalRoot = root.getCanonicalPath();
+        } catch (IOException e) {
+            canonicalRoot = root.getAbsolutePath();
+        }
+        for (File f : files) {
+            // Canonical-path containment avoids following a symlink out of the unpacked ramdisk.
+            try {
+                if (!f.getCanonicalPath().startsWith(canonicalRoot)) continue;
+            } catch (IOException ignored) {
+                continue;
+            }
+            String nameMark = nameMark(f);
+            if (nameMark != null) return nameMark;
+            if (f.isDirectory()) {
+                String hit = treeMark(root, f);
+                if (hit != null) return hit;
+                continue;
+            }
+            if (!f.isFile()) continue;
+            String hit = fileMark(f, relative(root, f));
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+
+    private static String relative(File root, File f) {
+        String r = root.getAbsolutePath();
+        String p = f.getAbsolutePath();
+        return p.startsWith(r) ? p.substring(r.length() + 1) : p;
+    }
+
+    private static String nameMark(File f) {
+        String n = f.getName().toLowerCase(Locale.ROOT);
+        for (String mark : PATCH_MARKS) {
+            if (n.contains(mark)) return f.getName() + "（条目名含 " + mark + "）";
+        }
+        return null;
+    }
+
+    /** Scan printable windows of a file; binary/compressed payloads cannot hide a plain marker. */
+    private static String fileMark(File f, String label) throws IOException {
+        if (f == null || !f.isFile() || f.length() == 0) return null;
+        InputStream is = new FileInputStream(f);
+        try {
+            byte[] buf = new byte[65536];
+            StringBuilder sb = new StringBuilder();
+            int n;
+            while ((n = is.read(buf)) > 0) {
+                for (int i = 0; i < n; i++) {
+                    byte b = buf[i];
+                    sb.append(b >= 32 && b < 127 ? (char) b : ' ');
+                }
+                for (String mark : PATCH_MARKS) {
+                    if (sb.indexOf(mark) >= 0) return label + " 含 " + mark + " 标记";
+                }
+                if (sb.length() > (1 << 16)) sb.delete(0, sb.length() - (1 << 16));
+            }
+        } finally {
+            is.close();
+        }
+        return null;
+    }
+
     static boolean validSuperkey(String s) {
         if (s == null) return false;
         String k = s.trim();
         return k.length() >= 8 && k.length() <= 63 && k.matches("[A-Za-z0-9]+");
     }
 
-    /** True when the bundle contains a prebuilt kernelpatch.ko for this kernel minor. */
-    static boolean lkmAvailable(String kernelRelease) {
-        String ver = KernelCompat.majorMinor(kernelRelease);
-        if (ver.isEmpty()) return false;
-        for (String k : KO_ASSETS) if (k.contains("-" + ver + "_")) return true;
-        return false;
-    }
-
-    private static String androidName() {
-        int sdk = Build.VERSION.SDK_INT;
-        if (sdk >= 36) return "android16";
-        if (sdk >= 35) return "android15";
-        if (sdk >= 34) return "android14";
-        if (sdk >= 33) return "android13";
-        if (sdk >= 31) return "android12";
-        return "android12";
-    }
-
-    private static int androidLevel(String name) {
-        if (name == null || !name.startsWith("android")) return -1;
-        try {
-            return Integer.parseInt(name.substring(7));
-        } catch (Exception e) {
-            return -1;
-        }
-    }
-
     /**
-     * Match a bundled kernelpatch.ko to the current kernel/Android release.
-     * Fail closed: only an exact Android-generation + kernel-minor match is accepted. A same-minor
-     * ko from an older Android generation must not be silently loaded; callers fall back to Boot
-     * injection instead. Covered minors are 5.10 / 5.15 / 6.1 / 6.6 / 6.12 (see KO_ASSETS).
+     * 4.x is always covered by the generic kpimg/kptools kernel-injection route. 5/6-series LKM
+     * availability requires an exact KMI in the bundled KSU-Next aarch64 asset set.
      */
+    static boolean lkmAvailable(String kernelRelease) {
+        if (KernelCompat.isLegacyFamily(kernelRelease)) return true;
+        return KernelCompat.exactKmi(KernelCompat.kmi(kernelRelease));
+    }
+
+    /** Resolve the exact KSU-Next kernelsu.ko name for this kernel. Fail closed on unknown KMI. */
     static String matchKo(String kernelRelease) {
-        String ver = KernelCompat.majorMinor(kernelRelease);
-        if (ver.isEmpty()) return null;
-        String exact = androidName() + "-" + ver + "_kernelpatch.ko";
-        for (String k : KO_ASSETS) {
+        String kmi = KernelCompat.kmi(kernelRelease);
+        if (!KernelCompat.exactKmi(kmi)) return null;
+        String exact = "aarch64_" + kmi + "_kernelsu.ko";
+        for (String k : KSU_KO_ASSETS) {
             if (k.equals(exact)) return k;
         }
         return null;
@@ -134,10 +273,7 @@ final class PatchEngine {
 
     /** Exact KMI match: both Android generation and kernel minor must agree. */
     static boolean koMatchesKernel(String ko, String kernelRelease) {
-        if (ko == null) return false;
-        String ver = KernelCompat.majorMinor(kernelRelease);
-        if (ver.isEmpty()) return false;
-        return ko.equals(androidName() + "-" + ver + "_kernelpatch.ko");
+        return ko != null && ko.equals(matchKo(kernelRelease));
     }
 
     /** Result of inspecting a picked image to decide which patch route fits it. */
@@ -206,6 +342,9 @@ final class PatchEngine {
         String part = partition.trim();
 
         StringBuilder log = new StringBuilder();
+        PatchCheck check = checkPatched(c, image);
+        if (check.blocked) return new Result(false, check.detail, null);
+        log.append("[校验] ").append(check.detail).append('\n');
         synchronized (WORK_LOCK) {
         File w = workDir(c);
         String kp = kt.getAbsolutePath();
@@ -228,11 +367,15 @@ final class PatchEngine {
                 return fail(log, "该镜像（" + part + "）解包后没有 kernel，内核注入不适用；"
                         + "请改用 LKM ramdisk 注入路线");
 
-            log.append("$ kptools -i kernel -f\n");
+            // IKCONFIG is informational only: a valid kernel can enable KALLSYMS without shipping
+            // an IKCONFIG blob. Never reject here; kptools -p is the authoritative symbol test.
+            log.append("$ kptools -i kernel -f（仅读取 IKCONFIG，不作为 KALLSYMS 硬门槛）\n");
             r = Shell.execAt(new String[]{kp, "-i", "kernel", "-f"}, w, 60000L);
             log.append(r.out).append('\n');
-            if (!r.out.contains("CONFIG_KALLSYMS=y"))
-                return fail(log, "内核未开启 CONFIG_KALLSYMS，APatch 无法修补");
+            String configOut = r.out == null ? "" : r.out;
+            if (configOut.contains("Cannot find kernel config blob") || !configOut.contains("CONFIG_KALLSYMS=y")) {
+                log.append("[提示] IKCONFIG 中未读到 CONFIG_KALLSYMS=y；继续以 kptools 符号解析/注入结果为准。\n");
+            }
 
             copy(kernel, new File(w, "kernel.ori"));
             log.append("$ kptools -p -i kernel.ori -S <superkey> -k kpimg -o kernel\n");
@@ -254,7 +397,7 @@ final class PatchEngine {
             copy(patched, out);
             log.append("\n[完成] 专属内核补丁：").append(out.getAbsolutePath()).append('\n');
             log.append("目标分区：").append(part).append("（必须刷回同一分区）\n");
-            log.append("kptools 运行时解析符号，单个 kpimg 适配 3.18-6.12 全系内核。\n");
+            log.append("kptools 运行时解析符号，通用内核注入适配 3.18-6.18；4 系全版本 LKM【加强版】非 insmod .ko。\n");
             return new Result(true, log.toString(), out);
         } catch (Exception e) {
             return fail(log, "异常：" + e.getMessage());
@@ -265,61 +408,65 @@ final class PatchEngine {
     /** FP route for 4.x and older kernels: kptools kernel injection + repack. */
     static Result fpPatch(Context c, File image, String partition, String kernelRelease) {
         StringBuilder log = new StringBuilder();
-        log.append("[引擎] FP 修补方式 · 4 系及以下内核\n");
+        log.append("[引擎] 4 系全版本 LKM【加强版】 · kpimg/kptools 通用内核注入（非 insmod .ko）\n");
         log.append("[内核] ")
                 .append(kernelRelease == null || kernelRelease.isEmpty() ? "未知" : kernelRelease)
                 .append(" · ").append(KernelCompat.kmi(kernelRelease)).append('\n');
+        if (KernelCompat.isK40(kernelRelease)) {
+            log.append("[机型] Redmi K40 / MIUI 13.0.7.0 定向优化已启用：")
+                    .append(KernelCompat.K40_KERNEL_FINGERPRINT).append('\n');
+            log.append("[说明] 当前设备内核 CONFIG_MODULE_SIG 未开启、CONFIG_KALLSYMS=y，"
+                    + "kpimg/kptools 运行时解析符号；不加载未签名或不匹配的 .ko。\n");
+        }
         log.append("[授权] 使用倾城固定 SuperKey。\n");
         synchronized (WORK_LOCK) {
         Result r = patchBoot(c, image, DEFAULT_SUPERKEY,
                 image == null ? "image" : image.getName(), partition);
         log.append(r.log == null ? "" : r.log).append('\n');
         if (!r.ok || !validPatchedImage(image, r.output, log)) {
-            return fail(log, "FP 修补未生成有效镜像，请查看上方日志。");
+            return fail(log, "4 系 LKM【加强版】未生成有效镜像，请查看上方日志。");
         }
         return new Result(true, log.toString(), r.output);
         }
     }
 
     /**
-     * Qingcheng exclusive patch for 5.x / 6.x kernels.
+     * KSU-class LKM route for 5.x / 6.x kernels.
      *
-     * Upgraded route: pick a KMI-matched kernelpatch.ko, inject it into the chosen boot-family
-     * image with the bundled ARM64 ramdisk injector, then verify the output magic, size and
-     * SHA-256 before the result is accepted. The SuperKey is the one compiled into the .ko.
+     * Enhanced route: pick the exact KSU-Next aarch64 kernelsu.ko by Android generation + kernel
+     * minor, inject it into the chosen boot-family ramdisk with ksud boot-patch, then verify the
+     * output magic, size and SHA-256. An unmatched KMI falls back to Boot injection; no unrelated
+     * module is ever loaded.
      */
     static Result exclusivePatch(Context c, File image, String partition, String kernelRelease) {
         StringBuilder log = new StringBuilder();
         int major = KernelCompat.major(kernelRelease);
         if (!(major >= 5 && major <= 6)) {
-            return fail(log, "独家补丁仅适用于 5.x / 6.x 内核（当前："
+            return fail(log, "KSU 类 LKM【增强综合版】仅适用于 5.x / 6.x 内核（当前："
                     + (kernelRelease == null || kernelRelease.isEmpty() ? "未知" : kernelRelease)
-                    + "）。4.x 及更低内核请使用 FP 修补方式。");
+                    + "）。4.x 全版本请使用 LKM【加强版】通用内核注入。");
         }
         String ko = matchKo(kernelRelease);
-        log.append("[引擎] 倾城独家补丁【进行大升级】 · 5/6 系\n");
-        log.append("[内核] ").append(kernelRelease).append(" · ").append(KernelCompat.kmi(kernelRelease)).append('\n');
+        String kmi = KernelCompat.kmi(kernelRelease);
+        log.append("[引擎] KSU 类 LKM【增强综合版】 · 5/6 系\n");
+        log.append("[内核] ").append(kernelRelease).append(" · ").append(kmi).append('\n');
 
         synchronized (WORK_LOCK) {
         Result r;
-        if (ko != null && lkmAvailable(kernelRelease) && koMatchesKernel(ko, kernelRelease)) {
-            boolean exact = true;
-            log.append("[路线] 独家 KMI LKM 注入\n");
-            log.append("[模块] ").append(ko)
-                    .append(exact ? "（精确匹配）" : "（未精确匹配，已阻断）").append('\n');
-            log.append("[授权] SuperKey 来自预编译 kernelpatch.ko，不是界面输入值。\n");
-            r = LkmPatchEngine.patchWithOwnKo(c, image, partition, kernelRelease);
+        if (ko != null && koMatchesKernel(ko, kernelRelease)) {
+            log.append("[路线] KMI 精确匹配 ramdisk/insmod 注入\n");
+            log.append("[模块] ").append(ko).append("（精确匹配 ").append(kmi).append("）\n");
+            log.append("[授权] Root 由 KSU 管理器授权；倾城只刷入 KMI 匹配的 kernelsu.ko，不创建另一套提权链。\n");
+            r = LkmPatchEngine.patchWithKsuKo(c, image, partition, kernelRelease);
         } else {
-            // 5.x / 6.x kernels without a bundled KMI .ko still belong to the exclusive route.
-            // Fall back to boot injection instead of loading an unrelated module.
-            log.append("[路线] 无匹配预编译 .ko，改用独家 Boot 注入（不加载不匹配模块）\n");
+            log.append("[路线] 无精确 KMI 匹配，改用通用 Boot 内核注入（不加载不匹配 .ko）\n");
             log.append("[授权] 使用倾城固定 SuperKey。\n");
             r = patchBoot(c, image, DEFAULT_SUPERKEY,
                     image == null ? "image" : image.getName(), partition);
         }
         log.append(r.log == null ? "" : r.log).append('\n');
         if (!r.ok || !validPatchedImage(image, r.output, log)) {
-            return fail(log, "独家补丁未生成有效镜像，请查看上方注入器日志。");
+            return fail(log, "KSU 类 LKM【增强综合版】未生成有效镜像，请查看上方注入器日志。");
         }
         log.append("[完成] 请刷回源分区 ").append(partition)
                 .append("；刷入前务必备份原分区。\n");
@@ -397,36 +544,30 @@ final class PatchEngine {
     }
 
     /**
-     * Build a flashable LKM module carrying the KMI-matched kernelpatch.ko.
-     * The returned zip is installed through the normal backend install chain.
+     * Build a KSU-style module carrying the exact KMI kernelsu.ko. This helper is not exposed in
+     * the UI; the normal install path uses ksud boot-patch directly.
      */
     static Result buildLkmModule(Context c, String kernelRelease) {
         StringBuilder log = new StringBuilder();
         String ko = matchKo(kernelRelease);
         if (ko == null) {
-            return fail(log, "内核版本未知或没有匹配的 kernelpatch.ko（内核："
+            return fail(log, "内核版本未知或没有精确匹配的 KSU kernelsu.ko（内核："
                     + (kernelRelease == null ? "未知" : kernelRelease)
                     + "）。为避免加载错误模块，已阻断 LKM 路线；请改用 Boot 修补。");
-        }
-        boolean exact = koMatchesKernel(ko, kernelRelease);
-        if (!exact) {
-            return fail(log, "未找到精确匹配 Android 代际与内核小版本的 kernelpatch.ko，"
-                    + "已阻断 LKM 路线；请改用 Boot 修补。");
         }
         synchronized (WORK_LOCK) {
         File w = workDir(c);
         try {
             File koFile = new File(w, ko);
-            extract(c, "patch/kernelpatch/" + ko, koFile);
-            File out = new File(w, "qingcheng_lkm.zip");
+            extract(c, "patch/kernelsu/" + ko, koFile);
+            File out = new File(w, "qingcheng_ksu_lkm.zip");
             writeLkmZip(out, ko, koFile, kernelRelease);
 
-            log.append("KMI 匹配：").append(exact ? "精确" : "回退（内核版本与 ko 不完全一致）").append('\n');
+            log.append("KMI 精确匹配：").append(KernelCompat.kmi(kernelRelease)).append('\n');
             log.append("内核：").append(kernelRelease == null ? "未知" : kernelRelease).append('\n');
             log.append("模块：").append(ko).append('\n');
-            log.append("\n[完成] LKM 模块：").append(out.getAbsolutePath()).append('\n');
-            log.append("安装后由 post-fs-data 在开机早期 insmod；重启生效。\n");
-            if (!exact) log.append("⚠ 未找到完全匹配的内核小版本，可能加载失败，请使用对应固件。\n");
+            log.append("\n[完成] KSU 类 LKM 模块：").append(out.getAbsolutePath()).append('\n');
+            log.append("加载与 Root 授权由 KSU 管理器负责；倾城不创建另一套提权链。\n");
             return new Result(true, log.toString(), out);
         } catch (Exception e) {
             return fail(log, "异常：" + e.getMessage());
@@ -435,30 +576,22 @@ final class PatchEngine {
     }
 
     private static void writeLkmZip(File out, String ko, File koFile, String kernel) throws IOException {
-        final String id = "qingcheng_lkm";
+        final String id = "qingcheng_ksu_lkm";
         ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(out));
         try {
             put(zos, "module.prop",
                     "id=" + id + "\n"
-                            + "name=倾城内核补丁 (LKM)\n"
+                            + "name=倾城 KSU 类内核补丁 (LKM)\n"
                             + "version=1.0\n"
                             + "versionCode=1\n"
                             + "author=Qingcheng\n"
-                            + "description=KMI-matched KernelPatch LKM for kernel "
+                            + "description=KMI-matched KernelSU-Next LKM for kernel "
                             + (kernel == null ? "unknown" : kernel) + "\n");
-            put(zos, "post-fs-data.sh",
-                    "#!/system/bin/sh\n"
-                            + "MODDIR=${0%/*}\n"
-                            + "KO=\"$MODDIR/" + ko + "\"\n"
-                            + "chmod 0644 \"$KO\"\n"
-                            + "insmod \"$KO\" 2>/dev/null\n"
-                            + "if [ $? -ne 0 ]; then\n"
-                            + "  cp \"$KO\" /data/adb/" + ko + " 2>/dev/null\n"
-                            + "  chmod 0644 /data/adb/" + ko + " 2>/dev/null\n"
-                            + "  insmod /data/adb/" + ko + " 2>/dev/null\n"
-                            + "fi\n"
-                            + "exit 0\n");
-            put(zos, "uninstall.sh", "#!/system/bin/sh\nrm -f /data/adb/" + ko + "\nexit 0\n");
+            put(zos, "README.txt",
+                    "KSU-class LKM【增强综合版】\n"
+                            + "Module: " + ko + "\n"
+                            + "Load and authorize with KernelSU Next manager.\n"
+                            + "Qingcheng does not create a separate root chain.\n");
             ZipEntry e = new ZipEntry(ko);
             zos.putNextEntry(e);
             FileInputStream in = new FileInputStream(koFile);

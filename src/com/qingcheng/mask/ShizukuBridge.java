@@ -28,7 +28,9 @@ import moe.shizuku.server.IShizukuService;
  *
  * 月虹 (Stellar) is not a plain Shizuku clone. It uses its own interface token, callback descriptor,
  * API version, parcelable wrapper and attach extras, although the remote-process wire layout stays
- * the same. v1.0.5 speaks both protocols and records why a binder could not be used.
+ * the same. v1.0.6 speaks both protocols and records why a binder could not be used. DF/DirtyFrag,
+ * GhostKey CVE98260 and GhostLock hand off to KernelSU without a binder, so the direct su probe
+ * below is the authoritative channel for those escalation methods.
  */
 final class ShizukuBridge {
 
@@ -62,9 +64,15 @@ final class ShizukuBridge {
 
     private static final String[] SU_CANDIDATES = new String[]{
             "/system/bin/su", "/system/xbin/su", "/sbin/su", "/vendor/bin/su",
-            "/data/local/tmp/su", "/data/adb/su", "/data/adb/magisk/su",
-            "/data/adb/ksu/bin/su", "/data/adb/ap/bin/su", "/data/adb/apatch/bin/su",
-            "/data/adb/kernelpatch/su", "/su", "/system/su"
+            "/odm/bin/su", "/product/bin/su", "/apex/com.android.virt/bin/su",
+            "/debug_ramdisk/su", "/data/local/tmp/su", "/data/adb/su",
+            "/data/adb/magisk/su", "/data/adb/ksu/bin/su", "/data/adb/ap/bin/su",
+            "/data/adb/apatch/bin/su", "/data/adb/kernelpatch/su",
+            "/data/local/tmp/ksu/bin/su", "/data/local/tmp/kernelpatch/su",
+            "/data/local/tmp/magisk/su", "/data/local/tmp/apatch/su",
+            "/data/local/tmp/yuehong/su", "/data/adb/yuehong/su",
+            "/data/local/tmp/cve98260-app/su", "/data/local/tmp/ghostlock-app/su",
+            "/su", "/system/su"
     };
 
     private static volatile IBinder binder;
@@ -211,50 +219,12 @@ final class ShizukuBridge {
         } catch (Exception e) {
             log("shizuku nudge failed: " + e.getMessage());
         }
-        queryCompat(context);
-        pullBinder(context);
-    }
-
-    /** getShizukuCompat / getBinder are optional; manager permission may forbid them. */
-    private static void queryCompat(Context context) {
-        try {
-            Bundle out = context.getContentResolver().call(
-                    STELLAR_AUTHORITY, "getShizukuCompat", null, new Bundle());
-            log("stellar compat query returned "
-                    + (out != null ? String.valueOf(out.getBoolean("shizukuCompat", true))
-                            : "null"));
-        } catch (Exception e) {
-            log("compat query unavailable: " + e.getMessage());
-        }
-    }
-
-    private static void pullBinder(Context context) {
-        if (pullFrom(context, STELLAR_AUTHORITY)) return;
-        pullFrom(context, SHIZUKU_AUTHORITY);
-    }
-
-    /** Accept either container type from either authority; the wrapper decides the protocol. */
-    private static boolean pullFrom(Context context, String authority) {
-        try {
-            Bundle out = context.getContentResolver().call(
-                    authority, "getBinder", null, new Bundle());
-            if (out == null) return false;
-            out.setClassLoader(com.stellar.api.BinderContainer.class.getClassLoader());
-            Object value = out.getParcelable(EXTRA_STELLAR_BINDER);
-            boolean stellar = value instanceof com.stellar.api.BinderContainer;
-            if (!stellar) {
-                value = out.getParcelable(EXTRA_SHIZUKU_BINDER);
-                stellar = value instanceof com.stellar.api.BinderContainer;
-            }
-            IBinder b = unwrapBinder(value);
-            if (b == null) return false;
-            log("pulled " + (stellar ? "stellar" : "shizuku") + " binder from " + authority);
-            onBinderReceived(b, stellar ? STELLAR_MANAGER : SHIZUKU_MANAGER, stellar);
-            return true;
-        } catch (Exception e) {
-            log("pull " + authority + " failed: " + e.getMessage());
-            return false;
-        }
+        // 月虹/Shizuku manager providers are protected by INTERACT_ACROSS_USERS_FULL, so a
+        // third-party client cannot call getBinder/getShizukuCompat itself. The binder must be
+        // pushed to our exported com.qingcheng.mask.stellar/.shizuku providers by the manager
+        // after the user grants Root to this package there. DF/DirtyFrag hand-off uses KernelSU
+        // instead, which is detected through a direct su probe below; no binder is expected.
+        log("waiting for manager to push binder to " + context.getPackageName());
     }
 
     private static IBinder unwrapBinder(Object value) {
@@ -464,7 +434,10 @@ final class ShizukuBridge {
      */
     static Shell.Result run(String cmd, long timeoutMs) {
         if (!isAvailable()) {
-            lastInfo = "Shizuku/Stellar binder 未连接";
+            // DF/DirtyFrag hands off to KernelSU and never creates a Shizuku/Stellar binder.
+            // This is an expected state, not a Root failure; the direct su probe below is the
+            // channel that matters for those escalation methods.
+            lastInfo = "外部 Binder 未推送（DF/KSU/APatch 走直接 su），继续探测已授权 su";
             log(lastInfo);
             return null;
         }

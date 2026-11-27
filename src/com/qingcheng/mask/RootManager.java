@@ -22,6 +22,8 @@ final class RootManager {
         String suExec = "";
         String suProbe = "";
         String ksudPath = "";
+        /** ksud binary whose version probe actually succeeded in this su session. */
+        String ksudExec = "";
         String apdPath = "";
         String magiskPath = "";
         String selinux = "未知";
@@ -47,6 +49,10 @@ final class RootManager {
         boolean apatchActive;
         /** Root was borrowed from an external Shizuku/Stellar shell, not from an installed manager. */
         boolean externalBridge;
+        /** True for any externally granted Root, including DF/GhostKey/GhostLock direct su. */
+        boolean externalEscalation;
+        /** Human-readable escalation method: 月虹 DF/DirtyFrag, GhostKey CVE98260, etc. */
+        String escalation = "";
         /** Which compatible binder delivered the shell: Stellar (月虹) or Shizuku. */
         String bridgeKind = "";
         /** Short binder/permission/attach state for failure diagnosis. */
@@ -80,7 +86,9 @@ final class RootManager {
          * like "寄生模式", otherwise "越狱模式" can never be reached.
          */
         boolean hasKnownManager() {
-            return magiskActive || ksuActive || apatchActive;
+            // An active ksud alone can come from an external tool. Only a real installed manager
+            // that was matched to this su session counts as a parasitic/local manager root.
+            return !managerPackage.isEmpty() && (magiskActive || ksuActive || apatchActive);
         }
 
         String shortState() {
@@ -144,19 +152,22 @@ final class RootManager {
         info.android = Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE;
 
         Shell.Result r = Shell.run(detectScript(), 30000L);
+        String rawOut = r.out == null ? "" : r.out;
+        String hints = section(rawOut, "@@ESCALATION").trim();
         info.suExec = Shell.lastSu();
         info.externalBridge = !Shell.channel().isEmpty();
         info.bridgeKind = ShizukuBridge.kind();
         info.bridgeState = ShizukuBridge.lastInfo();
         info.bridgeDetail = ShizukuBridge.diagnostics();
         info.suProbe = Shell.lastAttemptInfo() + "\nbinder: " + info.bridgeState + "\n"
-                + info.bridgeDetail;
+                + info.bridgeDetail + "\nescalation_hints="
+                + hints.replace('\n', ' ') + "\n";
         info.raw = "su_exec=" + info.suExec + "\n"
                 + "external_bridge=" + info.externalBridge + "\n"
                 + "bridge_kind=" + info.bridgeKind + "\n"
                 + "bridge_state=" + info.bridgeState + "\n"
                 + "bridge_detail=" + info.bridgeDetail.replace('\n', ' ') + "\n"
-                + (r.out == null ? "" : r.out);
+                + rawOut;
         if (r.code == -1) info.error = r.out;
 
         // A truncated/aborted script must never be read as Root. The trailing marker proves the
@@ -168,6 +179,7 @@ final class RootManager {
         info.suPath = firstLine(section(info.raw, "@@SU"));
         info.magiskPath = firstLine(section(info.raw, "@@MAGISK_PATH"));
         info.ksudPath = firstLine(section(info.raw, "@@KSUD_PATH"));
+        info.ksudExec = firstLine(section(info.raw, "@@KSUD_EXEC"));
         info.apdPath = firstLine(section(info.raw, "@@APD_PATH"));
         info.selinux = firstLine(section(info.raw, "@@SELINUX"));
         info.kernel = firstLine(section(info.raw, "@@KERNEL"));
@@ -241,9 +253,47 @@ final class RootManager {
         // Merely having Magisk/KSU/APatch installed must not change the mode of an external su.
         List<String[]> managers = installedManagers();
         refineBackend(info, managers);
-        if (info.externalBridge && info.granted) {
-            info.backend = info.isKsu() ? "KernelSU（外部提权）" : "外部提权工具";
+
+        // DF/DirtyFrag, GhostKey CVE98260 and GhostLock stage su/ksud in /data/local/tmp before
+        // handing off to KernelSU. Only the su/ksud that ACTUALLY executed in this session counts;
+        // a leftover file merely existing in /data/local/tmp must not override an active local manager.
+        boolean executedTmp = startsWithTmp(info.suExec) || startsWithTmp(info.suPath)
+                || startsWithTmp(info.ksudExec);
+        boolean toolFileHint = hints.contains("yhroot") || hints.contains("cve98260")
+                || hints.contains("ghostlock");
+        boolean knownManagerLocal = info.hasKnownManager();
+        info.externalEscalation = info.externalBridge
+                || (info.granted && !knownManagerLocal && (executedTmp || toolFileHint));
+
+        if (info.externalEscalation && info.granted) {
+            if (hints.contains("cve98260") || info.suExec.contains("cve98260")
+                    || info.suPath.contains("cve98260") || info.ksudExec.contains("cve98260")) {
+                info.escalation = "GhostKey CVE98260";
+            } else if (hints.contains("ghostlock") || info.suExec.contains("ghostlock")
+                    || info.suPath.contains("ghostlock") || info.ksudExec.contains("ghostlock")) {
+                info.escalation = "GhostLock";
+            } else if (hints.contains("yhroot") || executedTmp) {
+                info.escalation = "月虹 DF/DirtyFrag";
+            } else if (info.externalBridge && !info.bridgeKind.isEmpty()) {
+                info.escalation = "stellar".equals(info.bridgeKind)
+                        ? "Stellar Binder" : "Shizuku Binder";
+            } else {
+                info.escalation = "外部临时提权";
+            }
+            info.backend = info.isKsu()
+                    ? "KernelSU（" + info.escalation + "）"
+                    : info.escalation;
         }
+        info.raw = "external_escalation=" + info.externalEscalation + "\n"
+                + "escalation=" + info.escalation + "\n"
+                + "executed_tmp=" + executedTmp + "\n"
+                + "tool_file_hint=" + toolFileHint + "\n"
+                + "known_manager_local=" + knownManagerLocal + "\n" + info.raw;
+        info.suProbe += "external_escalation=" + info.externalEscalation
+                + "\nescalation=" + info.escalation
+                + "\nexecuted_tmp=" + executedTmp
+                + "\ntool_file_hint=" + toolFileHint
+                + "\nknown_manager_local=" + knownManagerLocal + "\n";
 
         if (info.selinux.isEmpty()) info.selinux = readPropNoRoot("getenforce");
         if (info.selinux.isEmpty()) info.selinux = "未知";
@@ -326,6 +376,10 @@ final class RootManager {
         return out.toString();
     }
 
+    private static boolean startsWithTmp(String path) {
+        return path != null && path.startsWith("/data/local/tmp/");
+    }
+
     static String firstLine(String s) {
         if (s == null) return "";
         String[] lines = s.split("\\n");
@@ -342,24 +396,30 @@ final class RootManager {
     private static String detectScript() {
         return ""
                 + "echo '@@ID'; id 2>/dev/null\n"
-                + "echo '@@SU'; command -v su 2>/dev/null; ls -l /system/bin/su /system/xbin/su /sbin/su 2>/dev/null\n"
+                + "echo '@@SU'; command -v su 2>/dev/null\n"
+                + "for x in /system/bin/su /system/xbin/su /sbin/su /vendor/bin/su /odm/bin/su /product/bin/su /apex/com.android.virt/bin/su /debug_ramdisk/su /data/local/tmp/su /data/adb/su /data/adb/magisk/su /data/adb/ksu/bin/su /data/adb/ap/bin/su /data/adb/apatch/bin/su /data/adb/kernelpatch/su; do [ -x \"$x\" ] && echo \"$x\"; done\n"
                 + "echo '@@MAGISK_PATH'\n"
-                + "for x in /data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/adb/magisk/magisk32; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
+                + "for x in /data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/adb/magisk/magisk32 /data/local/tmp/magisk/magisk /data/local/tmp/magisk/magisk64; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
                 + "command -v magisk 2>/dev/null\n"
                 + "echo '@@KSUD_PATH'\n"
-                + "for x in /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/ksu/bin/ksud64 /data/adb/sevenk/ksud /data/adb/sevenk/bin/ksud; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
+                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/ksu/bin/ksud64 /data/adb/kernelpatch/ksud /data/adb/sevenk/ksud /data/adb/sevenk/bin/ksud; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
                 + "command -v ksud 2>/dev/null\n"
                 + "echo '@@APD_PATH'\n"
-                + "for x in /data/adb/apd /data/adb/ap/bin/apd /data/adb/apatch/bin/apd /data/adb/kpatch; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
+                + "for x in /data/local/tmp/apd /data/adb/apd /data/adb/ap/bin/apd /data/adb/apatch/bin/apd /data/adb/kernelpatch/apd /data/adb/kpatch; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
                 + "command -v apd 2>/dev/null\n"
                 + "echo '@@MAGISK_VER'\n"
-                + "for x in /data/adb/magisk/magisk /data/adb/magisk/magisk64; do [ -x \"$x\" ] && \"$x\" -v 2>/dev/null && break; done\n"
+                + "for x in /data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/local/tmp/magisk/magisk; do [ -x \"$x\" ] && \"$x\" -v 2>/dev/null && break; done\n"
                 + "command -v magisk >/dev/null 2>&1 && magisk -v 2>/dev/null\n"
                 + "echo '@@KSUD_VER'\n"
-                + "for x in /data/adb/ksud /data/adb/ksu/bin/ksud; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
+                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/kernelpatch/ksud; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
                 + "command -v ksud >/dev/null 2>&1 && ksud -V 2>/dev/null\n"
+                + "echo '@@KSUD_EXEC'\n"
+                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/kernelpatch/ksud; do if [ -x \"$x\" ] && \"$x\" -V >/dev/null 2>&1; then echo \"$x\"; break; fi; done\n"
+                + "command -v ksud >/dev/null 2>&1 && ksud -V >/dev/null 2>&1 && command -v ksud\n"
                 + "echo '@@APD_VER'\n"
-                + "for x in /data/adb/apd /data/adb/ap/bin/apd; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
+                + "for x in /data/local/tmp/apd /data/adb/apd /data/adb/ap/bin/apd /data/adb/kernelpatch/apd; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
+                + "echo '@@ESCALATION'\n"
+                + "for x in /data/local/tmp/yhroot_ksu_activate.sh /data/local/tmp/cve98260-app /data/local/tmp/ghostlock-app; do [ -e \"$x\" ] && echo \"$x\"; done\n"
                 + "echo '@@MODULES'; ls -1 /data/adb/modules 2>/dev/null\n"
                 + "echo '@@SELINUX'; getenforce 2>/dev/null\n"
                 + "echo '@@KERNEL'; uname -r 2>/dev/null\n"

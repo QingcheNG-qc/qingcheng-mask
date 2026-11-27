@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.5.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.6.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.5.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.6.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,18 +34,18 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="6"') {
-    throw 'AndroidManifest.xml versionCode must be 6 for this release'
+if ($manifest -notmatch 'android:versionCode="7"') {
+    throw 'AndroidManifest.xml versionCode must be 7 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.5"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.5 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.6"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.6 for this release'
 }
-if ($Out -notmatch '1\.0\.5') {
-    throw 'output APK name must contain the release version 1.0.5'
+if ($Out -notmatch '1\.0\.6') {
+    throw 'output APK name must contain the release version 1.0.6'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.5"') {
-    throw 'UpdateManager.VERSION must be 1.0.5'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.6"') {
+    throw 'UpdateManager.VERSION must be 1.0.6'
 }
 if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
     throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'
@@ -60,7 +60,7 @@ if ($srcText -match '\bTODO\b|\bFIXME\b|throw new UnsupportedOperationException'
     Write-Warning 'source contains TODO/FIXME/UnsupportedOperationException markers'
 }
 
-# Assets: notice plus the bundled KernelPatch toolchain (kpimg + per-KMI .ko + scripts).
+# Assets: notice plus the enhanced KernelPatch toolchain and KSU-Next LKM assets.
 $assetRoot = Join-Path $root 'assets'
 $assetFiles = @(Get-ChildItem $assetRoot -Recurse -File | ForEach-Object {
     $_.FullName.Substring($assetRoot.Length + 1).Replace('\', '/')
@@ -70,11 +70,35 @@ if ($assetFiles -notcontains 'notice.txt') {
 }
 $requiredPatchAssets = @(
     'patch/kpimg',
-    'patch/kernelpatch/android12-5.10_kernelpatch.ko',
-    'patch/kernelpatch/android16-6.12_kernelpatch.ko'
+    'patch/kpimg.version',
+    'patch/kernelsu/aarch64_android12-5.10_kernelsu.ko',
+    'patch/kernelsu/aarch64_android13-5.10_kernelsu.ko',
+    'patch/kernelsu/aarch64_android13-5.15_kernelsu.ko',
+    'patch/kernelsu/aarch64_android14-5.15_kernelsu.ko',
+    'patch/kernelsu/aarch64_android14-6.1_kernelsu.ko',
+    'patch/kernelsu/aarch64_android15-6.6_kernelsu.ko',
+    'patch/kernelsu/aarch64_android16-6.12_kernelsu.ko',
+    'patch/kernelsu/aarch64_android17-6.18_kernelsu.ko'
 )
 foreach ($r in $requiredPatchAssets) {
     if ($assetFiles -notcontains $r) { throw "missing required patch asset: $r" }
+}
+
+$expectedAssetHashes = @{
+    'patch/kpimg' = '7a7aa4b930d1a9d684cbb426a3999f75cb2e2cead26673dcbbc5f70871f01141'
+    'patch/kernelsu/aarch64_android12-5.10_kernelsu.ko' = '9978f9f6b791d9cae8ccab204b4084bb5f5cda5e7641c01809429a93f046a970'
+    'patch/kernelsu/aarch64_android13-5.10_kernelsu.ko' = 'e29592cb7196869662df503b116e4efc48c92b0cdf8cb0dfe21e0567e59254c1'
+    'patch/kernelsu/aarch64_android13-5.15_kernelsu.ko' = 'd58d71d00e1ff49998a9c6d690fa2d8aa9567959ecff399a1b9ccc20199e68f0'
+    'patch/kernelsu/aarch64_android14-5.15_kernelsu.ko' = 'fac9464f54ebca4d1d7fd1ee3a4b8744bcb1965759dc1d7b68346ae9c85c9dd2'
+    'patch/kernelsu/aarch64_android14-6.1_kernelsu.ko' = '961d2ef0e135a71d2620f10ebdc6932ff5b43069c5cf7da595fba5ab666c4b72'
+    'patch/kernelsu/aarch64_android15-6.6_kernelsu.ko' = '8d610b3070d4aa6fb116008c2e2caf4e3972aa73744d9106dc257a50e9bda66d'
+    'patch/kernelsu/aarch64_android16-6.12_kernelsu.ko' = '67c5d9e9026c52ff4c9b2e681aa81d1884160282ecef71bfa72f53e7a8c211e7'
+    'patch/kernelsu/aarch64_android17-6.18_kernelsu.ko' = '71931508be33ae4a0c24e5d727299835bea5add595020adf8e19b87fd223f593'
+}
+foreach ($rel in $expectedAssetHashes.Keys) {
+    $p = Join-Path $assetRoot ($rel.Replace('/', '\'))
+    $actual = (Get-FileHash -Algorithm SHA256 $p).Hash.ToLowerInvariant()
+    if ($actual -ne $expectedAssetHashes[$rel]) { throw "asset hash mismatch: $rel" }
 }
 
 # Native patch tools must be bundled for arm64.
@@ -82,6 +106,14 @@ $kptools = Join-Path $root 'lib\arm64-v8a\libkptools.so'
 if (-not (Test-Path $kptools)) { throw 'missing lib/arm64-v8a/libkptools.so' }
 $ksud = Join-Path $root 'lib\arm64-v8a\libksud.so'
 if (-not (Test-Path $ksud)) { throw 'missing lib/arm64-v8a/libksud.so' }
+if ((Get-FileHash -Algorithm SHA256 $kptools).Hash.ToLowerInvariant() -ne
+    'ea06a9a46dc1f210c71a61a9f07556fa9b739c327847c7ab16ccbb46fdb7631c') {
+    throw 'libkptools.so must be the enhanced KernelPatch 0.13.9 tool'
+}
+if ((Get-FileHash -Algorithm SHA256 $ksud).Hash.ToLowerInvariant() -ne
+    '2771a2ae989b522b5d70f3288ad5a2f379488962d09c1fe11e13a745eba89362') {
+    throw 'libksud.so must be KernelSU-Next v3.4.2 ksud-aarch64-linux-android'
+}
 
 # Stage a clean assets tree for aapt2: only notice.txt. aapt2 on Windows writes
 # nested asset paths with backslashes, which AssetManager cannot open at runtime.

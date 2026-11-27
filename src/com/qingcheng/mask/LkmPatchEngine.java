@@ -13,22 +13,34 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * ARM64 ramdisk injector used by the Qingcheng exclusive patch (5.x / 6.x kernels).
+ * ARM64 ramdisk injector for the 5/6-series KSU-class LKM route.
  *
- * The bundled libksud.so is the real ARM64 ksud CLI. Its offline boot-patch command injects a
- * caller-supplied KMI-matched kernelpatch.ko into boot / init_boot / vendor_boot ramdisks:
+ * The bundled libksud.so is the KernelSU-Next v3.4.2 ARM64 CLI. Its offline boot-patch command
+ * injects a caller-supplied KMI-exact kernelsu.ko into boot / init_boot / vendor_boot ramdisks:
  *
- *   ksud kernel boot-patch -b <image> -o <dir> --partition <part> --lkm <ko>
+ *   ksud boot-patch -b <image> -m <kernelsu.ko> -o <dir>
+ *       --kmi <kmi> --out-name <name>
  *
- * Root is unlocked by the SuperKey compiled into our own kernelpatch.ko. The embedded sevenk.ko
- * route is intentionally not exposed: this app must not create a root chain owned by another
- * manager. The injector is only a tool; the kernel module and its key are Qingcheng's.
+ * The partition is validated and recorded by Qingcheng but is not passed to --partition: with
+ * -b supplied, ksud patches only that file and --partition would not select a device partition.
+ *
+ * Root authorization belongs to the KernelSU manager; Qingcheng only injects the KMI-matched LKM.
+ * The embedded KSU manager APK is not installed here and no foreign su chain is manufactured.
  */
 final class LkmPatchEngine {
 
-    static final String[] KMIS = new String[]{
-            "android12-5.10", "android13-5.10", "android13-5.15", "android14-5.15",
-            "android14-6.1", "android15-6.6", "android16-6.12"
+    static final String[] KMIS = KernelCompat.KMI_LIST;
+
+    /** KernelSU-Next v3.4.2 release digests; fail closed if an asset was altered. */
+    private static final String[][] KO_HASHES = new String[][]{
+            {"aarch64_android12-5.10_kernelsu.ko", "9978f9f6b791d9cae8ccab204b4084bb5f5cda5e7641c01809429a93f046a970"},
+            {"aarch64_android13-5.10_kernelsu.ko", "e29592cb7196869662df503b116e4efc48c92b0cdf8cb0dfe21e0567e59254c1"},
+            {"aarch64_android13-5.15_kernelsu.ko", "d58d71d00e1ff49998a9c6d690fa2d8aa9567959ecff399a1b9ccc20199e68f0"},
+            {"aarch64_android14-5.15_kernelsu.ko", "fac9464f54ebca4d1d7fd1ee3a4b8744bcb1965759dc1d7b68346ae9c85c9dd2"},
+            {"aarch64_android14-6.1_kernelsu.ko", "961d2ef0e135a71d2620f10ebdc6932ff5b43069c5cf7da595fba5ab666c4b72"},
+            {"aarch64_android15-6.6_kernelsu.ko", "8d610b3070d4aa6fb116008c2e2caf4e3972aa73744d9106dc257a50e9bda66d"},
+            {"aarch64_android16-6.12_kernelsu.ko", "67c5d9e9026c52ff4c9b2e681aa81d1884160282ecef71bfa72f53e7a8c211e7"},
+            {"aarch64_android17-6.18_kernelsu.ko", "71931508be33ae4a0c24e5d727299835bea5add595020adf8e19b87fd223f593"}
     };
 
     private LkmPatchEngine() {
@@ -69,134 +81,133 @@ final class LkmPatchEngine {
         return null;
     }
 
-    /** Qingcheng exclusive patch: inject our own KMI-matched kernelpatch.ko. */
-    static PatchEngine.Result patchWithOwnKo(Context c, File image, String partition,
+    /** KSU-class enhanced patch: inject a KMI-exact kernelsu.ko into the chosen ramdisk. */
+    static PatchEngine.Result patchWithKsuKo(Context c, File image, String partition,
                                              String kernelRelease) {
         String ko = PatchEngine.matchKo(kernelRelease);
-        if (ko == null) {
+        String kmi = KernelCompat.kmi(kernelRelease);
+        if (ko == null || !KernelCompat.exactKmi(kmi)) {
             return new PatchEngine.Result(false,
                     "未找到与当前内核 " + (kernelRelease == null ? "未知" : kernelRelease)
-                            + " 匹配的 kernelpatch.ko。LKM 路线需要 KMI 对应的模块，请改用 Boot 修补。", null);
+                            + " 精确匹配的 KernelSU-Next kernelsu.ko（KMI："
+                            + (kmi == null ? "未知" : kmi)
+                            + "）。已阻断 LKM 路线，不加载不匹配模块；请改用通用 Boot 内核注入。", null);
         }
-        StringBuilder log = new StringBuilder();
-        synchronized (PatchEngine.WORK_LOCK) {
-        File koFile = new File(workDir(c), ko);
-        try {
-            copyAsset(c, "patch/kernelpatch/" + ko, koFile);
-            log.append("[准备] 使用倾城自带的 ").append(ko).append('\n');
-        } catch (IOException e) {
-            return new PatchEngine.Result(false, "无法解压 " + ko + "：" + e.getMessage(), null);
-        }
-        // Let ksud auto-detect the KMI from the boot image; its accepted format differs between
-        // builds and a wrong --kmi value would abort patching. The .ko is already KMI-matched here.
-        return patchInternal(c, image, partition, null, koFile, "qingcheng_kernelpatch");
-        }
+        return patchInternal(c, image, partition, ko, kmi);
     }
 
     private static PatchEngine.Result patchInternal(Context c, File image, String partition,
-                                                    String kmi, File ownKo, String prefix) {
+                                                    String koName, String kmi) {
         File exe = ksud(c);
         if (exe == null) return new PatchEngine.Result(false, "缺少 ARM64 ramdisk 注入引擎（需要 arm64 设备）", null);
         if (image == null || !image.exists()) return new PatchEngine.Result(false, "镜像不存在", null);
-        if (partition == null || partition.trim().isEmpty())
-            return new PatchEngine.Result(false, "未确认目标分区，禁止修补（请显式选择 boot / init_boot / vendor_boot）", null);
+        if (partition == null || partition.trim().isEmpty() || !validPartition(partition.trim()))
+            return new PatchEngine.Result(false, "目标分区必须是 boot / init_boot / vendor_boot 之一，禁止修补；ksud 不会替你猜分区。", null);
 
         StringBuilder log = new StringBuilder();
+        PatchEngine.PatchCheck check = PatchEngine.checkPatched(c, image);
+        if (check.blocked) return new PatchEngine.Result(false, check.detail, null);
+        log.append("[校验] ").append(check.detail).append('\n');
         synchronized (PatchEngine.WORK_LOCK) {
         File w = workDir(c);
         File out = new File(w, "out");
+        File koFile = new File(w, koName);
         try {
-            if (looksPatched(image))
-                return new PatchEngine.Result(false,
-                        "该镜像已被 Root 方案修补（检测到 sevenk.ko / kernelsu.ko / init.real / kernelpatch 标记），"
-                                + "拒绝叠加以免无法开机。请改用对应机型的 stock 镜像。", null);
-
+            copyAsset(c, "patch/kernelsu/" + koName, koFile);
+            if (!validKo(koFile, koName)) {
+                return fail(log, "内置 " + koName + " 的 SHA-256 与 KernelSU-Next v3.4.2 官方发布不一致，"
+                        + "已阻断注入，禁止加载被篡改的模块。");
+            }
             String part = partition.trim();
+            String outName = "qingcheng_kernelsu_" + safeName(kmi) + "_" + safeName(part) + ".img";
             File src = new File(w, "source.img");
             copy(image, src);
+            deleteDir(out);
+            if (!out.isDirectory() && !out.mkdirs())
+                return new PatchEngine.Result(false, "无法创建输出目录", null);
 
-            // Try the nested "kernel" subcommand first, then the flat form used by older docs.
-            boolean[][] nested = new boolean[][]{{true}, {false}};
-            for (boolean[] withKernel : nested) {
-                deleteDir(out);
-                if (!out.isDirectory() && !out.mkdirs())
-                    return new PatchEngine.Result(false, "无法创建输出目录", null);
-                List<String> argv = new ArrayList<String>();
-                argv.add(exe.getAbsolutePath());
-                if (withKernel[0]) argv.add("kernel");
-                argv.add("boot-patch");
-                argv.add("-b");
-                argv.add(src.getAbsolutePath());
-                argv.add("-o");
-                argv.add(out.getAbsolutePath());
-                argv.add("--partition");
-                argv.add(part);
-                if (kmi != null && !kmi.trim().isEmpty()) {
-                    argv.add("--kmi");
-                    argv.add(kmi.trim());
-                }
-                if (ownKo != null) {
-                    argv.add("--lkm");
-                    argv.add(ownKo.getAbsolutePath());
-                }
-                String[] cmd = argv.toArray(new String[argv.size()]);
+            List<String> argv = new ArrayList<String>();
+            argv.add(exe.getAbsolutePath());
+            argv.add("boot-patch");
+            argv.add("-b");
+            argv.add(src.getAbsolutePath());
+            argv.add("-m");
+            argv.add(koFile.getAbsolutePath());
+            argv.add("-o");
+            argv.add(out.getAbsolutePath());
+            // With -b supplied, ksud patches only this file. --partition is deliberately omitted:
+            // it would not select a device partition here and could be misread as authoritative.
+            argv.add("--kmi");
+            argv.add(kmi);
+            argv.add("--out-name");
+            argv.add(outName);
 
-                log.append("\n$ ").append(exe.getName());
-                for (int i = 1; i < cmd.length; i++) {
-                    String v = cmd[i];
-                    log.append(' ').append(v.contains(" ") || v.contains("/") ? "'" + v + "'" : v);
-                }
-                log.append('\n');
-                Shell.Result r = Shell.execAt(cmd, w, 300000L);
-                log.append("[exit=").append(r.code).append("]\n").append(r.out).append('\n');
-                // Never accept an output from a failed command: ksud may leave a log or a partial file.
-                if (!r.ok()) continue;
-
-                File patched = findOutput(out, src);
-                if (patched == null) continue;
-                if (!PatchEngine.validPatchedImage(src, patched, log)) continue;
-
-                File dir = c.getExternalFilesDir(null);
-                if (dir == null) dir = c.getFilesDir();
-                File finalOut = new File(dir, prefix + "_" + part + ".img");
-                copy(patched, finalOut);
-                log.append("\n[完成] 镜像：").append(finalOut.getAbsolutePath()).append('\n');
-                log.append("目标分区：").append(part).append("（必须刷回同一分区）\n");
-                log.append("该镜像注入 ").append(ownKo.getName())
-                        .append("，Root 授权由倾城 SuperKey 控制。\n");
-                return new PatchEngine.Result(true, log.toString(), finalOut);
+            String[] cmd = argv.toArray(new String[argv.size()]);
+            log.append("\n$ ").append(exe.getName());
+            for (int i = 1; i < cmd.length; i++) {
+                String v = cmd[i];
+                log.append(' ').append(v.contains(" ") || v.contains("/") ? "'" + v + "'" : v);
             }
-            return fail(log, "修补失败：ksud 未成功执行或输出目录未生成有效镜像。请查看上方日志确认分区/KMI 参数。");
+            log.append('\n');
+            log.append("[引擎] KSU 类 LKM【增强综合版】 · KMI ").append(kmi).append(" 精确匹配\n");
+            log.append("[分区] ").append(part).append("（仅记录目标；ksud 只修补所选文件，不会自行选择分区）\n");
+            log.append("[模块] ").append(koName).append("（已校验官方 SHA-256，ramdisk/insmod 注入）\n");
+            log.append("[授权] Root 由 KSU 管理器授权；倾城不创建另一套提权链。\n");
+
+            Shell.Result r = Shell.execAt(cmd, w, 300000L);
+            log.append("[exit=").append(r.code).append("]\n").append(r.out).append('\n');
+            // Never accept an output from a failed command: ksud may leave a log or a partial file.
+            if (!r.ok()) {
+                return fail(log, "ksud boot-patch 执行失败。请确认镜像、分区与 KMI "
+                        + kmi + " 是否匹配当前设备。");
+            }
+
+            File patched = new File(out, outName);
+            if (!patched.isFile()) patched = findOutput(out, src);
+            if (patched == null) {
+                return fail(log, "ksud 未生成新的镜像文件，已阻断刷入。");
+            }
+            if (!PatchEngine.validPatchedImage(src, patched, log)) {
+                return fail(log, "输出镜像校验失败，已阻断刷入。");
+            }
+
+            File dir = c.getExternalFilesDir(null);
+            if (dir == null) dir = c.getFilesDir();
+            File finalOut = new File(dir, "qingcheng_ksu_" + part + ".img");
+            copy(patched, finalOut);
+            log.append("\n[完成] 镜像：").append(finalOut.getAbsolutePath()).append('\n');
+            log.append("目标分区：").append(part).append("（必须刷回同一分区）\n");
+            log.append("该镜像注入 ").append(koName)
+                    .append("；刷入后由 KSU 管理器完成加载与授权。\n");
+            return new PatchEngine.Result(true, log.toString(), finalOut);
         } catch (Exception e) {
             return fail(log, "异常：" + e.getMessage());
         }
         }
     }
 
-    /**
-     * Cheap ASCII marker scan to refuse stacking on an already-patched image.
-     * Returns false ONLY when the whole image was read successfully and no marker was found.
-     * An IO error is propagated so the caller refuses to continue (fail-closed).
-     */
-    private static boolean looksPatched(File image) throws IOException {
-        String[] marks = new String[]{"sevenk.ko", "kernelsu.ko", "init.real", "kernelpatch"};
-        InputStream is = new FileInputStream(image);
-        try {
-            byte[] buf = new byte[65536];
-            StringBuilder sb = new StringBuilder();
-            int n;
-            while ((n = is.read(buf)) > 0) {
-                for (int i = 0; i < n; i++) {
-                    byte b = buf[i];
-                    sb.append(b >= 32 && b < 127 ? (char) b : ' ');
-                }
-                for (String mark : marks) if (sb.indexOf(mark) >= 0) return true;
-                if (sb.length() > (1 << 20)) sb.delete(0, sb.length() - (1 << 20));
+    /** Remove characters that are unsafe in an output filename. KMI and partition are already constrained. */
+    private static String safeName(String value) {
+        if (value == null) return "unknown";
+        return value.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    /** Never let ksud fall back to boot silently: only these three partitions are writable here. */
+    private static boolean validPartition(String part) {
+        return "boot".equals(part) || "init_boot".equals(part) || "vendor_boot".equals(part);
+    }
+
+    private static boolean validKo(File f, String koName) {
+        String expected = null;
+        for (String[] pair : KO_HASHES) {
+            if (pair[0].equals(koName)) {
+                expected = pair[1];
+                break;
             }
-            return false;
-        } finally {
-            is.close();
         }
+        if (expected == null) return false;
+        String actual = PatchEngine.sha256(f);
+        return actual.equalsIgnoreCase(expected);
     }
 
     /** Only accept a real Android boot-family image with a valid magic, newest first. */

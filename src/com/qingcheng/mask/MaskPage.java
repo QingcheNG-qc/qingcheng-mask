@@ -222,7 +222,7 @@ final class MaskPage implements MainActivity.Page {
                 AppUi.dp(a, 14), AppUi.dp(a, 8));
 
         box.addView(menuRow("1", "选择并修补一个文件",
-                "按内核版本自动选择：4 系走 FP 修补，5/6 系走倾城独家补丁【进行大升级】。",
+                "按内核版本自动选择：4 系全版本走 LKM【加强版】通用内核注入；5/6 系走 KSU 类 LKM【增强综合版】。",
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -314,21 +314,28 @@ final class MaskPage implements MainActivity.Page {
             a.toast("已有一个镜像修补任务在运行，请等待完成");
             return;
         }
+        String route = KernelCompat.isLegacyFamily(kernelRelease) ? "4 系 LKM【加强版】"
+                : KernelCompat.isModernFamily(kernelRelease) ? "5/6 系 KSU 类 LKM【增强综合版】"
+                : "自动分流范围外";
         final MainActivity.ProgressHandle ph = a.showProgress(
-                "正在修补", "内核 " + kernelRelease + " → " + partition + "\n正在解包并校验镜像…");
+                "正在修补", route + "\n内核 " + kernelRelease + " → " + partition + "\n正在解包并校验镜像…");
         a.runBg(new Runnable() {
             @Override
             public void run() {
                 PatchEngine.Result r;
                 try {
-                    if (KernelCompat.isLegacyFamily(kernelRelease)) {
+                    if (!KernelCompat.supported(kernelRelease)) {
+                        r = new PatchEngine.Result(false,
+                                "[失败] 内核 " + kernelRelease
+                                        + " 超出支持范围（3.18-6.18），已阻断修补，避免生成无效镜像。", null);
+                    } else if (KernelCompat.isLegacyFamily(kernelRelease)) {
                         r = PatchEngine.fpPatch(a, file, partition, kernelRelease);
                     } else if (KernelCompat.isModernFamily(kernelRelease)) {
                         r = PatchEngine.exclusivePatch(a, file, partition, kernelRelease);
                     } else {
                         r = new PatchEngine.Result(false,
                                 "[失败] 内核 " + kernelRelease
-                                        + " 不在本流程范围：4 系及以下走 FP，5/6 系走独家补丁。", null);
+                                        + " 不在本流程范围：4 系全版本走 LKM【加强版】，5/6 系走 KSU 类 LKM【增强综合版】。", null);
                     }
                 } catch (Exception e) {
                     r = new PatchEngine.Result(false,
@@ -357,7 +364,7 @@ final class MaskPage implements MainActivity.Page {
     private void askPartitionAndKernel(String defaultKernel, final Choice choice) {
         final EditText kernelInput = new EditText(a);
         kernelInput.setSingleLine(true);
-        kernelInput.setHint("内核版本，例如 4.19.0 或 6.1.0");
+        kernelInput.setHint("内核版本，例如 4.19.0 / 5.10.0 / 6.1.0");
         kernelInput.setText(defaultKernel == null ? "" : defaultKernel);
         kernelInput.setTextColor(AppUi.TEXT);
         kernelInput.setHintTextColor(AppUi.FAINT);
@@ -378,12 +385,12 @@ final class MaskPage implements MainActivity.Page {
         box.addView(AppUi.hint(a, "目标分区（必须与原镜像一致）"));
         box.addView(partSpinner, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, AppUi.dp(a, 10)));
-        box.addView(AppUi.hint(a, "当前内核版本（用于选择修补引擎）"));
+        box.addView(AppUi.hint(a, "当前内核版本（自动选择 LKM 路线）"));
         box.addView(kernelInput, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
         box.addView(AppUi.text(a,
-                "4.x → FP 修补；5.x / 6.x → 倾城独家补丁【进行大升级】。\n"
-                        + "无匹配预编译 .ko 时，独家补丁自动回退到 Boot 注入，不加载不匹配模块。",
+                "4 系全版本 → LKM【加强版】（kpimg/kptools 内核注入，非 insmod .ko）。\n"
+                        + "5/6 系 → KSU 类 LKM【增强综合版】（KMI 精确匹配 + ramdisk/insmod）；无匹配时回退 Boot 注入。",
                 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
@@ -802,8 +809,8 @@ final class MaskPage implements MainActivity.Page {
             addInfoRow(card, "启动分区", info.bootPartitions.isEmpty() ? "未读取到" : info.bootPartitions);
             addInfoRow(card, "当前槽位", info.slotSuffix.isEmpty() ? "非 A/B 或未知" : info.slotSuffix);
             addInfoRow(card, "内核路线",
-                    KernelCompat.isLegacyFamily(info.kernel) ? "4 系及以下 · FP 修补"
-                            : KernelCompat.isModernFamily(info.kernel) ? "5/6 系 · 独家补丁"
+                    KernelCompat.isLegacyFamily(info.kernel) ? "4 系全版本 · LKM【加强版】通用内核注入"
+                            : KernelCompat.isModernFamily(info.kernel) ? "5/6 系 · KSU 类 LKM【增强综合版】"
                             : "超出自动分流范围");
         }
         AppUi.add(col, card, 8);
@@ -825,7 +832,7 @@ final class MaskPage implements MainActivity.Page {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "边界说明", 13f, AppUi.TEXT, true));
         card.addView(AppUi.text(a,
-                "• 真正的内核 Root 只能来自启动镜像修补或 KMI 匹配的 LKM。\n"
+                "• 真正的内核 Root 只能来自启动镜像内核注入或 KMI 精确匹配的 LKM/ramdisk 注入。\n"
                         + "• 不内置提权漏洞，不绕过 Bootloader / FRP / 企业锁。\n"
                         + "• 拨号盘密令已删除；伪装页只能用密码恢复。\n"
                         + "• 越狱模式由外部提权自动检测，不可手动切换。\n"

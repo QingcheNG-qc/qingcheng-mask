@@ -2,11 +2,13 @@
 
 ## 产物
 
-- APK：`qingcheng-mask-v1.0.5.apk`
+- 本次发布 APK：`qingcheng-mask-v1.0.6.apk`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 版本：`1.0.5`（versionCode 6），minSdk 24 / targetSdk 34
-- SHA-256：`4E72C29B81F9525673BCC0ADE6071304E121033D74F810342A93981C9BC6F012`
-- 大小：`6,654,624` 字节
+- 本次发布版本：`1.0.6`（versionCode 7），minSdk 24 / targetSdk 34
+- 本次发布 SHA-256：`45A9CB45F1DA998C3AD937110EE72F94C15881322C46B7EA93B3B177FCF1B83F`
+- 本次发布大小：`9,079,644` 字节
+- 上一版本：`1.0.5`（versionCode 6），SHA-256 `4E72C29B81F9525673BCC0ADE6071304E121033D74F810342A93981C9BC6F012`，大小 `6,654,624` 字节
+- 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk`、`qingcheng-mask-v1.0.6-lkm-k40.apk`、`qingcheng-mask-v1.0.6-rootall.apk` 已作废
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 - 签名方案：V1 + V2 + V3 均已验证通过，证书与旧项目一致
 
@@ -18,7 +20,7 @@
 2. **四个主页面**：`首页/模块/隐藏/检测/刷机/设置` 改为 `面具 / 模块 / 功能 / 设置`。
 3. **KSU 风格面具首页**：`MaskPage.java` 顶部「未安装」卡片点击进入三项操作（选择并修补 / 直接安装 / 安装到其他槽位）；删除 7KSU 修补入口。
 4. **四种自动检测模式**：未安装（默认）、寄生模式（外部管理器给 Root）、工作中（刷入镜像后的内核级 Root）、越狱模式（无已知管理器，由外部提权工具提供临时 Root，不创造漏洞）。模式不可手动切换，Root 状态变化后自动刷新并跳转到面具页。
-5. **修补分流**：4 系及以下走 FP 修补；5/6 系走倾城独家补丁（KMI LKM 优先，无匹配 `.ko` 时回退 Boot 注入并附完整校验）。
+5. **修补分流**：4 系全版本走 LKM【加强版】（增强 kpimg/kptools 通用内核注入，非 insmod `.ko`）；5/6 系走 KSU 类 LKM【增强综合版】（KMI 精确匹配 + ramdisk/insmod，无匹配时回退 Boot 注入并附完整校验）。
 6. **设置页**：隐藏 SL（SELinux hide）改为 KSU 风格真实 Switch；不支持的内核会提示跳过，不误报成功。
 7. **面具页背景图**：使用用户提供的 JPG 作为「面具」页背景（仅该页，加暗色遮罩保证可读性）；不改图标、不改全局主题。
 8. **临时 Root 快捷区**：把原「倾城一键隐藏」的「临时 root 隐藏」路线移植到面具页：云端下载并依次刷入 Zygisk Next → HMA-OSS → FuseHide；同时提供一键配置隐藏、环境自查和打开功能页入口。
@@ -36,6 +38,11 @@
 19. **月虹 / Stellar 兼容（1.0.4）**：新增标准 Shizuku/Stellar Binder 客户端（`ShizukuProvider` + `ShizukuBridge`）。月虹通过 `ksud late-load --allow-shell` 把 Root 留在 shell 进程，普通 App 直接执行 su 会失败；现在通过 Binder 借用该已提权的 shell，用 `id -u` 实证后进入越狱模式。后端归属标记为「外部提权工具」，不会被误判成寄生或工作中。保留直接 su 通道作为首选/回退。
 20. **v1.0.5 协议修正**：按月虹 v1.7.1 重写双通道 attach：`moe.shizuku.server.IShizukuService`（API 13 / 回退 14）与 `com.stellar.server.IStellarService`（API 103，callback `com.stellar.server.IStellarApplication`）；两个 exported provider authority `com.qingcheng.mask.shizuku` / `com.qingcheng.mask.stellar`；兼容 `moe.shizuku.api.BinderContainer.binder` 与 `com.stellar.api.BinderContainer.e`；`IRemoteProcess` 按可注入 descriptor 兼容两套 wire layout。修复 `getBinder` 空 Bundle 导致 provider 直接返回 null 的问题；transact 112 使用正确参数 `stellar`。
 21. **附件对标修复**：HMA 配置改为只以 `DetectCatalog.APPS` 20 个固定包名为目标源，`configVersion` 从内置配置读取（不再硬编码 93），写入后回读模板与 scope 覆盖 20/20；隐藏状态新增 applied / failed / reboot_required / unsupported / managed 表达；「规则完整性」与「已安装 n/20」分开显示；伪装密码强制 A-Z / a-z（UI 过滤 + 存储校验），默认仍是 `qingcheng`。未移植 CPU/MIDR、uname/build time、cmdline/bootconfig、AVC、maps、SUS mount、Kprobe hook 等高侵入反检测能力。
+22. **v1.0.6 全提权链路适配（v1.0.6）**：su 候选扩展为 Magisk / KernelSU / APatch 常规路径，以及 `/data/local/tmp/su`、`/odm/bin/su`、`/product/bin/su`、`/apex/com.android.virt/bin/su`、`/debug_ramdisk/su` 等月虹 DF/DirtyFrag、GhostKey CVE98260、GhostLock 落地路径；检测脚本同步探测这些路径的 `ksud -V` / `apd -V` 与工具痕迹。上述外部提权即使最终接管 KernelSU，也按「越狱模式」显示，不因设备里装了管理器误判为寄生。`roro.stellar.permissions` 同时声明 `stellar,follow_stellar_startup`，保留 `.stellar` / `.shizuku` 双 provider，兼容原生 Stellar 与 Shizuku 兼容通道。Binder 不可用时日志明确说明「继续探测已授权 su」，不再把中间态写成最终失败。
+23. **LKM 双路线升级（v1.0.6）**：4 系全版本改用增强 KernelPatch 0.13.9 `kpimg` / `kptools`，以通用内核注入型 LKM【加强版】覆盖 3.18–4.x，不伪造 4.x `insmod .ko`；5/6 系改用 KernelSU-Next v3.4.2 官方 aarch64 `kernelsu.ko` + `ksud boot-patch`，按 Android 代际 + 内核小版本精确匹配 KMI，走 LKM【增强综合版】。旧 FolkPatch/APatch `.ko` 不再作为 5/6 默认路线，SUSFS guard 不默认启用，隐藏能力继续只作参考不移植。
+24. **K40 / MIUI 13.0.7.0 定向优化（v1.0.6）**：从 boot.img 提取到内核 `4.19.157-perf-g42d3bfdbbffc`、IKCONFIG 完整配置（`CONFIG_MODULES=y`、`CONFIG_MODVERSIONS=y`、`CONFIG_KALLSYMS=y`、`CONFIG_MODULE_SIG` 未开启）与 vermagic `4.19.157-perf-g42d3bfdbbffc SMP preempt mod_unload modversions aarch64`。应用新增精确指纹自动识别，命中时在修补日志标注 K40 定向优化；未命中时完全走原有 4 系通用路线，fail-closed 不加载不匹配模块。当前未打包机型专用 `.ko`（公开源码 4.19.113 与 boot 4.19.157 不一致，且 `g42d3bfdbbffc` 提交未公开，无法验证 CRC/结构布局）。
+25. **LKM bug 修复（v1.0.6）**：修正 Android 11 及更早系统被映射成 `android12-5.10` 伪精确 KMI 的问题，改为无法匹配 KMI_LIST 的代际字符串并 fail-closed 回退；`MaskPage.runPatch()` 在派发前强制 `KernelCompat.supported()` 范围检查，阻断 3.10 / 6.19 等越界内核；`CheckPage` 的 KMI 自检改用 `exactKmi()`，不再把 `legacy-*` / `kernel-*` 标成 OK；设置页「关于」文案同步 3.18–6.18 双路线与 8 个 KSU KMI。
+26. **发布前只读审查修复（v1.0.6）**：已修补镜像检测改为先用 `kptools unpack` 展开压缩 ramdisk，再扫描 CPIO 条目名与文件内容中的 `kernelsu.ko` / `init.real` / `kernelpatch` / `sevenk.ko` / `ksu_config` 标记；解包失败、无 ramdisk、读文件异常一律 fail-closed，KSU LKM 路线与 Boot 注入回退路线共用同一检测。Root 后端归属不再把 `/data/local/tmp` 残留文件当实证：只有本次 su 会话实际执行的 su/ksud 路径或成功的外部 binder 通道才标记外部提权，已安装并授权的本地管理器优先；新增 `@@KSUD_EXEC` 只记录 `-V` 成功的 ksud。移除 IKCONFIG `CONFIG_KALLSYMS=y` 字符串硬门槛，缺失配置仅记警告，以 `kptools -p` 的 `patch done` 为准。「环境自查」KMI 映射项对受支持的 4 系内核显示 OK。
 
 ---
 
@@ -50,10 +57,10 @@
 
 ### 修补与直刷
 
-- **4.x 及以下**：`PatchEngine.fpPatch()` → `kptools unpack → -p -S superkey -k kpimg → repack`。
-- **5.x / 6.x**：`PatchEngine.exclusivePatch()`（倾城独家补丁【进行大升级】）：
-  - 有匹配预编译 `.ko`：`LkmPatchEngine.patchWithOwnKo()` 经 ARM64 ramdisk 注入器写入镜像，SuperKey 来自倾城自己的 `.ko`。
-  - 无匹配 `.ko`：回退 Boot 注入，不加载不匹配模块，日志明确标注路线。
+- **4 系全版本**：`PatchEngine.fpPatch()` → 增强 `kpimg` / `kptools`：`unpack → -p -S superkey -k kpimg → repack`。这是通用内核注入型 LKM【加强版】，不是 `insmod .ko`。
+- **5.x / 6.x**：`PatchEngine.exclusivePatch()`（KSU 类 LKM【增强综合版】）：
+  - 精确 KMI：`LkmPatchEngine.patchWithKsuKo()` 调用 `ksud boot-patch -b <image> -m <kernelsu.ko> -o <dir> --kmi <kmi> --out-name <name>`，把 KSU-Next `kernelsu.ko` 注入 ramdisk；分区由倾城校验并仅用于产物命名/刷回记录，不传 `--partition`（传 `-b` 时对 ksud 无效），Root 授权由 KSU 管理器负责。
+  - 无精确 KMI：回退通用 Boot 内核注入，不加载不匹配 `.ko`，日志明确标注路线。
   - 两种路线都校验输出魔数、大小和 SHA-256，失败禁止用于刷入。
 - **KBR/启动分区**：用户必须显式确认 `boot / init_boot / vendor_boot`，文件名不可信时绝不静默默认为 `boot`。
 - **直刷安全**（`FlashManager.java`）：
@@ -62,7 +69,7 @@
   3. 写入前完整备份原分区到 `/data/adb/qingcheng/backup/<分区><槽位>_<时间戳>.img`，备份失败立即中止。
   4. `dd` 写入后 `sync` 并回读魔数校验，失败提示「勿重启，用备份恢复」。
   5. 不自动重启、不自动切换活动槽；写另一槽后提示用户自行 `fastboot set_active`。
-- 已修补镜像检测保持 fail-closed：扫描 `sevenk.ko` / `kernelsu.ko` / `init.real` / `kernelpatch` 标记，读取异常时一律拒绝继续，避免叠加导致无法开机。
+- 已修补镜像检测保持 fail-closed：先用 `kptools unpack` 展开压缩 ramdisk，再扫描 `sevenk.ko` / `kernelsu.ko` / `init.real` / `kernelpatch` / `ksu_config` 条目名与内容；解包失败、无 ramdisk 或读取异常一律拒绝继续，两条修补路线共用，避免叠加导致无法开机。
 
 ### 隐藏与伪装
 
@@ -81,9 +88,10 @@
 ## 能力边界（重要）
 
 - APK 不能绕过 Bootloader 锁定；BL 锁定的设备仍必须先解锁并通过电脑 fastboot 刷入修补镜像。
-- 内置的是 KernelPatch **官方开源工具链**（`kptools` / `kpimg` / `.ko`）与 ARM64 ramdisk 注入器，不是来源不明的提权漏洞。
+- 内置的是增强 KernelPatch 0.13.9 开源工具链（`kptools` / `kpimg`）与 KernelSU-Next v3.4.2 官方 `ksud` / aarch64 `kernelsu.ko`，不是来源不明的提权漏洞。
 - Boot 修补需要机型固件中对应的 boot.img（与当前系统版本完全一致）；`CONFIG_KALLSYMS=y` 是 kptools 内核注入的硬条件，缺失时 5/6 系会走 LKM/Boot 回退路线。
-- LKM 模式需要内核允许 `insmod` 且 KMI 精确匹配；回退匹配时会明确警告。LKM 重启后需由模块重新加载。
+- 4 系 LKM【加强版】是 kpimg/kptools 通用内核注入，不依赖 4.x `.ko`；5/6 系 LKM【增强综合版】需要 KMI 精确匹配，由 `ksud boot-patch` 注入 ramdisk，加载与授权归 KSU 管理器。回退匹配时会明确警告，绝不加载不匹配模块。
+- KSU 注入前会在设备端再次校验 `.ko` 的官方 SHA-256；分区必须显式为 `boot` / `init_boot` / `vendor_boot`，模糊文件名或非法分区一律阻断。
 - 两条注入路线不能叠加：已修补 boot 再次注入前需恢复 stock 镜像。
 - 隐藏效果依赖真实安装的 Zygisk / FuseHide / HMA / TrickyStore / KeyMint 模块；缺失时界面会明确提示，安装后通常需要重启。
 - 真正的 Root 授权列表由原生管理器维护；第三方 App 不能安全地直接改写 KernelSU / APatch 内核 allowlist。
@@ -104,7 +112,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 35 个 Java 类进入 `classes.dex`（其中 `com/qingcheng/mask` 29 个；本轮新增 `ShizukuBridge.java`、`ShizukuProvider.java`、`BinderContainer.java` 等协议类，删除 `HomePage.java`、`FlashPage.java`、`SecretCodeReceiver.java`）。
 - `res/raw/fusehide_config.sh`、`res/raw/hma_config.json`、面具背景图（APK 条目 `res/drawable-nodpi-v4/mask_page_bg.jpg`）、自适应图标、所有 mipmap 均已打包；背景图仅用于面具页。
 - V1/V2/V3 签名验证通过，证书 SHA-256 与要求一致。
-- `lib/arm64-v8a/libkptools.so` 与 `libksud.so` 均为 ELF machine=183、未压缩打包；`assets/patch/**` 保持正斜杠路径，无 backslash entry。
+- `lib/arm64-v8a/libkptools.so` 为增强 KernelPatch 0.13.9，`libksud.so` 为 KernelSU-Next v3.4.2 官方 `ksud-aarch64-linux-android`；二者均为 ELF machine=183、未压缩打包，构建脚本校验其 SHA-256。
+- `assets/patch/kernelsu/` 内 8 个 aarch64 `kernelsu.ko` 均按官方 release SHA-256 校验；未打包 SUSFS guard 和旧 `kernelpatch.ko`。`assets/patch/**` 保持正斜杠路径，无 backslash entry。
 - 源码/文档中已无拨号密令字符串；设置页「隐藏 SL」为真实 Switch，且遇 `unsupported` / `managed` 会跳过而不是误报成功。
 - Root Shell 执行期间禁用按钮防重复提交；异步回调查 `alive()`；云端下载失败复位 `installingCloud`；文件选择取消时清空回调。
 - 进度对话框逐 handle 隔离，隐身切换会清理弹窗并作废更新下载。
@@ -132,7 +141,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 - `magic=ANDROID!`、`header_version=3`、`kernel_size=48.24MB`、`ramdisk_size=18.85MB` → 标准且含内核的 boot.img。
 - 从内核内嵌 `IKCFG_ST` 解压出完整 config，确认 `CONFIG_KALLSYMS=y`、`CONFIG_KALLSYMS_ALL=y`、`CONFIG_MODULES=y`。
-- 无 `sevenk.ko` / `kernelsu.ko` / `init.real` / `kernelpatch` 标记 → stock 原版，不会被 `looksPatched` 误拒。
+- 解压后的 kernel / ramdisk 中无 `sevenk.ko` / `kernelsu.ko` / `init.real` / `kernelpatch` / `ksu_config` 标记 → stock 原版，不会被已修补检测误拒。
 - 结论：此镜像满足 kptools 内核注入条件；`CONFIG_KALLSYMS_ALL=y` 属 APatch 上游 initial support 范围，若真机报错需据此排查。
 
 > Windows 主机无法执行 ARM64 原生工具，真实注入、重打包、刷回、Root 授权、模块挂载与隐藏效果仍需在 arm64 Android 真机验证。
