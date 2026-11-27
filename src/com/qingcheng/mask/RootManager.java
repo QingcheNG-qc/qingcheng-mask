@@ -64,6 +64,8 @@ final class RootManager {
         int moduleCount;
         String raw = "";
         String error = "";
+        /** Actionable hint when a staged /data/local/tmp su is blocked by SELinux. */
+        String grantHint = "";
 
         boolean isKsu() {
             return ksuActive || backend.contains("KernelSU") || backend.contains("SukiSU")
@@ -167,8 +169,14 @@ final class RootManager {
                 + "bridge_kind=" + info.bridgeKind + "\n"
                 + "bridge_state=" + info.bridgeState + "\n"
                 + "bridge_detail=" + info.bridgeDetail.replace('\n', ' ') + "\n"
+                + "grant_hint=" + info.grantHint.replace('\n', ' ') + "\n"
                 + rawOut;
-        if (r.code == -1) info.error = r.out;
+        info.grantHint = Shell.lastPermissionHint();
+        if (!info.granted && !info.grantHint.isEmpty()) {
+            info.error = info.grantHint + "\n" + (r.out == null ? "" : r.out);
+        } else if (r.code == -1) {
+            info.error = r.out;
+        }
 
         // A truncated/aborted script must never be read as Root. The trailing marker proves the
         // su shell ran to completion, and the anchored id check avoids matching error text.

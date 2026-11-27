@@ -2,12 +2,12 @@
 
 ## 产物
 
-- 本次发布 APK：`qingcheng-mask-v1.0.7.apk`
+- 本次发布 APK：`qingcheng-mask-v1.0.8.apk`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本次发布版本：`1.0.7`（versionCode 8），minSdk 24 / targetSdk 34
-- 本次发布 SHA-256：`E034E823F5839A8C326CA19E3B34B3F7FB984313A6695FB3A7145FB6CF57B677`
+- 本次发布版本：`1.0.8`（versionCode 9），minSdk 24 / targetSdk 34
+- 本次发布 SHA-256：`27AE4716C0E1B13B5885CB0B08BFC7F4E6DC8B5D9F683EC32D81A6C5B0E90E4E`
 - 本次发布大小：`9,087,836` 字节
-- 上一版本：`1.0.6`（versionCode 7），SHA-256 `45A9CB45F1DA998C3AD937110EE72F94C15881322C46B7EA93B3B177FCF1B83F`，大小 `9,079,644` 字节
+- 上一版本：`1.0.7`（versionCode 8），SHA-256 `E034E823F5839A8C326CA19E3B34B3F7FB984313A6695FB3A7145FB6CF57B677`，大小 `9,087,836` 字节
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk`、`qingcheng-mask-v1.0.6-lkm-k40.apk`、`qingcheng-mask-v1.0.6-rootall.apk`、`qingcheng-mask-v1.0.6-hidetargets-verify.apk`、`qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 - 签名方案：V1 + V2 + V3 均已验证通过，证书与旧项目一致
@@ -44,6 +44,7 @@
 25. **LKM bug 修复（v1.0.6）**：修正 Android 11 及更早系统被映射成 `android12-5.10` 伪精确 KMI 的问题，改为无法匹配 KMI_LIST 的代际字符串并 fail-closed 回退；`MaskPage.runPatch()` 在派发前强制 `KernelCompat.supported()` 范围检查，阻断 3.10 / 6.19 等越界内核；`CheckPage` 的 KMI 自检改用 `exactKmi()`，不再把 `legacy-*` / `kernel-*` 标成 OK；设置页「关于」文案同步 3.18–6.18 双路线与 8 个 KSU KMI。
 26. **发布前只读审查修复（v1.0.6）**：已修补镜像检测改为先用 `kptools unpack` 展开压缩 ramdisk，再扫描 CPIO 条目名与文件内容中的 `kernelsu.ko` / `init.real` / `kernelpatch` / `sevenk.ko` / `ksu_config` 标记；解包失败、无 ramdisk、读文件异常一律 fail-closed，KSU LKM 路线与 Boot 注入回退路线共用同一检测。Root 后端归属不再把 `/data/local/tmp` 残留文件当实证：只有本次 su 会话实际执行的 su/ksud 路径或成功的外部 binder 通道才标记外部提权，已安装并授权的本地管理器优先；新增 `@@KSUD_EXEC` 只记录 `-V` 成功的 ksud。移除 IKCONFIG `CONFIG_KALLSYMS=y` 字符串硬门槛，缺失配置仅记警告，以 `kptools -p` 的 `patch done` 为准。「环境自查」KMI 映射项对受支持的 4 系内核显示 OK。
 27. **检测目标对标与隐藏开关校准（v1.0.7）**：按 20 个检测 APK 静态分析收紧隐藏配置：HMA 黑名单扩至 20 个检测 App + 20 个面具/管理器包名，开启安装来源伪装；FuseHide / TrickyStore / DenyList 固定覆盖 20 个检测目标；设置页隐藏区全部改为 Switch，保留 KSU 三项并与 KernelPatch / APatch / FolkPatch 标记开关合并；FolkPatch PathHide 按检测 App UID 下发 `paths/uids/uid_mode`，解析不到 UID 时跳过以免全局误伤，Hide / Umount 调用 `fpd` 立即生效；启动属性用 `resetprop` 伪装可见值，不伪造 Key Attestation / Play Integrity / SafetyNet 结果。
+28. **DF / GhostLock 授权提示修复（v1.0.8）**：普通应用不能执行 `/data/local/tmp` 下的 `su`（`untrusted_app` 不能执行 `shell_data_file`，报 SELinux EACCES 13）。现在首页自动检测遇到这种情况会给出明确提示：在 DF / GhostLock 里选择 `com.qingcheng.mask` 为 SU 管理器，或在月虹 / Shizuku 管理器把 Root 授权给倾城 Binder；stdin 重试不再对这一类确定的 EACCES 浪费时间。越狱模式仍只由真实 su session 判定，没有管理器授权时不会伪装成已 Root。
 
 ---
 

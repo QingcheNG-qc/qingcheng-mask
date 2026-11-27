@@ -3,8 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本次发布版本：`1.0.7`（versionCode 8，检测目标对标 + KSU / 内核 4 系隐藏开关校准）
-- 上一版本：`1.0.6`（versionCode 7）
+- 本次发布版本：`1.0.8`（versionCode 9，DF / GhostLock 授权提示修复）
+- 上一版本：`1.0.7`（versionCode 8）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -121,18 +121,24 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-已发布产物：`qingcheng-mask-v1.0.6.apk`
-
-- SHA-256：`45A9CB45F1DA998C3AD937110EE72F94C15881322C46B7EA93B3B177FCF1B83F`
-- 大小：`9,079,644` 字节（约 8.66 MiB）
-- 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
-
-待发布产物：`qingcheng-mask-v1.0.7.apk`
+已发布产物：`qingcheng-mask-v1.0.7.apk`
 
 - SHA-256：`E034E823F5839A8C326CA19E3B34B3F7FB984313A6695FB3A7145FB6CF57B677`
 - 大小：`9,087,836` 字节（约 8.67 MiB）
+- 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
+
+待发布产物：`qingcheng-mask-v1.0.8.apk`
+
+- SHA-256：`27AE4716C0E1B13B5885CB0B08BFC7F4E6DC8B5D9F683EC32D81A6C5B0E90E4E`
+- 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 与已发布版本一致
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
+
+### v1.0.8 变更
+
+1. DF / GhostLock 未给倾城授权时，首页检测会明确提示 EACCES 13 的原因和解决办法，不再只显示“没权限”。
+2. 提示用户在提权工具里选择 `com.qingcheng.mask` 为 SU 管理器，或在月虹 / Shizuku 管理器授权 Binder。
+3. 对 `/data/local/tmp/su` 的确定性 SELinux 拒绝不再做无意义的 stdin 重试；Root 状态仍只由真实 su session 判定。
 
 ### v1.0.7 变更
 

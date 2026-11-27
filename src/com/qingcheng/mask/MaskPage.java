@@ -594,7 +594,7 @@ final class MaskPage implements MainActivity.Page {
                 StealthManager.MODE_PARASITIC, current);
         addModeCard(3, "工作中", "已刷入倾城修补镜像并拿到内核级 Root。",
                 StealthManager.MODE_WORKING, current);
-        addModeCard(4, "越狱模式", "无已知管理器，由外部提权工具提供临时 Root；不创造漏洞。",
+        addModeCard(4, "越狱模式", "由 DF / GhostLock 等外部提权提供临时 Root；需在提权工具里选择倾城为 SU 管理器。",
                 StealthManager.MODE_JAILBREAK, current);
         AppUi.add(col, AppUi.text(a,
                 "模式由 Root 状态自动判定，无法手动切换。\n"
@@ -642,10 +642,16 @@ final class MaskPage implements MainActivity.Page {
 
         card.addView(AppUi.text(a,
                 "其他提权工具拿到临时 Root 后，可在这里直接刷入临时隐藏模块、配置隐藏链路或打开完整功能。\n"
+                        + "DF / GhostLock 需选择 com.qingcheng.mask 为 SU 管理器，否则普通 App 不能执行 /data/local/tmp/su（EACCES 13）。\n"
                         + "倾城本身不创造 Root；临时 Root 重启后可能失效。",
                 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        if (info != null && !info.granted && !info.grantHint.isEmpty()) {
+            card.addView(AppUi.text(a, info.grantHint, 10f, AppUi.WARN, false),
+                    AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        }
 
         LinearLayout row1 = AppUi.row(a);
         TextView temp = AppUi.smallAction(a, "临时 root 隐藏", AppUi.ACCENT);

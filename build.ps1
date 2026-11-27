@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.7.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.8.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.7.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.8.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,18 +34,18 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="8"') {
-    throw 'AndroidManifest.xml versionCode must be 8 for this release'
+if ($manifest -notmatch 'android:versionCode="9"') {
+    throw 'AndroidManifest.xml versionCode must be 9 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.7"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.7 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.8"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.8 for this release'
 }
-if ($Out -notmatch '1\.0\.7') {
-    throw 'output APK name must contain the release version 1.0.7'
+if ($Out -notmatch '1\.0\.8') {
+    throw 'output APK name must contain the release version 1.0.8'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.7"') {
-    throw 'UpdateManager.VERSION must be 1.0.7'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.8"') {
+    throw 'UpdateManager.VERSION must be 1.0.8'
 }
 if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
     throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'

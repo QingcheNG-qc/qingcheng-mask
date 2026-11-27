@@ -59,6 +59,7 @@ final class Shell {
     private static volatile long workingSuAt;
     private static volatile String lastAttempt;
     private static volatile String lastChannel;
+    private static volatile String lastPermissionHint;
 
     private Shell() {
     }
@@ -70,6 +71,7 @@ final class Shell {
     /** Run a command through a verified su session, trying every plausible su location. */
     static Result run(String cmd, long timeoutMs) {
         lastChannel = "";
+        lastPermissionHint = "";
         // External tools such as 月虹 elevate a shell process, not our app UID. Borrow that shell
         // through the Shizuku/Stellar binder before falling back to a direct su binary.
         Result bridged = ShizukuBridge.run(cmd, timeoutMs);
@@ -91,6 +93,9 @@ final class Shell {
         Result last = null;
         List<String> launchFailures = new ArrayList<>();
         StringBuilder attempts = new StringBuilder();
+        String tmpEaccesHint = "普通应用不能执行 /data/local/tmp 下的 su（SELinux EACCES 13）；"
+                + "请在 DF/GhostLock 里选择 com.qingcheng.mask 为 SU 管理器，"
+                + "或在月虹/Shizuku 管理器把 Root 授权给倾城。";
         for (String su : suCandidates()) {
             Result probe = exec(new String[]{su, "-c", "id -u"}, null, 12000L, null);
             String out = probe.out == null ? "" : probe.out.trim();
@@ -103,12 +108,24 @@ final class Shell {
                 workingSuAt = System.currentTimeMillis();
                 return exec(new String[]{su, "-c", cmd}, null, timeoutMs, null);
             }
+            // DF/GhostLock stage su/ksud in /data/local/tmp. untrusted_app cannot execute
+            // shell_data_file, so EACCES there is definitive; a stdin retry cannot help.
+            boolean tmpEacces = su.startsWith("/data/local/tmp/")
+                    && probe.out != null && probe.out.contains("Permission denied");
+            if (tmpEacces) {
+                lastPermissionHint = tmpEaccesHint;
+                if (last == null) last = probe;
+                continue;
+            }
             if (launchFailure(probe)) {
                 launchFailures.add(su);
                 last = probe;
             }
         }
         lastAttempt += attempts.toString();
+        if (lastPermissionHint != null && !lastPermissionHint.isEmpty()) {
+            lastAttempt += lastPermissionHint + "\n";
+        }
 
         // Some standalone su builds ignore -c and read commands from stdin instead. Only try
         // binaries that failed to launch with -c (a refused grant needs no stdin retry), and
@@ -155,12 +172,19 @@ final class Shell {
         return s == null ? "" : s;
     }
 
+    /** Clear guidance when DF/GhostLock staged su cannot be executed by an untrusted_app. */
+    static String lastPermissionHint() {
+        String s = lastPermissionHint;
+        return s == null ? "" : s;
+    }
+
     /** Call after the user changes Root state so a stale cached path is not reused. */
     static void resetSu() {
         workingSu = null;
         workingSuAt = 0L;
         lastAttempt = "";
         lastChannel = "";
+        lastPermissionHint = "";
     }
 
     private static boolean launchFailure(Result r) {
