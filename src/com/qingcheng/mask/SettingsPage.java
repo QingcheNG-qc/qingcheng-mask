@@ -458,12 +458,14 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 7）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 10）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
-                        + "KernelSU Next / SukiSU / APatch / FolkPatch 等），集中配置隐藏链路。\n\n"
+                        + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
+                        + "直接授予的 Root，集中配置隐藏链路。\n\n"
                         + "边界：APK 不能凭空获得内核 Root，也不能独立替换 boot 或加载任意内核模块；"
                         + "4 系使用 kpimg/kptools 通用内核注入，5/6 系使用 KMI 精确匹配的 "
-                        + "KSU-Next kernelsu.ko 经 ksud 注入 ramdisk，Root 授权仍归对应管理器。\n\n"
+                        + "KSU-Next kernelsu.ko 经 ksud 注入 ramdisk；DF / GhostLock 场景 Root 直接归倾城，"
+                        + "本地 KSU 场景仍由对应管理器授权。\n\n"
                         + "内核覆盖：支持 3.18-6.18；4 系全版本 kpimg/kptools 内核注入（非 insmod .ko），"
                         + "5/6 系精确 KMI：android12-5.10 / android13-5.10 / android13-5.15 / "
                         + "android14-5.15 / android14-6.1 / android15-6.6 / android16-6.12 / "

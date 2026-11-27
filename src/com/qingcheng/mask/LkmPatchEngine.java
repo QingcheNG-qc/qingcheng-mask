@@ -151,8 +151,8 @@ final class LkmPatchEngine {
             log.append('\n');
             log.append("[引擎] KSU 类 LKM【增强综合版】 · KMI ").append(kmi).append(" 精确匹配\n");
             log.append("[分区] ").append(part).append("（仅记录目标；ksud 只修补所选文件，不会自行选择分区）\n");
-            log.append("[模块] ").append(koName).append("（已校验官方 SHA-256，ramdisk/insmod 注入）\n");
-            log.append("[授权] Root 由 KSU 管理器授权；倾城不创建另一套提权链。\n");
+            log.append("[模块] ").append(koName).append("（已校验倾城证书 SHA-256，ramdisk/insmod 注入）\n");
+            log.append("[授权] DF / GhostLock 场景 Root 直接授予倾城；本地 KSU 场景由管理器授权；倾城不创建另一套提权链。\n");
 
             Shell.Result r = Shell.execAt(cmd, w, 300000L);
             log.append("[exit=").append(r.code).append("]\n").append(r.out).append('\n');

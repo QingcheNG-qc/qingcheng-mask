@@ -3,8 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本次发布版本：`1.0.8`（versionCode 9，DF / GhostLock 授权提示修复）
-- 上一版本：`1.0.7`（versionCode 8）
+- 本次发布版本：`1.0.9`（versionCode 10，KSU 资产信任倾城 + Binder 回退）
+- 上一版本：`1.0.8`（versionCode 9）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -41,7 +41,7 @@
 
    两种状态不再混用：越狱模式是真实 Root 状态；「应用未安装」伪装页是设置页里的独立开关。模式判定只认本次 su 会话的实证（版本探测 / su 路径），不会因为设备上安装了管理器就把临时 Root 误判成寄生模式。
 
-   兼容外部提权工具的 shell 侧 Root（如月虹 KernelSU `late-load --allow-shell`）：优先直接探测可用的 su；当 Root 只存在于外部工具的 shell 进程时，通过标准 Shizuku/Stellar Binder 借用该 shell 执行命令并验证 `id -u`，验证通过即进入越狱模式。**不制造漏洞、不刷入攻击、不绕过 BL/FRP/企业锁。** 首次使用需在月虹/Shizuku 管理器中给倾城授权一次 API 权限。
+   兼容 DF / GhostLock 直接提权到倾城：在提权工具的 SU Manager 卡片选择倾城面具（`com.qingcheng.mask`），内核模块已信任倾城证书，Root 直接授予本应用，不要求另装 KSU / Magisk / APatch 管理器。若外部工具只把 Root 留在 shell（如月虹 `late-load --allow-shell`），则走标准 Shizuku / Stellar Binder 回退，借用该已提权 shell 并验证 `id -u = 0` 后进入越狱模式。**不制造漏洞、不刷入攻击、不绕过 BL/FRP/企业锁。** 首次使用 Binder 回退需在月虹/Shizuku 管理器中给倾城授权一次 API 权限。
 
    提权信号改为事件驱动：外部工具可发送 `com.qingcheng.mask.action.ROOT_GRANTED` 显式广播（另有 `USER_PRESENT` / `BOOT_COMPLETED` 兜底），应用收到后立即刷新并跳回面具页；不在前台时静默检测并缓存结果。
 
@@ -54,8 +54,8 @@
 
 - **4 系全版本内核**：走 **LKM【加强版】**，即增强 `kpimg` + `kptools` 的通用内核注入链（解包 → 运行时解析符号 → 内核注入 → 重打包）。它不是 `insmod .ko` 模块，因此不受单个预编译模块 KMI 限制。
 - **5 / 6 系内核**：走 **KSU 类 LKM【增强综合版】**。使用 KernelSU-Next v3.4.2 aarch64 `kernelsu.ko`，按 Android 代际 + 内核小版本精确匹配 KMI，经 `ksud boot-patch` 注入 ramdisk；没有精确匹配时自动回退通用 Boot 内核注入，绝不加载不匹配的模块。
-- `libksud.so` 换成 KernelSU-Next v3.4.2 官方 ARM64 CLI，只用于 `boot-patch` ramdisk 注入与 KSU 风格软重启；不安装 KSU 管理器 APK、不注入七公里苏 `sevenk.ko`、不创建另一套提权链。
-- KSU `.ko` 注入前会按官方发布 SHA-256 在设备端复验；目标分区必须显式为 `boot` / `init_boot` / `vendor_boot`，不依赖 ksud 猜测分区。输出镜像会校验魔数（`ANDROID!` / `VENDORBOOT`）、大小与 SHA-256，失败即阻断。
+- `libksud.so` 基于 KernelSU-Next v3.4.2 官方 ARM64 CLI，内置 8 个 KMI 的 `kernelsu.ko` 已按倾城证书 DER（SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`）重建信任链；只用于 `boot-patch` ramdisk 注入、DF / GhostLock `late-load` 承接与 KSU 风格软重启；不安装 KSU 管理器 APK、不注入七公里苏 `sevenk.ko`、不创建另一套提权链。
+- KSU `.ko` 注入前会按本版本固定 SHA-256 在设备端复验；目标分区必须显式为 `boot` / `init_boot` / `vendor_boot`，不依赖 ksud 猜测分区。输出镜像会校验魔数（`ANDROID!` / `VENDORBOOT`）、大小与 SHA-256，失败即阻断。
 - KSU 类 LKM 覆盖 KMI：`android12-5.10 / android13-5.10 / android13-5.15 / android14-5.15 / android14-6.1 / android15-6.6 / android16-6.12 / android17-6.18`；4 系通用内核注入不依赖 `.ko`。
 - **直接安装 / 安装到其他槽位**（需设备已 Root 且 BL 解锁）：二次确认、校验镜像魔数、**写入前自动完整备份原分区**、写回校验；不自动重启、不自动切槽。全新未 Root 设备必须用电脑 fastboot。
 
@@ -121,18 +121,25 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-已发布产物：`qingcheng-mask-v1.0.7.apk`
-
-- SHA-256：`E034E823F5839A8C326CA19E3B34B3F7FB984313A6695FB3A7145FB6CF57B677`
-- 大小：`9,087,836` 字节（约 8.67 MiB）
-- 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
-
-待发布产物：`qingcheng-mask-v1.0.8.apk`
+已发布产物：`qingcheng-mask-v1.0.8.apk`
 
 - SHA-256：`27AE4716C0E1B13B5885CB0B08BFC7F4E6DC8B5D9F683EC32D81A6C5B0E90E4E`
 - 大小：`9,087,836` 字节（约 8.67 MiB）
+- 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
+
+待发布产物：`qingcheng-mask-v1.0.9.apk`
+
+- SHA-256：`AC560C4AF8C4957697467844AD6355DA99F24D8CEEE3FD478B3116A1203C8C9C`
+- 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 与已发布版本一致
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
+
+### v1.0.9 变更（待发布）
+
+1. KSU 资产链修补：8 个外部 `kernelsu.ko` 与 `libksud.so` 内置 8 个 KMI `.ko` 的 `EXPECTED_HASH` 全部替换为倾城证书 SHA-256，`EXPECTED_SIZE` 仍为 776 / `0x308`，与倾城 DER 长度一致。
+2. DF / GhostLock 不再要求另装 KSU / Magisk / APatch 管理器；在 SU Manager 卡片选择 `com.qingcheng.mask`，Root 直接交给倾城面具。
+3. 保留 Stellar / Shizuku Binder 回退：Root 只在外部工具 shell 时借用其 Binder，并以 `id -u = 0` 实证；日志与提示同步改为「Root 直接交给倾城 + Binder 回退」。
+4. 构建脚本新增资产证书断言，防止回退到官方 hash；签名证书与 V1 / V2 / V3 方案保持不变。
 
 ### v1.0.8 变更
 

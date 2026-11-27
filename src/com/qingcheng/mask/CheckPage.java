@@ -299,7 +299,8 @@ final class CheckPage implements MainActivity.Page {
 
         out.add(new Item("Root 授权", info != null && info.granted ? OK : FAIL,
                 info == null ? "未检测到 Root 环境"
-                        : (info.granted ? info.backend + " · " + info.suPath : "请先在原生管理器授权倾城")));
+                        : (info.granted ? info.backend + " · " + info.suPath
+                                : "DF / GhostLock 请选择倾城为 SU 管理器；或授权 Binder / 本地 Root")));
 
         String kernel = info == null ? "" : info.kernel;
         String kmi = info == null ? "未知" : info.kernelKmi;
@@ -410,7 +411,8 @@ final class CheckPage implements MainActivity.Page {
                     .append(i.detail.replace('\n', ' ')).append('\n');
         }
         sb.append("\n说明：倾城不内置提权漏洞；4 系使用 kpimg/kptools 通用内核注入，"
-                + "5/6 系使用 KSU 类 KMI 精确 LKM；内核级 Root 由设备已有管理器授权。\n");
+                + "5/6 系使用 KSU 类 KMI 精确 LKM；DF / GhostLock 直接把 Root 交给倾城，"
+                + "本地 KSU / Magisk / APatch 场景由对应后端授权。\n");
         return sb.toString();
     }
 

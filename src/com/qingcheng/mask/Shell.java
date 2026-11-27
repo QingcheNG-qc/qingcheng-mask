@@ -94,8 +94,9 @@ final class Shell {
         List<String> launchFailures = new ArrayList<>();
         StringBuilder attempts = new StringBuilder();
         String tmpEaccesHint = "普通应用不能执行 /data/local/tmp 下的 su（SELinux EACCES 13）；"
-                + "请在 DF/GhostLock 里选择 com.qingcheng.mask 为 SU 管理器，"
-                + "或在月虹/Shizuku 管理器把 Root 授权给倾城。";
+                + "v1.0.9 的 KSU 资产已信任倾城证书，请在 DF/GhostLock 里选择倾城面具"
+                + "（com.qingcheng.mask）为 SU 管理器；"
+                + "若使用月虹 shell 通道，则在月虹里把 Stellar/Shizuku 权限授权给倾城。";
         for (String su : suCandidates()) {
             Result probe = exec(new String[]{su, "-c", "id -u"}, null, 12000L, null);
             String out = probe.out == null ? "" : probe.out.trim();

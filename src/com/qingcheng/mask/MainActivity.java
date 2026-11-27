@@ -801,8 +801,9 @@ public class MainActivity extends Activity {
         if (StealthManager.isStealth(this)) return; // never install behind the fake gate
         final RootManager.Info info = rootInfo;
         if (info == null || !info.granted) {
-            showText("需要 Root", "安装模块需要 Magisk / KernelSU / APatch 提供的 Root 授权。\n\n"
-                    + "倾城不内置提权漏洞，请先在设备上的内核级 Root 后端中授权本应用。");
+            showText("需要 Root", "安装模块需要 DF / GhostLock 直接把 Root 交给倾城，"
+                    + "或由本地 Magisk / KernelSU / APatch 授权。\n\n"
+                    + "倾城不内置提权漏洞，也不会绕过 Bootloader。");
             return;
         }
         final ModuleManager.ZipInfo zi = ModuleManager.inspect(file, info);

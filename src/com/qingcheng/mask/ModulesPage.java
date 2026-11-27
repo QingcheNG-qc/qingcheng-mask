@@ -196,7 +196,8 @@ final class ModulesPage implements MainActivity.Page {
                 listBox.addView(emptyCard("正在读取 Root…", "请稍候，或检查授权弹窗。"));
             } else {
                 listBox.addView(emptyCard("尚未获得 Root 授权",
-                        "模块目录 /data/adb/modules 需要 Magisk / KernelSU / APatch 授权。倾城不会内置提权漏洞。"));
+                        "模块目录 /data/adb/modules 需要 DF / GhostLock 直接把 Root 交给倾城，"
+                                + "或由本地 Magisk / KernelSU / APatch 授权。倾城不会内置提权漏洞。"));
                 TextView retry = AppUi.action(a, "重新检测 Root", true);
                 retry.setOnClickListener(new View.OnClickListener() {
                     @Override

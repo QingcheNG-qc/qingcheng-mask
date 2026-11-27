@@ -108,7 +108,8 @@ final class HidePage implements MainActivity.Page {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "需要内核级 Root", 15f, AppUi.TEXT, true));
         card.addView(AppUi.text(a, "隐藏配置需要 root shell 才能写入 /data/adb、FuseHide 配置和 TrickyStore target。\n\n"
-                        + "倾城不内置提权：请先由 Magisk / KernelSU / APatch 授权。",
+                        + "倾城不内置提权：请先由 DF / GhostLock 把 Root 直接交给倾城，"
+                        + "或由本地 Magisk / KernelSU / APatch 授权；Binder 回退需先授权 API。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
         TextView retry = AppUi.action(a, "重新检测 Root", true);

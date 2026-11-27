@@ -447,7 +447,8 @@ final class MaskPage implements MainActivity.Page {
     private void startFlash(final boolean other) {
         RootManager.Info info = a.root();
         if (info == null || !info.granted) {
-            a.showText("需要 Root", "直接安装会写入启动分区，必须由 Magisk / KernelSU / APatch 授权 Root。\n\n"
+            a.showText("需要 Root", "直接安装会写入启动分区，需要 DF / GhostLock 直接把 Root 交给倾城，"
+                    + "或由本地 Magisk / KernelSU / APatch 授权 Root。\n\n"
                     + "倾城不内置提权漏洞，也不会绕过 Bootloader。");
             return;
         }
@@ -642,7 +643,7 @@ final class MaskPage implements MainActivity.Page {
 
         card.addView(AppUi.text(a,
                 "其他提权工具拿到临时 Root 后，可在这里直接刷入临时隐藏模块、配置隐藏链路或打开完整功能。\n"
-                        + "DF / GhostLock 需选择 com.qingcheng.mask 为 SU 管理器，否则普通 App 不能执行 /data/local/tmp/su（EACCES 13）。\n"
+                        + "v1.0.9 已让 KSU 资产信任倾城证书；DF / GhostLock 需选择倾城面具（com.qingcheng.mask）为 SU 管理器，否则普通 App 不能执行 /data/local/tmp/su（EACCES 13）。\n"
                         + "倾城本身不创造 Root；临时 Root 重启后可能失效。",
                 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,

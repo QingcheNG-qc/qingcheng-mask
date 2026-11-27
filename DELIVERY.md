@@ -2,12 +2,12 @@
 
 ## 产物
 
-- 本次发布 APK：`qingcheng-mask-v1.0.8.apk`
+- 本次发布候选 APK：`qingcheng-mask-v1.0.9.apk`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本次发布版本：`1.0.8`（versionCode 9），minSdk 24 / targetSdk 34
-- 本次发布 SHA-256：`27AE4716C0E1B13B5885CB0B08BFC7F4E6DC8B5D9F683EC32D81A6C5B0E90E4E`
+- 本次发布版本：`1.0.9`（versionCode 10），minSdk 24 / targetSdk 34
+- 本次发布 SHA-256：`AC560C4AF8C4957697467844AD6355DA99F24D8CEEE3FD478B3116A1203C8C9C`
 - 本次发布大小：`9,087,836` 字节
-- 上一版本：`1.0.7`（versionCode 8），SHA-256 `E034E823F5839A8C326CA19E3B34B3F7FB984313A6695FB3A7145FB6CF57B677`，大小 `9,087,836` 字节
+- 上一版本：`1.0.8`（versionCode 9），SHA-256 `27AE4716C0E1B13B5885CB0B08BFC7F4E6DC8B5D9F683EC32D81A6C5B0E90E4E`，大小 `9,087,836` 字节
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk`、`qingcheng-mask-v1.0.6-lkm-k40.apk`、`qingcheng-mask-v1.0.6-rootall.apk`、`qingcheng-mask-v1.0.6-hidetargets-verify.apk`、`qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 - 签名方案：V1 + V2 + V3 均已验证通过，证书与旧项目一致
@@ -19,7 +19,7 @@
 1. **删除拨号盘密令**：`SecretCodeReceiver.java`、`AndroidManifest.xml` 中的 `android.provider.Telephony.SECRET_CODE` 过滤器和 `POST_NOTIFICATIONS` 权限全部移除；仅保留密码解锁。
 2. **四个主页面**：`首页/模块/隐藏/检测/刷机/设置` 改为 `面具 / 模块 / 功能 / 设置`。
 3. **KSU 风格面具首页**：`MaskPage.java` 顶部「未安装」卡片点击进入三项操作（选择并修补 / 直接安装 / 安装到其他槽位）；删除 7KSU 修补入口。
-4. **四种自动检测模式**：未安装（默认）、寄生模式（外部管理器给 Root）、工作中（刷入镜像后的内核级 Root）、越狱模式（无已知管理器，由外部提权工具提供临时 Root，不创造漏洞）。模式不可手动切换，Root 状态变化后自动刷新并跳转到面具页。
+4. **四种自动检测模式**：未安装（默认）、寄生模式（外部管理器给 Root）、工作中（刷入镜像后的内核级 Root）、越狱模式（DF / GhostLock 直接把 Root 授予倾城，或外部工具 shell 经 Binder 回退，不创造漏洞）。模式不可手动切换，Root 状态变化后自动刷新并跳转到面具页。
 5. **修补分流**：4 系全版本走 LKM【加强版】（增强 kpimg/kptools 通用内核注入，非 insmod `.ko`）；5/6 系走 KSU 类 LKM【增强综合版】（KMI 精确匹配 + ramdisk/insmod，无匹配时回退 Boot 注入并附完整校验）。
 6. **设置页**：隐藏能力全部改为 Switch：KSU 三项 + 内核 4 系五项 + Magisk DenyList；不支持的内核/缺失的后端会提示跳过，不误报成功。
 7. **面具页背景图**：使用用户提供的 JPG 作为「面具」页背景（仅该页，加暗色遮罩保证可读性）；不改图标、不改全局主题。
@@ -46,6 +46,8 @@
 27. **检测目标对标与隐藏开关校准（v1.0.7）**：按 20 个检测 APK 静态分析收紧隐藏配置：HMA 黑名单扩至 20 个检测 App + 20 个面具/管理器包名，开启安装来源伪装；FuseHide / TrickyStore / DenyList 固定覆盖 20 个检测目标；设置页隐藏区全部改为 Switch，保留 KSU 三项并与 KernelPatch / APatch / FolkPatch 标记开关合并；FolkPatch PathHide 按检测 App UID 下发 `paths/uids/uid_mode`，解析不到 UID 时跳过以免全局误伤，Hide / Umount 调用 `fpd` 立即生效；启动属性用 `resetprop` 伪装可见值，不伪造 Key Attestation / Play Integrity / SafetyNet 结果。
 28. **DF / GhostLock 授权提示修复（v1.0.8）**：普通应用不能执行 `/data/local/tmp` 下的 `su`（`untrusted_app` 不能执行 `shell_data_file`，报 SELinux EACCES 13）。现在首页自动检测遇到这种情况会给出明确提示：在 DF / GhostLock 里选择 `com.qingcheng.mask` 为 SU 管理器，或在月虹 / Shizuku 管理器把 Root 授权给倾城 Binder；stdin 重试不再对这一类确定的 EACCES 浪费时间。越狱模式仍只由真实 su session 判定，没有管理器授权时不会伪装成已 Root。
 
+29. **KSU 资产链与 Binder 回退（v1.0.9）**：8 个外部 `kernelsu.ko` 与 `libksud.so` 内置 8 个 KMI `.ko` 的 `EXPECTED_HASH` 全部替换为倾城证书 SHA-256；`EXPECTED_SIZE` 仍为 776 / `0x308`，与倾城 DER 长度一致。DF / GhostLock 可直接选择 `com.qingcheng.mask` 作为 SU 管理器，Root 直接交给倾城，不再要求另装 KSU / Magisk / APatch 管理器；若 Root 只在外部工具 shell，则沿用 Stellar / Shizuku Binder 回退并以 `id -u = 0` 实证。构建脚本新增证书断言防止回退到官方 hash。
+
 ---
 
 ## 已实现功能
@@ -61,7 +63,7 @@
 
 - **4 系全版本**：`PatchEngine.fpPatch()` → 增强 `kpimg` / `kptools`：`unpack → -p -S superkey -k kpimg → repack`。这是通用内核注入型 LKM【加强版】，不是 `insmod .ko`。
 - **5.x / 6.x**：`PatchEngine.exclusivePatch()`（KSU 类 LKM【增强综合版】）：
-  - 精确 KMI：`LkmPatchEngine.patchWithKsuKo()` 调用 `ksud boot-patch -b <image> -m <kernelsu.ko> -o <dir> --kmi <kmi> --out-name <name>`，把 KSU-Next `kernelsu.ko` 注入 ramdisk；分区由倾城校验并仅用于产物命名/刷回记录，不传 `--partition`（传 `-b` 时对 ksud 无效），Root 授权由 KSU 管理器负责。
+  - 精确 KMI：`LkmPatchEngine.patchWithKsuKo()` 调用 `ksud boot-patch -b <image> -m <kernelsu.ko> -o <dir> --kmi <kmi> --out-name <name>`，把 KSU-Next `kernelsu.ko` 注入 ramdisk；分区由倾城校验并仅用于产物命名/刷回记录，不传 `--partition`（传 `-b` 时对 ksud 无效）。DF / GhostLock 场景 Root 直接授予倾城；本地 KSU 场景仍由对应管理器负责。
   - 无精确 KMI：回退通用 Boot 内核注入，不加载不匹配 `.ko`，日志明确标注路线。
   - 两种路线都校验输出魔数、大小和 SHA-256，失败禁止用于刷入。
 - **KBR/启动分区**：用户必须显式确认 `boot / init_boot / vendor_boot`，文件名不可信时绝不静默默认为 `boot`。
@@ -92,13 +94,13 @@
 ## 能力边界（重要）
 
 - APK 不能绕过 Bootloader 锁定；BL 锁定的设备仍必须先解锁并通过电脑 fastboot 刷入修补镜像。
-- 内置的是增强 KernelPatch 0.13.9 开源工具链（`kptools` / `kpimg`）与 KernelSU-Next v3.4.2 官方 `ksud` / aarch64 `kernelsu.ko`，不是来源不明的提权漏洞。
+- 内置的是增强 KernelPatch 0.13.9 开源工具链（`kptools` / `kpimg`）与基于 KernelSU-Next v3.4.2 的 `ksud` / aarch64 `kernelsu.ko`；后者已按倾城证书重建信任链，不是来源不明的提权漏洞。
 - Boot 修补需要机型固件中对应的 boot.img（与当前系统版本完全一致）；`CONFIG_KALLSYMS=y` 是 kptools 内核注入的硬条件，缺失时 5/6 系会走 LKM/Boot 回退路线。
-- 4 系 LKM【加强版】是 kpimg/kptools 通用内核注入，不依赖 4.x `.ko`；5/6 系 LKM【增强综合版】需要 KMI 精确匹配，由 `ksud boot-patch` 注入 ramdisk，加载与授权归 KSU 管理器。回退匹配时会明确警告，绝不加载不匹配模块。
-- KSU 注入前会在设备端再次校验 `.ko` 的官方 SHA-256；分区必须显式为 `boot` / `init_boot` / `vendor_boot`，模糊文件名或非法分区一律阻断。
+- 4 系 LKM【加强版】是 kpimg/kptools 通用内核注入，不依赖 4.x `.ko`；5/6 系 LKM【增强综合版】需要 KMI 精确匹配，由 `ksud boot-patch` 注入 ramdisk。DF / GhostLock 场景加载与授权直接归倾城；本地 KSU 管理器场景仍由其授权。回退匹配时会明确警告，绝不加载不匹配模块。
+- KSU 注入前会在设备端再次校验 `.ko` 的本版本固定 SHA-256（信任倾城证书）；分区必须显式为 `boot` / `init_boot` / `vendor_boot`，模糊文件名或非法分区一律阻断。
 - 两条注入路线不能叠加：已修补 boot 再次注入前需恢复 stock 镜像。
 - 隐藏效果依赖真实安装的 Zygisk / FuseHide / HMA / TrickyStore / KeyMint 模块；缺失时界面会明确提示，安装后通常需要重启。
-- 真正的 Root 授权列表由原生管理器维护；第三方 App 不能安全地直接改写 KernelSU / APatch 内核 allowlist。
+- 本地 KSU / Magisk / APatch 场景的真正 Root 授权列表由对应原生管理器维护，第三方 App 不能安全地直接改写内核 allowlist；DF / GhostLock 直提场景 Root 由倾城直接承接，重启后失效，不创建另一套提权链。
 
 ---
 
@@ -116,8 +118,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 35 个 Java 类进入 `classes.dex`（其中 `com/qingcheng/mask` 29 个；本轮新增 `ShizukuBridge.java`、`ShizukuProvider.java`、`BinderContainer.java` 等协议类，删除 `HomePage.java`、`FlashPage.java`、`SecretCodeReceiver.java`）。
 - `res/raw/fusehide_config.sh`、`res/raw/hma_config.json`、面具背景图（APK 条目 `res/drawable-nodpi-v4/mask_page_bg.jpg`）、自适应图标、所有 mipmap 均已打包；背景图仅用于面具页。
 - V1/V2/V3 签名验证通过，证书 SHA-256 与要求一致。
-- `lib/arm64-v8a/libkptools.so` 为增强 KernelPatch 0.13.9，`libksud.so` 为 KernelSU-Next v3.4.2 官方 `ksud-aarch64-linux-android`；二者均为 ELF machine=183、未压缩打包，构建脚本校验其 SHA-256。
-- `assets/patch/kernelsu/` 内 8 个 aarch64 `kernelsu.ko` 均按官方 release SHA-256 校验；未打包 SUSFS guard 和旧 `kernelpatch.ko`。`assets/patch/**` 保持正斜杠路径，无 backslash entry。
+- `lib/arm64-v8a/libkptools.so` 为增强 KernelPatch 0.13.9，`libksud.so` 基于 KernelSU-Next v3.4.2 `ksud-aarch64-linux-android`，内置 8 个 KMI `.ko` 已重建为信任倾城证书；二者均为 ELF machine=183、未压缩打包，构建脚本校验其 SHA-256。
+- `assets/patch/kernelsu/` 内 8 个 aarch64 `kernelsu.ko` 均按重建后的固定 SHA-256 校验，且包含倾城证书 hash；未打包 SUSFS guard 和旧 `kernelpatch.ko`。`assets/patch/**` 保持正斜杠路径，无 backslash entry。
 - 源码/文档中已无拨号密令字符串；设置页隐藏能力全部为 Switch（KSU 三项、4 系五项、Magisk DenyList），KSU 遇 `unsupported` / `managed`、其他后端缺失时会跳过而不是误报成功。
 - Root Shell 执行期间禁用按钮防重复提交；异步回调查 `alive()`；云端下载失败复位 `installingCloud`；文件选择取消时清空回调。
 - 进度对话框逐 handle 隔离，隐身切换会清理弹窗并作废更新下载。

@@ -456,7 +456,7 @@ final class PatchEngine {
         if (ko != null && koMatchesKernel(ko, kernelRelease)) {
             log.append("[路线] KMI 精确匹配 ramdisk/insmod 注入\n");
             log.append("[模块] ").append(ko).append("（精确匹配 ").append(kmi).append("）\n");
-            log.append("[授权] Root 由 KSU 管理器授权；倾城只刷入 KMI 匹配的 kernelsu.ko，不创建另一套提权链。\n");
+            log.append("[授权] DF / GhostLock 场景 Root 直接授予倾城；本地 KSU 场景由管理器授权；倾城只刷入 KMI 匹配的 kernelsu.ko，不创建另一套提权链。\n");
             r = LkmPatchEngine.patchWithKsuKo(c, image, partition, kernelRelease);
         } else {
             log.append("[路线] 无精确 KMI 匹配，改用通用 Boot 内核注入（不加载不匹配 .ko）\n");
@@ -567,7 +567,7 @@ final class PatchEngine {
             log.append("内核：").append(kernelRelease == null ? "未知" : kernelRelease).append('\n');
             log.append("模块：").append(ko).append('\n');
             log.append("\n[完成] KSU 类 LKM 模块：").append(out.getAbsolutePath()).append('\n');
-            log.append("加载与 Root 授权由 KSU 管理器负责；倾城不创建另一套提权链。\n");
+            log.append("DF / GhostLock 场景加载与 Root 授权直接归倾城；本地 KSU 场景由管理器负责；倾城不创建另一套提权链。\n");
             return new Result(true, log.toString(), out);
         } catch (Exception e) {
             return fail(log, "异常：" + e.getMessage());

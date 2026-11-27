@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.8.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.9.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.8.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.9.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,18 +34,22 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="9"') {
-    throw 'AndroidManifest.xml versionCode must be 9 for this release'
+if ($manifest -notmatch 'android:versionCode="10"') {
+    throw 'AndroidManifest.xml versionCode must be 10 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.8"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.8 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.9"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.9 for this release'
 }
-if ($Out -notmatch '1\.0\.8') {
-    throw 'output APK name must contain the release version 1.0.8'
+if ($Out -notmatch '1\.0\.9') {
+    throw 'output APK name must contain the release version 1.0.9'
 }
-$updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.8"') {
-    throw 'UpdateManager.VERSION must be 1.0.8'
+$updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Encoding UTF8 -Raw
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.9"') {
+    throw 'UpdateManager.VERSION must be 1.0.9'
+}
+$settingsSrc = Get-Content "$root\src\com\qingcheng\mask\SettingsPage.java" -Encoding UTF8 -Raw
+if ($settingsSrc -notmatch 'versionCode 10') {
+    throw 'SettingsPage about text must say versionCode 10'
 }
 if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
     throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'
@@ -86,14 +90,14 @@ foreach ($r in $requiredPatchAssets) {
 
 $expectedAssetHashes = @{
     'patch/kpimg' = '7a7aa4b930d1a9d684cbb426a3999f75cb2e2cead26673dcbbc5f70871f01141'
-    'patch/kernelsu/aarch64_android12-5.10_kernelsu.ko' = '9978f9f6b791d9cae8ccab204b4084bb5f5cda5e7641c01809429a93f046a970'
-    'patch/kernelsu/aarch64_android13-5.10_kernelsu.ko' = 'e29592cb7196869662df503b116e4efc48c92b0cdf8cb0dfe21e0567e59254c1'
-    'patch/kernelsu/aarch64_android13-5.15_kernelsu.ko' = 'd58d71d00e1ff49998a9c6d690fa2d8aa9567959ecff399a1b9ccc20199e68f0'
-    'patch/kernelsu/aarch64_android14-5.15_kernelsu.ko' = 'fac9464f54ebca4d1d7fd1ee3a4b8744bcb1965759dc1d7b68346ae9c85c9dd2'
-    'patch/kernelsu/aarch64_android14-6.1_kernelsu.ko' = '961d2ef0e135a71d2620f10ebdc6932ff5b43069c5cf7da595fba5ab666c4b72'
-    'patch/kernelsu/aarch64_android15-6.6_kernelsu.ko' = '8d610b3070d4aa6fb116008c2e2caf4e3972aa73744d9106dc257a50e9bda66d'
-    'patch/kernelsu/aarch64_android16-6.12_kernelsu.ko' = '67c5d9e9026c52ff4c9b2e681aa81d1884160282ecef71bfa72f53e7a8c211e7'
-    'patch/kernelsu/aarch64_android17-6.18_kernelsu.ko' = '71931508be33ae4a0c24e5d727299835bea5add595020adf8e19b87fd223f593'
+    'patch/kernelsu/aarch64_android12-5.10_kernelsu.ko' = 'bbc984b3a1be99dc21d2acc024bcb1eb2c1fb437fe70bc15e7d8364cd77ed397'
+    'patch/kernelsu/aarch64_android13-5.10_kernelsu.ko' = '9177f08b610af064199d8df7add047132755baffc6189d0e52c40f57db5f7635'
+    'patch/kernelsu/aarch64_android13-5.15_kernelsu.ko' = '0ca105224e6d5204fbe21ea4e065436d8fcb9b0eb6c74d262c4885a44160fb83'
+    'patch/kernelsu/aarch64_android14-5.15_kernelsu.ko' = '4babd20c681679585dfca303c523583167906053b4d642955e6a83d66449da2a'
+    'patch/kernelsu/aarch64_android14-6.1_kernelsu.ko' = 'f4a1531cf055f75e651bb734b45cecf231fdae4cd6a53e76b0e9b7571be2e7be'
+    'patch/kernelsu/aarch64_android15-6.6_kernelsu.ko' = 'eade1bcf54a479fbe391c49ad653fb92ffb8f09ae6d47e1bfc5a4fb9a17a69ce'
+    'patch/kernelsu/aarch64_android16-6.12_kernelsu.ko' = '025c7be570f8de111d690804f84f7e617f95c0ef04fd3970acf57d20888dcd12'
+    'patch/kernelsu/aarch64_android17-6.18_kernelsu.ko' = '82866a29e1fe1a9156111c8aa6c5bada51a620ba72d7405acfe38ec933936a1f'
 }
 foreach ($rel in $expectedAssetHashes.Keys) {
     $p = Join-Path $assetRoot ($rel.Replace('/', '\'))
@@ -111,8 +115,16 @@ if ((Get-FileHash -Algorithm SHA256 $kptools).Hash.ToLowerInvariant() -ne
     throw 'libkptools.so must be the enhanced KernelPatch 0.13.9 tool'
 }
 if ((Get-FileHash -Algorithm SHA256 $ksud).Hash.ToLowerInvariant() -ne
-    '2771a2ae989b522b5d70f3288ad5a2f379488962d09c1fe11e13a745eba89362') {
-    throw 'libksud.so must be KernelSU-Next v3.4.2 ksud-aarch64-linux-android'
+    'af0523268a706d155ac7737617a346d5e97c43007312723cece3e5fa099a5cae') {
+    throw 'libksud.so must be the v1.0.9 KernelSU-Next ksud with embedded KMI modules rebuilt for the Qingcheng certificate'
+}
+$managerHash = 'fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2'
+foreach ($f in (Get-ChildItem (Join-Path $assetRoot 'patch\kernelsu') -Filter *.ko)) {
+    $bytes = [IO.File]::ReadAllBytes($f.FullName)
+    $ascii = [Text.Encoding]::ASCII.GetString($bytes)
+    if (-not $ascii.Contains($managerHash)) {
+        throw "kernelsu.ko does not trust the Qingcheng manager certificate: $($f.Name)"
+    }
 }
 
 # Stage a clean assets tree for aapt2: only notice.txt. aapt2 on Windows writes

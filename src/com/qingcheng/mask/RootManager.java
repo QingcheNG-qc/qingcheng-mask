@@ -164,6 +164,7 @@ final class RootManager {
         info.suProbe = Shell.lastAttemptInfo() + "\nbinder: " + info.bridgeState + "\n"
                 + info.bridgeDetail + "\nescalation_hints="
                 + hints.replace('\n', ' ') + "\n";
+        info.grantHint = Shell.lastPermissionHint();
         info.raw = "su_exec=" + info.suExec + "\n"
                 + "external_bridge=" + info.externalBridge + "\n"
                 + "bridge_kind=" + info.bridgeKind + "\n"
@@ -171,7 +172,6 @@ final class RootManager {
                 + "bridge_detail=" + info.bridgeDetail.replace('\n', ' ') + "\n"
                 + "grant_hint=" + info.grantHint.replace('\n', ' ') + "\n"
                 + rawOut;
-        info.grantHint = Shell.lastPermissionHint();
         if (!info.granted && !info.grantHint.isEmpty()) {
             info.error = info.grantHint + "\n" + (r.out == null ? "" : r.out);
         } else if (r.code == -1) {
