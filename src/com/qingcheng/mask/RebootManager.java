@@ -6,6 +6,7 @@ import android.os.Build;
 import android.os.PowerManager;
 
 import java.io.File;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -38,13 +39,22 @@ final class RebootManager {
         }
     }
 
+    private static final String REBOOT_SENT = "__QC_REBOOT_SENT__";
+    private static final String REBOOT_DONE = "__QC_REBOOT_DONE_";
+    private static final long REBOOT_TIMEOUT_MS = 15000L;
+    private static final AtomicBoolean PENDING = new AtomicBoolean(false);
+
+    private RebootManager() {
+    }
+
     private static String rebootCommand(String reason) {
-        String r = reason == null ? "" : reason;
+        String r = reason == null ? "" : reason.trim();
+        if (r.isEmpty()) return "/system/bin/svc power reboot || /system/bin/reboot";
         return "/system/bin/svc power reboot " + r + " || /system/bin/reboot " + r;
     }
 
     static final Option SOFT_REBOOT = new Option("哼，软重启",
-            "哼，与 KSU 一致，通过 libksud.so soft-reboot 重启用户空间，保留内核与 Root 状态。",
+            "哼，KSU 后端优先走 libksud.so；越狱 / 非 KSU 环境自动改用通用重启，才不会静默装死。",
             "__KSUD_SOFT_REBOOT__", null, true);
     static final Option NORMAL_REBOOT = new Option("哼，重启",
             "哼，正常重启设备。越狱模式下会额外提醒重启后可能失去临时 Root。",
@@ -57,29 +67,125 @@ final class RebootManager {
     static final Option BOOTLOADER = new Option("哼，重启到 Bootloader",
             "哼，进入 Bootloader 界面，电脑端可用 fastboot 操作。", rebootCommand("bootloader"));
     static final Option DOWNLOAD = new Option("哼，重启到 Download",
-            "哼，三星下载模式（Odin）；非三星设备可能无效。", rebootCommand("download"));
+            "哼，三星下载模式（Odin）；非三星设备可能无效，App 无法验证最终模式。", rebootCommand("download"));
     static final Option EDL = new Option("哼，重启到 EDL",
-            "笨蛋，高通 9008 紧急下载模式；仅部分机型支持，谨慎使用。", rebootCommand("edl"));
+            "笨蛋，高通 9008 紧急下载模式；仅部分机型支持，App 无法验证最终模式，谨慎使用。", rebootCommand("edl"));
 
     static final Option[] OPTIONS = new Option[]{
             SOFT_REBOOT, NORMAL_REBOOT, RECOVERY, BOOTLOADER, DOWNLOAD, EDL
     };
 
-    private static final AtomicBoolean PENDING = new AtomicBoolean(false);
-
-    private RebootManager() {
+    /** KSU only shows the userspace entry on devices whose PowerManager supports it. */
+    private static boolean userspaceRebootSupported(MainActivity a) {
+        if (a == null || Build.VERSION.SDK_INT < 30) return false;
+        try {
+            PowerManager pm = (PowerManager) a.getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isRebootingUserspaceSupported();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
-    /** KSU only shows the userspace entry on devices whose PowerManager supports it. */
-    static Option[] options(MainActivity a) {
-        boolean userspace = false;
-        if (a != null && Build.VERSION.SDK_INT >= 30) {
-            try {
-                PowerManager pm = (PowerManager) a.getSystemService(Context.POWER_SERVICE);
-                userspace = pm != null && pm.isRebootingUserspaceSupported();
-            } catch (Exception ignored) {
-            }
+    private static String ksudSoftRebootCommand(MainActivity a) {
+        return Shell.quote(new File(a.getApplicationInfo().nativeLibraryDir,
+                "libksud.so").getAbsolutePath()) + " soft-reboot";
+    }
+
+    /**
+     * Jailbreak / non-KSU kernels have no matching KernelSU UAPI, and ksud then returns 0 while
+     * only writing "skip soft_reboot" to logcat. Android 11+ has a real userspace reboot; older
+     * devices get an emulated Framework stop/start route without needing a KernelSU driver.
+     */
+    private static String softRebootFallback(MainActivity a) {
+        if (userspaceRebootSupported(a)) return rebootCommand("userspace");
+        return "/system/bin/setprop sys.boot_completed 0; /system/bin/stop; /system/bin/start";
+    }
+
+    /** Only a live KSU backend in non-jailbreak mode can make ksud soft-reboot meaningful. */
+    private static boolean softUseKsud(MainActivity a) {
+        if (a == null || a.currentMaskMode() == StealthManager.MODE_JAILBREAK) return false;
+        RootManager.Info info = a.root();
+        return info != null && info.isKsu();
+    }
+
+    /**
+     * Mark delivery before the reboot command. A real reboot kills the shell before the done
+     * marker; a command that exits without rebooting prints the marker and is treated as failure.
+     */
+    private static String guarded(String cmd) {
+        return "echo " + REBOOT_SENT + "; " + cmd + "; rc=$?; sleep 3; echo "
+                + REBOOT_DONE + "$rc__";
+    }
+
+    private static boolean emulatedSoftReboot(String cmd) {
+        return cmd != null && cmd.contains("/system/bin/stop") && cmd.contains("/system/bin/start");
+    }
+
+    private static boolean hasRebootError(String out) {
+        if (out == null) return false;
+        String lower = out.toLowerCase(Locale.ROOT);
+        return lower.contains("permission denied")
+                || lower.contains("operation not permitted")
+                || lower.contains("invalid argument")
+                || lower.contains("failed to reboot")
+                || lower.contains("error:")
+                || lower.contains("not found");
+    }
+
+    private static String exitCode(String out) {
+        if (out == null) return "";
+        int start = out.indexOf(REBOOT_DONE);
+        if (start < 0) return "";
+        start += REBOOT_DONE.length();
+        int end = out.indexOf("__", start);
+        return end > start ? out.substring(start, end) : "";
+    }
+
+    private static String cleanOutput(String out) {
+        if (out == null) return "";
+        return out.replace(REBOOT_SENT, "")
+                .replaceAll(REBOOT_DONE + "\\d+__", "")
+                .replace("rc=", "")
+                .trim();
+    }
+
+    /**
+     * A reboot is delivered when the sent marker exists, no ordinary completion/error marker
+     * follows, or when the emulated framework stop/start route completes successfully.
+     */
+    private static boolean rebootDelivered(Shell.Result r, String cmd) {
+        if (r == null) return false;
+        String out = r.out == null ? "" : r.out;
+        if (out.startsWith("EXEC_ERROR")) return false;
+        if (!out.contains(REBOOT_SENT)) return false;
+        if (out.contains(REBOOT_DONE)) {
+            return emulatedSoftReboot(cmd) && "0".equals(exitCode(out)) && !hasRebootError(out);
         }
+        return !hasRebootError(out);
+    }
+
+    private static String failureDetail(Shell.Result r, String cmd) {
+        if (r == null) return "su 执行失败";
+        String out = r.out == null ? "" : r.out.trim();
+        String detail = cleanOutput(out);
+        if (!detail.isEmpty()) return detail;
+        String code = exitCode(out);
+        if (!code.isEmpty() && !"0".equals(code)) {
+            return "命令已结束但未触发重启（exit " + code + "）";
+        }
+        if (out.startsWith("TIMEOUT")) return "命令无响应或 su 会话中断";
+        return "命令已结束但未触发重启";
+    }
+
+    private static void logRebootOutput(MainActivity a, String label, Shell.Result r, String cmd) {
+        if (r == null) return;
+        String out = cleanOutput(r.out);
+        LogStore.add(a, label + " · " + cmd);
+        if (!out.isEmpty()) LogStore.add(a, label + " 输出：" + out);
+    }
+
+    static Option[] options(MainActivity a) {
+        boolean userspace = userspaceRebootSupported(a);
         if (!userspace) return OPTIONS;
         Option[] out = new Option[OPTIONS.length + 1];
         System.arraycopy(OPTIONS, 0, out, 0, 2);
@@ -102,9 +208,17 @@ final class RebootManager {
             return;
         }
         String message = option.desc;
-        // Same wording as KSU's jailbreak_reboot_warning for a plain reboot in late-load mode.
-        if (option == NORMAL_REBOOT && a.currentMaskMode() == StealthManager.MODE_JAILBREAK) {
-            message += "\n\n笨蛋，当前处于越狱模式，重启后将失去 Root 权限，开机后需要重新越狱。确定要重启吗？";
+        if (a.currentMaskMode() == StealthManager.MODE_JAILBREAK) {
+            message += "\n\n笨蛋，当前越狱模式的 Root 由外部工具临时提供；"
+                    + "任何重启都可能失去 Root，开机后需要重新越狱。";
+        }
+        if (option.soft) {
+            message += softUseKsud(a)
+                    ? "\n\n优先走 KSU 软重启；若内核没有对应 UAPI，本小姐会自动回退。"
+                    : "\n\n当前 Root 后端不走 KSU 软重启；本小姐会用通用重启，才不会静默装死。";
+            if (!userspaceRebootSupported(a)) {
+                message += "\n\n这台设备没有用户空间重启接口，旧设备回退只重启 Framework。";
+            }
         }
         a.confirm(option.label, message + "\n\n命令：" + displayCommand(a, option)
                         + "\n确认后立即执行，设备可能短暂失去连接。",
@@ -119,8 +233,10 @@ final class RebootManager {
 
     private static String displayCommand(MainActivity a, Option option) {
         if (option.soft && a != null) {
-            return Shell.quote(new File(a.getApplicationInfo().nativeLibraryDir,
-                    "libksud.so").getAbsolutePath()) + " soft-reboot";
+            if (softUseKsud(a)) {
+                return ksudSoftRebootCommand(a) + "\n回退：" + softRebootFallback(a);
+            }
+            return softRebootFallback(a);
         }
         return option.command;
     }
@@ -132,8 +248,9 @@ final class RebootManager {
                 String message = null;
                 try {
                     if (!a.alive() || StealthManager.isStealth(a)) return;
+                    // External su binaries often print a banner before "0"; scan every line.
                     Shell.Result check = Shell.run("id -u", 6000L);
-                    if (check == null || !check.ok() || !"0".equals(check.out.trim())) {
+                    if (!Shell.uidOk(check)) {
                         message = option.label + " 失败：su 授权已失效";
                     } else {
                         if (option.preCommand != null) {
@@ -142,25 +259,33 @@ final class RebootManager {
                             LogStore.add(a, option.label + " 预处理：" + (pre != null && pre.ok()
                                     ? "已执行" : "跳过/失败"));
                         }
-                        String cmd = option.soft
-                                ? Shell.quote(new File(a.getApplicationInfo().nativeLibraryDir,
-                                        "libksud.so").getAbsolutePath()) + " soft-reboot"
-                                : option.command;
-                        Shell.Result r = Shell.run(cmd, 12000L);
-                        String out = r == null ? "" : r.out;
-                        // A reboot can kill the shell before waitFor() returns, so a non-zero
-                        // code is expected. Only a clear execution error means "not delivered".
-                        boolean hardError = r == null
-                                || (r.code == -1 && out.startsWith("EXEC_ERROR"))
-                                || (r.code == -1 && out.startsWith("TIMEOUT"))
-                                || out.contains("Permission denied")
-                                || out.contains("invalid argument")
-                                || (option.soft && out.contains("not found"));
-                        message = hardError ? option.label + " 失败：" + out.trim() : null;
-                        LogStore.add(a, "重启操作 " + option.label
-                                + "：" + (hardError ? "失败" : "已下发") + " · " + cmd);
-                        if (out != null && !out.trim().isEmpty() && !hardError) {
-                            LogStore.add(a, "重启输出：" + out.trim());
+                        String cmd;
+                        if (option.soft) {
+                            boolean useKsud = softUseKsud(a);
+                            cmd = useKsud ? ksudSoftRebootCommand(a) : softRebootFallback(a);
+                            Shell.Result r = Shell.run(guarded(cmd), REBOOT_TIMEOUT_MS);
+                            logRebootOutput(a, "重启命令", r, cmd);
+                            if (useKsud && !rebootDelivered(r, cmd)) {
+                                String reason = failureDetail(r, cmd);
+                                LogStore.add(a, "软重启 ksud 未接管，改用通用回退 · " + reason);
+                                cmd = softRebootFallback(a);
+                                r = Shell.run(guarded(cmd), REBOOT_TIMEOUT_MS);
+                                logRebootOutput(a, "软重启回退", r, cmd);
+                            }
+                            if (!rebootDelivered(r, cmd)) {
+                                message = option.label + " 失败：" + failureDetail(r, cmd);
+                            } else {
+                                LogStore.add(a, "重启操作 " + option.label + "：已下发 · " + cmd);
+                            }
+                        } else {
+                            cmd = option.command;
+                            Shell.Result r = Shell.run(guarded(cmd), REBOOT_TIMEOUT_MS);
+                            logRebootOutput(a, "重启命令", r, cmd);
+                            if (!rebootDelivered(r, cmd)) {
+                                message = option.label + " 失败：" + failureDetail(r, cmd);
+                            } else {
+                                LogStore.add(a, "重启操作 " + option.label + "：已下发 · " + cmd);
+                            }
                         }
                     }
                 } finally {

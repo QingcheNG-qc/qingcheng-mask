@@ -123,7 +123,7 @@ final class CloudManager {
                     : landedHost.toLowerCase(Locale.ROOT);
             // Gitee release assets always 302 to its CDN (foruda.gitee.com). Demanding the exact
             // same host made every cloud module download fail. Accept any Gitee subdomain when the
-            // original host is Gitee; for custom hosts still require an exact same-host landing.
+            // original host is Gitee; non-Gitee custom hosts still require an exact same-host landing.
             boolean sameHost = host.equals(landedHostLower);
             boolean giteeRedirect = isGiteeHost(host) && isGiteeHost(landedHostLower);
             if (landed == null || !"https".equalsIgnoreCase(landed.getProtocol())

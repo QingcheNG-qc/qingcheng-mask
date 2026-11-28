@@ -210,7 +210,7 @@ final class Shell {
                 ShizukuBridge.diagnostics());
     }
 
-    private static boolean uidOk(Result r) {
+    static boolean uidOk(Result r) {
         if (r == null || r.out == null) return false;
         String[] lines = r.out.split("\\n");
         for (String line : lines) {
