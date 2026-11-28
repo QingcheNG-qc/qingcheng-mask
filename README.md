@@ -3,8 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本次发布版本：`1.0.13`（versionCode 14，修复重复打开闪退 / 伪装首次解锁闪退 / 越狱模式识别，并全面扩充傲娇语气文案）
-- 上一版本：`1.0.12`（versionCode 13）
+- 本次发布版本：`1.0.14`（versionCode 15，修复云端模块下载被误判为「重定向到不可信来源」）
+- 上一版本：`1.0.13`（versionCode 14）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -127,15 +127,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-已发布产物：`qingcheng-mask-v1.0.13.apk`
+已发布产物：`qingcheng-mask-v1.0.14.apk`
 
-- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.13`
-- SHA-256：`f15b005e036cf28c84b7065a7d33bc34e23a66f9533b365c583bca08d6819669`
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.14`
+- SHA-256：`9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`
 - 大小：`14,036,089` 字节（约 13.39 MiB）
 - 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 
-上一版已发布产物：`qingcheng-mask-v1.0.12.apk`
+上一版已发布产物：`qingcheng-mask-v1.0.13.apk`
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.13`
+- SHA-256：`f15b005e036cf28c84b7065a7d33bc34e23a66f9533b365c583bca08d6819669`
+- 大小：`14,036,089` 字节
+
+更早版本已发布产物：`qingcheng-mask-v1.0.12.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.12`
 - SHA-256：`58a73515c796fd43aec9825913d2587f0d39a8a1fb849ef9e086894889eabf25`
@@ -157,7 +163,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
-### v1.0.13 变更（本次发布）
+### v1.0.14 变更（本次发布）
+
+1. **云端下载重定向修复**：Gitee Release 资源会 302 到 CDN 主机 `foruda.gitee.com`，旧代码要求重定向前后主机完全一致，导致所有云端模块都报「下载链接被重定向」。现在当原始主机是 `gitee.com` 或其子域时，允许落地在任意 Gitee 子域（仍强制 HTTPS）；自定义主机仍要求同主机落地。
+2. **更新 APK 不受影响**：应用更新下载已使用 Gitee 主机族校验，继续强制 HTTPS、精确资产名与半角 `SHA-256:` 校验。
+
+### v1.0.13 变更（已发布）
 
 1. **重复打开闪退**：`singleTask` 再次启动时 `onNewIntent()` 不再无条件重建界面；`switchTab()` 挂载缓存页面前先把它从旧父 View 摘下，消除「child already has a parent」崩溃。
 2. **伪装首次解锁闪退**：进入伪装页时清空页面缓存与导航引用并重置 tab；伪装开关改用同步落盘，解锁后重新构建主界面，不再复用挂在旧 stage 上的 View。

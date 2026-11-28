@@ -80,6 +80,12 @@ final class CloudManager {
         return base(c) + file;
     }
 
+    /** Official Gitee host or any of its subdomains (release assets land on foruda.gitee.com). */
+    private static boolean isGiteeHost(String host) {
+        if (host == null) return false;
+        return "gitee.com".equals(host) || host.endsWith(".gitee.com");
+    }
+
     static File download(Context c, FileDef def, Progress progress) throws Exception {
         if (!BUSY.compareAndSet(false, true)) {
             throw new Exception("已有云端模块正在下载，请稍后重试");
@@ -113,8 +119,15 @@ final class CloudManager {
             }
             URL landed = conn.getURL();
             String landedHost = landed == null ? "" : landed.getHost();
+            String landedHostLower = landedHost == null ? ""
+                    : landedHost.toLowerCase(Locale.ROOT);
+            // Gitee release assets always 302 to its CDN (foruda.gitee.com). Demanding the exact
+            // same host made every cloud module download fail. Accept any Gitee subdomain when the
+            // original host is Gitee; for custom hosts still require an exact same-host landing.
+            boolean sameHost = host.equals(landedHostLower);
+            boolean giteeRedirect = isGiteeHost(host) && isGiteeHost(landedHostLower);
             if (landed == null || !"https".equalsIgnoreCase(landed.getProtocol())
-                    || !host.equals(landedHost == null ? "" : landedHost.toLowerCase(Locale.ROOT))) {
+                    || !(sameHost || giteeRedirect)) {
                 throw new Exception("云端地址被重定向到不可信来源，已中止");
             }
             long total = conn.getContentLength();
