@@ -680,7 +680,8 @@ final class SettingsPage implements MainActivity.Page {
                         + "android17-6.18，未匹配则 fail-closed 回退 Boot 注入。\n\n"
                         + "隐藏：FuseHide / HMA-OSS / Zygisk Next / TrickyStore / KeyMint "
                         + "均依赖真实安装的模块；缺失会明确提示。Ommega 远程 TEE 转发是可选战术路径："
-                        + "只做本地状态校验，本 App 不连 relay、不写 token；与 TrickyStore / TEESimulator 互斥。",
+                        + "校验只读本地状态；App 不内置地址 / token、不联网；自动配置只写你填的值；"
+                        + "与 TrickyStore / TEESimulator 互斥。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
         card.addView(AppUi.text(a, "哼，别误会，只是刚好什么都会一点。才没有很厉害。",

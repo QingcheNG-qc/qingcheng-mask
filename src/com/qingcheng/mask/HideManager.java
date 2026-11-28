@@ -677,7 +677,8 @@ final class HideManager {
         OmState st = parseOm(r.out);
         if (!st.present) {
             return new StepResult(true, "跳过：未检测到 Ommega 配置。远程 TEE 转发需从官方 Releases "
-                    + "自行安装并设置 config 软链，本 App 不下载、不自动写 token/url", true);
+                    + "自行安装并设置 config 软链；本 App 不下载、不内置 token/url，"
+                    + "旁边的『自动配置』只写你填的值", true);
         }
         StringBuilder help = new StringBuilder();
         help.append("本地配置校验：软链 ").append(st.realOk ? "正确" : "错误（/data/adb/ommega/config 无效）")
@@ -711,16 +712,20 @@ final class HideManager {
      * keystore config path. It never opens a network connection and never touches boot images.
      */
     StepResult configureOmmega(String url, String token, String deviceId) {
-        if (url == null || !url.matches("^https?://[^\\s]+")) {
-            return new StepResult(false, "relay 地址必须以 http:// 或 https:// 开头，且不能带空格。");
+        if (url == null || !url.matches("^https://[^\\s]+")) {
+            return new StepResult(false, "relay 地址必须以 https:// 开头且不能带空格；"
+                    + "明文 http 会让 token 在网络上裸奔，本小姐不允许。");
         }
-        if (token == null || token.trim().isEmpty()) {
-            return new StepResult(false, "token 不能为空；请从你自己的 relay 控制台复制，App 不生成 token。");
+        if (token == null || token.isEmpty() || token.matches(".*[\\r\\n].*")) {
+            return new StepResult(false, "token 不能为空、也不能含换行；请原样从控制台复制，App 不会改你的 token。");
         }
         if (deviceId == null || !deviceId.matches("[A-Za-z0-9._-]+")) {
             return new StepResult(false, "设备号只能是字母、数字、点、下划线或短横线。");
         }
         String script = ""
+                + "URL=" + Shell.quote(url) + "\n"
+                + "TOKEN=" + Shell.quote(token) + "\n"
+                + "DEV=" + Shell.quote(deviceId) + "\n"
                 + "M=''\n"
                 + "for f in /data/adb/modules/*/module.prop; do\n"
                 + "  [ -f \"$f\" ] || continue\n"
@@ -732,22 +737,38 @@ final class HideManager {
                 + "mkdir -p /data/adb/ommega/ommegadata /data/misc/keystore/ommega || exit 1\n"
                 + "C=/data/adb/ommega/ommegadata/config\n"
                 + "[ -d \"$C\" ] && { echo 'config 意外是目录，未覆盖，请人工检查'; exit 1; }\n"
-                + "R=$(readlink -f \"$C\" 2>/dev/null)\n"
-                + "case \"$R\" in\n"
+                + "T=$(readlink -f \"$C\" 2>/dev/null)\n"
+                + "case \"$T\" in\n"
                 + "  /data/misc/keystore/ommega/*) : ;;\n"
                 + "  *)\n"
-                + "    if [ -e \"$C\" ] || [ -L \"$C\" ]; then\n"
-                + "      mv -f \"$C\" \"$C.bak.$(date +%s)\" 2>/dev/null || exit 1\n"
+                // A regular file at the symlink path holds real bytes: migrate it into the real
+                // keystore path before linking. Never discard existing config.
+                + "    if [ -f \"$C\" ] && [ ! -L \"$C\" ]; then\n"
+                + "      cp -a \"$C\" /data/misc/keystore/ommega/config || exit 1\n"
                 + "    fi\n"
+                + "    if [ -e \"$C\" ] || [ -L \"$C\" ]; then rm -f \"$C\" || exit 1; fi\n"
                 + "    ln -sfn /data/misc/keystore/ommega/config \"$C\" || exit 1\n"
+                + "    T=/data/misc/keystore/ommega/config\n"
                 + "    ;;\n"
                 + "esac\n"
-                + "printf 'remote: on\\nurl: %s\\ntoken: %s\\ndevice_id: %s\\n' "
-                + Shell.quote(url) + " " + Shell.quote(token) + " " + Shell.quote(deviceId)
-                + " > \"$C\" || exit 1\n"
-                + "chmod 600 \"$C\" 2>/dev/null || true\n"
-                + "echo \"已写入 $C（模块目录 $M）\"\n"
-                + "echo 'token 已写入但不在本页回显；本 App 没有联网。'\n";
+                + "[ -f \"$T\" ] || : > \"$T\" || exit 1\n"
+                // Back up the REAL file behind the symlink, not the symlink itself.
+                + "cp -a \"$T\" \"$T.bak.$(date +%s)\" || exit 1\n"
+                // Key-wise edit: only these four keys are replaced; tls_insecure / mode /
+                // timeouts / cert paths written by the user's own setup survive untouched.
+                + "sed -i '/^[[:space:]]*remote[[:space:]]*[:=]/d; "
+                + "/^[[:space:]]*url[[:space:]]*[:=]/d; "
+                + "/^[[:space:]]*token[[:space:]]*[:=]/d; "
+                + "/^[[:space:]]*device_id[[:space:]]*[:=]/d' \"$T\" || exit 1\n"
+                + "{\n"
+                + "  printf 'remote: on\\n'\n"
+                + "  printf 'url: %s\\n' \"$URL\"\n"
+                + "  printf 'token: %s\\n' \"$TOKEN\"\n"
+                + "  printf 'device_id: %s\\n' \"$DEV\"\n"
+                + "} >> \"$T\" || exit 1\n"
+                + "chmod 600 \"$T\" 2>/dev/null || true\n"
+                + "echo \"已按 key 更新 $T（真实文件已备份；软链 $C）\"\n"
+                + "echo 'tls_insecure / mode 等其他配置项已保留；token 不在本页回显，本 App 没有联网。'\n";
         Shell.Result r = Shell.run(script, 15000L);
         if (!r.ok()) return new StepResult(false, clean(r.out));
         // Re-read through the exact same parser the status page uses. No second definition of green.

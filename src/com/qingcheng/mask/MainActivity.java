@@ -1064,10 +1064,10 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(AppUi.dp(this, 18), AppUi.dp(this, 12),
                 AppUi.dp(this, 18), AppUi.dp(this, 8));
-        box.addView(AppUi.hint(this, "这三样都从你自己的 relay 控制台拿。可以先点『从剪切板填入』"
-                + "把控制台复制的三行导进来。App 不内置地址、不内置 token、不联网；点确定后本小姐只修软链、"
-                + "把值写进正确位置，再复查一遍。成功后会自动拷一份到剪切板当备份——token 会留在剪切板，"
-                + "用完记得清掉。"));
+        box.addView(AppUi.hint(this, "这三样都从你自己的 relay 控制台拿。地址只收 https"
+                + "（明文 http 会让 token 裸奔），token 原样写入、不帮你去空格。可以先点『从剪切板填入』"
+                + "把控制台复制的三行导进来，或点『复制三项』主动备份。App 不内置地址 / token、不联网；"
+                + "点确定后本小姐只按 key 改这四项，保留 tls_insecure 等其他配置，备份真文件后再复查。"));
 
         final EditText fUrl = new EditText(this);
         fUrl.setSingleLine(true);
@@ -1136,7 +1136,8 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         final String u = fUrl.getText().toString().trim();
-                        final String t = fToken.getText().toString().trim();
+                        // Never trim the token: a console-generated secret may be space-sensitive.
+                        final String t = fToken.getText().toString();
                         final String v = fDevice.getText().toString().trim();
                         runBg(new Runnable() {
                             @Override
@@ -1146,10 +1147,7 @@ public class MainActivity extends Activity {
                                 post(new Runnable() {
                                     @Override
                                     public void run() {
-                                        if (r.ok) {
-                                            copy("url: " + u + "\ntoken: " + t
-                                                    + "\ndevice_id: " + v);
-                                        }
+                                        refreshPage(2); // re-read status so new values show without a manual tap
                                         showText(r.ok ? "哼，配置写好啦" : "哼，没配上，笨蛋", r.log);
                                     }
                                 });

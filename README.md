@@ -130,7 +130,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 本地候选产物（未发布）：`qingcheng-mask-v1.0.17.apk`
 
-- SHA-256：`34f602357b41f1104732a25f8db6dc823d221349bc9f49533ade2d38470b3471`
+- SHA-256：`e33216c59b4485b8603db7b177ce6137199c3ce5091476956364af5a4fd1988b`
 - 大小：`14,060,665` 字节（约 13.41 MiB）
 - 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
@@ -200,10 +200,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 7. **HMA 多 profile**：按 `configVersion` 选最新配置目录，不再取第一个残留目录；隐藏目标仍固定为 `DetectCatalog.APPS` + `HIDE_MANAGERS`，含倾城自身；自定义目标会写入合并后的 JSON。
 8. **「工作中」判定修正**：`ownKernelRoot` 不再只认 ksud 版本探针，4 系 kpimg 的 `apd -V` 跑通同样算自有内核 Root；「工作中」三项条件（镜像已装 + 自有内核 Root + 无已知管理器）仍必须同时成立，安装标记改用 `commit()` 防止刷完立刻重启丢失。
 9. **修补与分区绑定**：`PatchCheck` 改为 `blocked` / `unknown` 三态，工具看不懂格式不再伪装成已修补；`boot/init_boot` 要 `ANDROID!`、`vendor_boot` 要 `VNDRBOOT`，输出写 `.qc-binding` 绑定分区与哈希；非活动槽不标记内核 Root。
-10. **版本与资产守卫**：versionCode 17 → 18 / versionName 1.0.16 → 1.0.17；APK SHA-256 守卫更新为 `34f602357b41f1104732a25f8db6dc823d221349bc9f49533ade2d38470b3471`。签名方案与证书不变，固定四页导航、模块双标签、模式自动检测和隐身字母密码策略不变。
-11. **Ommega / 远程 TEE 转发状态门（可选战术路径）**：状态页新增「远程 TEE 转发」条目，只读 `/data/adb/ommega/ommegadata/config`（软链必须指向 `/data/misc/keystore/ommega`）与本地 status；要求 `remote: on`、url/token/device_id 齐全、B 端在线，且读到 securityLevel=TrustedEnvironment/StrongBox、链根 Google、无 revoked、challenge 绑定才判绿，token 不回显。本 App 不连接 relay、不写 token/url，远程模块须从官方 Releases 自取、云端仓库不含 Ommega；B 端必须 BL locked + TEE 有效。检测到**已实证**的 Ommega（配置 + 在线 B 端 + 链字段齐全）时 TrickyStore / TEESimulator / oh_my_keymint 标互斥并降级为 FAIL；B 端掉线或读不到链实证时本地密钥链继续接管，不会三套全空。
+10. **版本与资产守卫**：versionCode 17 → 18 / versionName 1.0.16 → 1.0.17；APK SHA-256 守卫更新为 `e33216c59b4485b8603db7b177ce6137199c3ce5091476956364af5a4fd1988b`。签名方案与证书不变，固定四页导航、模块双标签、模式自动检测和隐身字母密码策略不变。
+11. **Ommega / 远程 TEE 转发状态门（可选战术路径）**：状态页新增「远程 TEE 转发」条目，只读 `/data/adb/ommega/ommegadata/config`（软链必须指向 `/data/misc/keystore/ommega`）与本地 status；要求 `remote: on`、url/token/device_id 齐全、B 端在线，且读到 securityLevel=TrustedEnvironment/StrongBox、链根 Google、无 revoked、challenge 绑定才判绿，token 不回显。本 App 不连接 relay、不内置 token/url；『自动配置』只写用户填的值，远程模块须从官方 Releases 自取、云端仓库不含 Ommega；B 端必须 BL locked + TEE 有效。检测到**已实证**的 Ommega（配置 + 在线 B 端 + 链字段齐全）时 TrickyStore / TEESimulator / oh_my_keymint 标互斥并降级为 FAIL；B 端掉线或读不到链实证时本地密钥链继续接管，不会三套全空。
 12. **present 真相源统一 + 一键隐藏计数修正**：状态脚本、`detect()`、`applyAll()`、`applyStep()` 共用同一份 `OmState` 解析；只有完整实证门（不是仅 `module.prop` 命中、也不是仅配置语法正确）才触发互斥跳过。「模块已装但配置未生效」或「B 端掉线」都不再把必做步骤砍成 4 项、也不再把三套 keystore 全空报成成功；结果 tail 明写「必做 N/N 只代表基础隐藏链执行完毕，不等于 RKA 已通」。Ommega 未装 / 未配好只跳过不计失败；只读校验单独 ok 不触发 pendingReboot。PathHide / UmountPATH 从 `module.prop` 的 `id` 运行时发现 Ommega 目录（不猜 `ommega_a`）；本地 status 取 mtime 最新文件，grep 加行首锚点并排除 `not_bound` 等否定值；`revoked` 允许行尾注释（`revoked=false # 无吊销` 不再误判成未实证）。
-13. **Ommega 小白入口 + 本地自动配置**：第 7 张卡新增「官方下载页」「复制链接」「自动配置」三个按钮。点下载页会把官方 Releases 链接自动复制到剪切板并跳转浏览器，打不开可直接粘贴；「自动配置」弹出地址 / token / 设备号三项，支持「从剪切板填入」（认 `key: value`、`key=value` 和裸 URL）、「复制三项」，写入前校验格式。写入逻辑只做本地事：按 `module.prop` 的 `id` 找到真实模块目录、必要时把 `config` 软链修到 `/data/misc/keystore/ommega/config`（旧文件先备份）、用 Root 把你填的三项写进去并回读复查。**App 不内置地址、不内置 token、不写死公钥、不连 relay、不碰 boot**；token 写完会自动拷一份到剪切板当备份并提示及时清除。该入口属用户主动配置，不改变一键隐藏第 7 步只读校验的语义。
+13. **Ommega 小白入口 + 本地自动配置**：第 7 张卡新增「官方下载页」「复制链接」「自动配置」三个按钮。点下载页会把官方 Releases 链接自动复制到剪切板并跳转浏览器，打不开可直接粘贴；「自动配置」弹出地址 / token / 设备号三项，支持「从剪切板填入」（认 `key: value`、`key=value` 和裸 URL）、「复制三项」，写入前校验格式。写入逻辑只做本地事：按 `module.prop` 的 `id` 找到真实模块目录、必要时把 `config` 软链修到 `/data/misc/keystore/ommega/config`（旧普通文件先迁到真路径）、先备份**软链指向的真文件**，再按 key 只替换 remote/url/token/device_id，保留 `tls_insecure` / `mode` / 超时等其他配置；地址强限 https、token 原样不 trim，写完自动刷新状态页。**App 不内置地址、不内置 token、不写死公钥、不连 relay、不碰 boot**；不再自动把 token 拷进剪切板，需要时点『复制三项』主动备份。本轮同时修掉整文件覆盖、误备份软链本身、成功后自动复制 token 三处口子；该入口属用户主动配置，不改变一键隐藏第 7 步只读校验的语义。
+14. **自动配置写入安全收口**：不再整文件覆盖 config，改为按 key 删除后追加，保留 `tls_insecure` / `mode` / 超时等其他配置；备份 `readlink -f` 得到的真文件而非软链本身，旧普通文件先迁到真路径再建软链；relay 地址强制 https，token 原样写入不 trim；写完自动刷新状态页，去掉成功后自动复制 token 到剪切板（改为主动点『复制三项』）。设置页 / 隐藏页 / 第 7 步文案统一为「App 不内置地址 / token、不联网；自动配置只写你填的值」。
 
 ### v1.0.16 变更（已发布）
 

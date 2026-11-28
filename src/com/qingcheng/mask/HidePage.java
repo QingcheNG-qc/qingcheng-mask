@@ -320,7 +320,8 @@ final class HidePage implements MainActivity.Page {
                 + "• KeyMint / 隐藏 BL：启动状态与可见属性伪装，本机 TEE 真值不可改\n"
                 + "• Ommega 远程 TEE 转发（可选）：从官方 Releases 自取，读 "
                 + "/data/adb/ommega/ommegadata/config（软链到 /data/misc/keystore/ommega）；"
-                + "本 App 只做本地校验、不连 relay；B 端需 BL locked + TEE 有效；"
+                + "App 不内置地址 / token、不联网；自动配置只写你填的值；"
+                + "B 端需 BL locked + TEE 有效；"
                 + "与 TrickyStore / TEESimulator / oh_my_keymint 互斥\n\n"
                 + "所有隐藏都依赖设备上真实存在的内核后端与模块；倾城不伪造内核，也不内置漏洞利用。";
         card.addView(AppUi.text(a, text, 10f, AppUi.MUTED, false),
