@@ -127,8 +127,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-待发布产物：`qingcheng-mask-v1.0.10.apk`
+已发布产物：`qingcheng-mask-v1.0.10.apk`
 
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.10`
 - SHA-256：`cefde87de66e1c777373e9a89491ddbdeb7cfbe3b75ce91069698f6879a3dfe1`
 - 大小：`10,206,180` 字节（约 9.73 MiB）
 - 签名：V1 + V2 only；V3 已关闭。KernelSU-Next 内核的 `check_v2_signature()` 只接受签名块 pair `0x7109871A` 与 `0x42726577`，v1.0.9 因带 V3 pair `0xF05368C0` 未被内核承认。
@@ -136,7 +137,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
-### v1.0.10 变更（待发布）
+### v1.0.10 变更（已发布）
 
 1. **Manager 验签修复**：正式 APK 改为 V1 + V2 only，构建期断言签名块 pair 只含 `0x7109871A` / `0x42726577`，V3 关闭；`libksud.so` 的 manager Activity 字符串改为 `com.qingcheng.mask.ui.MainActivity`，Manifest 增加同名 alias。
 2. **模式优先级修正**：DF / GhostLock / GhostKey / DFRoot 的工具痕迹或本次会话实际执行的外部 su/ksud，以及真实 Stellar / Shizuku Binder Root，统一优先于「已安装 KSU/Magisk/APatch 管理器」标签；拿到外部 Root 时显示「越狱模式」，不再被误判为「寄生模式」。

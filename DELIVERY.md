@@ -2,7 +2,8 @@
 
 ## 产物
 
-- 本次发布候选 APK：`qingcheng-mask-v1.0.10.apk`（唯一可发布文件）
+- 本次发布 APK：`qingcheng-mask-v1.0.10.apk`（唯一可发布文件）
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.10`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
 - 本次发布版本：`1.0.10`（versionCode 11），minSdk 24 / targetSdk 34
 - 本次发布 SHA-256：`cefde87de66e1c777373e9a89491ddbdeb7cfbe3b75ce91069698f6879a3dfe1`
