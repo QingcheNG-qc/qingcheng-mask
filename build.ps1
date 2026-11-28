@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.9.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.10.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.9.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.10.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,22 +34,22 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="10"') {
-    throw 'AndroidManifest.xml versionCode must be 10 for this release'
+if ($manifest -notmatch 'android:versionCode="11"') {
+    throw 'AndroidManifest.xml versionCode must be 11 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.9"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.9 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.10"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.10 for this release'
 }
-if ($Out -notmatch '1\.0\.9') {
-    throw 'output APK name must contain the release version 1.0.9'
+if ($Out -ne 'qingcheng-mask-v1.0.10.apk') {
+    throw 'output APK name must be exactly qingcheng-mask-v1.0.10.apk for this release'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Encoding UTF8 -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.9"') {
-    throw 'UpdateManager.VERSION must be 1.0.9'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.10"') {
+    throw 'UpdateManager.VERSION must be 1.0.10'
 }
 $settingsSrc = Get-Content "$root\src\com\qingcheng\mask\SettingsPage.java" -Encoding UTF8 -Raw
-if ($settingsSrc -notmatch 'versionCode 10') {
-    throw 'SettingsPage about text must say versionCode 10'
+if ($settingsSrc -notmatch 'versionCode 11') {
+    throw 'SettingsPage about text must say versionCode 11'
 }
 if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
     throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'
@@ -75,6 +75,8 @@ if ($assetFiles -notcontains 'notice.txt') {
 $requiredPatchAssets = @(
     'patch/kpimg',
     'patch/kpimg.version',
+    'fonts/qc_cute.ttf',
+    'fonts/OFL.txt',
     'patch/kernelsu/aarch64_android12-5.10_kernelsu.ko',
     'patch/kernelsu/aarch64_android13-5.10_kernelsu.ko',
     'patch/kernelsu/aarch64_android13-5.15_kernelsu.ko',
@@ -89,7 +91,15 @@ foreach ($r in $requiredPatchAssets) {
 }
 
 $expectedAssetHashes = @{
+    'notice.txt' = '4a81cca21e5f40ba53e05ca037b69c15ce7bea8e915e237d9de0f31d53fc44c6'
+    'patch/boot_extract.sh' = 'e2d58f11af1d3820f97272621e675551662ac45cfb0f8074f5161da6e4bc95c7'
+    'patch/boot_patch.sh' = 'f9c57f725d1cebaffcd083945bb8f58456e4788d3604ea81b6c3843c7565c7a6'
+    'patch/boot_unpatch.sh' = '6c43728e5037665ad1e1d9c68375f4f14ab7ce6cefa3137c7dd0dda93ca8d6c2'
+    'patch/util_functions.sh' = '24be6a7483350212c23326761a22c5f3329fe2b51fcebc247a7fb7eef3d03979'
     'patch/kpimg' = '7a7aa4b930d1a9d684cbb426a3999f75cb2e2cead26673dcbbc5f70871f01141'
+    'patch/kpimg.version' = '6f526d896102934f3e682b8f1f8713a8544dc2427b723981bdafcf524ed877d6'
+    'fonts/OFL.txt' = '538078469839b4a2e7ad22bef4ebe41681a4e53749bb2a072144024f1d6d703d'
+    'fonts/qc_cute.ttf' = '812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d'
     'patch/kernelsu/aarch64_android12-5.10_kernelsu.ko' = 'bbc984b3a1be99dc21d2acc024bcb1eb2c1fb437fe70bc15e7d8364cd77ed397'
     'patch/kernelsu/aarch64_android13-5.10_kernelsu.ko' = '9177f08b610af064199d8df7add047132755baffc6189d0e52c40f57db5f7635'
     'patch/kernelsu/aarch64_android13-5.15_kernelsu.ko' = '0ca105224e6d5204fbe21ea4e065436d8fcb9b0eb6c74d262c4885a44160fb83'
@@ -104,6 +114,10 @@ foreach ($rel in $expectedAssetHashes.Keys) {
     $actual = (Get-FileHash -Algorithm SHA256 $p).Hash.ToLowerInvariant()
     if ($actual -ne $expectedAssetHashes[$rel]) { throw "asset hash mismatch: $rel" }
 }
+$bgRel = 'res/drawable-nodpi/mask_page_bg.jpg'
+$bgHash = 'ee7500e897387645160686b64f18f318b2073ccf2e0d82dd9d7106b45d3835a6'
+$bgActual = (Get-FileHash -Algorithm SHA256 (Join-Path $root ($bgRel.Replace('/', '\')))).Hash.ToLowerInvariant()
+if ($bgActual -ne $bgHash) { throw "asset hash mismatch: $bgRel" }
 
 # Native patch tools must be bundled for arm64.
 $kptools = Join-Path $root 'lib\arm64-v8a\libkptools.so'
@@ -115,8 +129,8 @@ if ((Get-FileHash -Algorithm SHA256 $kptools).Hash.ToLowerInvariant() -ne
     throw 'libkptools.so must be the enhanced KernelPatch 0.13.9 tool'
 }
 if ((Get-FileHash -Algorithm SHA256 $ksud).Hash.ToLowerInvariant() -ne
-    'af0523268a706d155ac7737617a346d5e97c43007312723cece3e5fa099a5cae') {
-    throw 'libksud.so must be the v1.0.9 KernelSU-Next ksud with embedded KMI modules rebuilt for the Qingcheng certificate'
+    '5114fd945752b6e22a74761053dc314173f85992d7694de68384186dc890f2e4') {
+    throw 'libksud.so must be the KernelSU-Next ksud with Qingcheng KMI modules and the Qingcheng manager activity'
 }
 $managerHash = 'fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2'
 foreach ($f in (Get-ChildItem (Join-Path $assetRoot 'patch\kernelsu') -Filter *.ko)) {
@@ -215,6 +229,10 @@ foreach ($tool in $nativeTools) {
     $s.Dispose()
     Write-Host ("    + {0}" -f $tool.Name)
 }
+# ZipEntry timestamps are part of the signed bytes. Normalize every entry (including aapt2's)
+# to the ZIP epoch so repeated builds from identical inputs produce the same APK hash.
+$zipTime = New-Object DateTime 1980, 1, 1, 0, 0, 0, ([DateTimeKind]::Utc)
+foreach ($entry in $zip.Entries) { $entry.LastWriteTime = $zipTime }
 $zip.Dispose()
 
 Write-Host '==> zipalign'
@@ -232,7 +250,7 @@ if ($keyInfo -notmatch 'FA:2F:94:DA:F2:24:3E:43:5D:97:34:31:1F:45:4B:59:46:1E:B7
     throw 'keystore certificate changed unexpectedly'
 }
 
-Write-Host '==> apksigner (V1 + V2 + V3)'
+Write-Host '==> apksigner (V1 + V2 only; V3 breaks KernelSU manager verification)'
 $final = Join-Path $root $Out
 Remove-Item -LiteralPath $final -Force -ErrorAction SilentlyContinue
 & $java -jar "$bt\lib\apksigner.jar" sign `
@@ -241,24 +259,75 @@ Remove-Item -LiteralPath $final -Force -ErrorAction SilentlyContinue
     --min-sdk-version 24 `
     --v1-signing-enabled true `
     --v2-signing-enabled true `
-    --v3-signing-enabled true `
+    --v3-signing-enabled false `
     --v4-signing-enabled false `
     --out $final "$obj\aligned.apk"
 if ($LASTEXITCODE -ne 0) { throw 'apksigner failed' }
 
-# minSdk 23 is deliberate: with 24 apksigner only reports the schemes applicable to 24 and
-# v1 would read as false. We want all three schemes proven here.
+# KernelSU (including KSU-Next v3.4.2) verifies the manager by walking the APK signing block
+# and rejects ANY pair id other than V2 (0x7109871a) and verity padding (0x42726577).
+# A V3 pair (0xf05368c0) makes isManager() fail, so the kernel never crowns Qingcheng and
+# DF/GhostLock late-load can never hand Root to this app. Check the actual pair ids here.
+function Get-SigningBlockIds([string]$apk) {
+    $bytes = [IO.File]::ReadAllBytes($apk)
+    $len = $bytes.Length
+    $eocd = -1
+    for ($i = $len - 22; $i -ge [Math]::Max(0, $len - 65557); $i--) {
+        if ($bytes[$i] -eq 0x50 -and $bytes[$i + 1] -eq 0x4b -and
+            $bytes[$i + 2] -eq 0x05 -and $bytes[$i + 3] -eq 0x06) { $eocd = $i; break }
+    }
+    if ($eocd -lt 0) { throw 'APK EOCD not found' }
+    $cdOffset = [BitConverter]::ToUInt32($bytes, $eocd + 16)
+    $blockSize = [BitConverter]::ToUInt64($bytes, [int]($cdOffset - 24))
+    $magic = [Text.Encoding]::ASCII.GetString($bytes, [int]($cdOffset - 16), 16)
+    if ($magic -ne 'APK Sig Block 42') { throw 'APK signing block magic not found' }
+    $pos = [int]($cdOffset - $blockSize)
+    $end = [int]($cdOffset - 24)
+    $ids = @()
+    while ($pos -lt $end) {
+        $pairSize = [BitConverter]::ToUInt64($bytes, $pos)
+        if ($pairSize -lt 4) { throw 'malformed APK signing block pair' }
+        $pos += 8
+        $id = [BitConverter]::ToUInt32($bytes, $pos)
+        $ids += ('0x{0:X8}' -f $id)
+        $pos += [int]$pairSize
+    }
+    return $ids
+}
+$pairIds = Get-SigningBlockIds $final
+Write-Host ('signing block pairs: ' + ($pairIds -join ', '))
+foreach ($id in $pairIds) {
+    if ($id -ne '0x7109871A' -and $id -ne '0x42726577') {
+        throw "APK signing block contains KSU-incompatible pair $id; V3 must stay disabled"
+    }
+}
+if (@($pairIds | Where-Object { $_ -eq '0x7109871A' }).Count -ne 1) {
+    throw 'APK must contain exactly one V2 signing block for KSU manager verification'
+}
+
+# minSdk 23 makes apksigner report every applicable scheme: prove V1/V2 and assert V3 absent.
 $certs = & $java -jar "$bt\lib\apksigner.jar" verify --verbose --print-certs --min-sdk-version 23 $final 2>&1
 $verifyExit = $LASTEXITCODE
 $certs | Select-String -Pattern 'Verified using|SHA-256 digest' | ForEach-Object { Write-Host $_.Line.Trim() }
 if ($verifyExit -ne 0) { throw 'apksigner verify failed' }
 $certText = $certs | Out-String
-foreach ($scheme in @('v1', 'v2', 'v3')) {
+foreach ($scheme in @('v1', 'v2')) {
     if ($certText -notmatch ("Verified using $scheme scheme .*: true")) {
         throw "apksigner did not verify signing scheme $scheme"
     }
 }
+if ($certText -match 'Verified using v3 scheme .*: true') {
+    throw 'V3 signature must stay disabled: KernelSU rejects a manager APK with a V3 block'
+}
 if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unexpectedly' }
+
+# The published Release body must carry this exact digest. Rebuilding with changed sources must
+# update this guard, README.md, DELIVERY.md and the Release body together before publishing.
+$expectedApkHash = 'cefde87de66e1c777373e9a89491ddbdeb7cfbe3b75ce91069698f6879a3dfe1'
+$actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
+if ($actualApkHash -ne $expectedApkHash) {
+    throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"
+}
 
 Write-Host ''
 Write-Host ("DONE  ->  {0}  ({1:N1} KB)" -f $final, ((Get-Item $final).Length / 1KB))

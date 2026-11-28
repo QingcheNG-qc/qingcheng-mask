@@ -3,41 +3,58 @@ package com.qingcheng.mask;
 import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.content.res.Resources;
+import android.graphics.Color;
+import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
+import android.widget.CompoundButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.CompoundButton;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** Shared dark "Qingcheng" visual language. */
+/**
+ * Shared light "猫羽雫" visual language: white glass cards over the supplied cat background.
+ * Purple was replaced by translucent blue/pink glass so the wallpaper stays visible.
+ */
 final class AppUi {
 
-    static final int BG = 0xFF0B0B12;
-    static final int SURFACE = 0xFF15151F;
-    static final int SURFACE_SOFT = 0xFF1D1D29;
-    static final int LINE = 0xFF2A2A3A;
-    static final int TEXT = 0xFFF2F0F7;
-    static final int MUTED = 0xFF9A97AA;
-    static final int FAINT = 0xFF6D6A7C;
-    static final int ACCENT = 0xFFC7A6FF;
-    static final int ACCENT_DEEP = 0xFF8B5CF6;
-    static final int ACCENT_TINT = 0xFF2A2140;
-    static final int PINK = 0xFFF0A6CA;
-    static final int OK = 0xFF6EE7B7;
-    static final int OK_TINT = 0xFF16342B;
-    static final int WARN = 0xFFFBBF24;
-    static final int WARN_TINT = 0xFF3A2E14;
-    static final int DANGER = 0xFFFB7185;
-    static final int DANGER_TINT = 0xFF3B1B24;
-    static final int RIPPLE = 0x33FFFFFF;
+    /** Light paper background; the real wallpaper is drawn by {@link #background(View)}. */
+    static final int BG = 0xFFF7F4F8;
+    /** 85% white glass. */
+    static final int SURFACE = 0xD9FFFFFF;
+    /** 92% white glass for nested rows. */
+    static final int SURFACE_SOFT = 0xEBFFFFFF;
+    /** Hairline blue-grey outline, not a dark divider. */
+    static final int LINE = 0x2A6B7FA6;
+    static final int TEXT = 0xFF302A38;
+    static final int MUTED = 0xFF6E6576;
+    static final int FAINT = 0xFF9A92A2;
+    /** Soft cat-blue, derived from the MIUI theme's #95d1ff accent. */
+    static final int ACCENT = 0xFF6288CC;
+    static final int ACCENT_DEEP = 0xFF3F5FA8;
+    static final int ACCENT_TINT = 0x1A6288CC;
+    static final int OK = 0xFF237C66;
+    static final int OK_TINT = 0x1A237C66;
+    static final int WARN = 0xFFC4881F;
+    static final int WARN_TINT = 0x1AC4881F;
+    static final int DANGER = 0xFFDE5C72;
+    static final int DANGER_TINT = 0x1ADE5C72;
+    static final int RIPPLE = 0x1A3F5FA8;
+
+    private static boolean fontTried;
+    private static Typeface cuteRegular;
+    private static Typeface cuteBold;
 
     private AppUi() {
     }
@@ -52,10 +69,30 @@ final class AppUi {
 
     static void applyBars(Activity a) {
         Window w = a.getWindow();
-        w.setStatusBarColor(BG);
-        w.setNavigationBarColor(BG);
-        int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+        w.setStatusBarColor(Color.TRANSPARENT);
+        // API 24/25 ignore LIGHT_NAVIGATION_BAR; a near-white nav bar would hide white icons.
+        w.setNavigationBarColor(Build.VERSION.SDK_INT >= 26
+                ? Color.TRANSPARENT : 0xFF303040);
+        int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+        if (Build.VERSION.SDK_INT >= 23) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         w.getDecorView().setSystemUiVisibility(flags);
+    }
+
+    /** Stretch the bundled cat wallpaper behind a root view without adding another ImageView. */
+    static void background(View v) {
+        Resources res = v.getResources();
+        Drawable d = res.getDrawable(R.drawable.mask_page_bg, null);
+        if (d instanceof BitmapDrawable) {
+            BitmapDrawable bd = (BitmapDrawable) d;
+            bd.setGravity(Gravity.FILL);
+            bd.setTileModeX(Shader.TileMode.CLAMP);
+            bd.setTileModeY(Shader.TileMode.CLAMP);
+        }
+        // A soft white scrim keeps the dark light-theme text readable on every page.
+        GradientDrawable veil = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x33FFFFFF, 0x23FFFFFF, 0x3DFFFFFF});
+        v.setBackground(new LayerDrawable(new Drawable[]{d, veil}));
     }
 
     static GradientDrawable solid(Context c, int color, float radius, int border) {
@@ -73,6 +110,10 @@ final class AppUi {
         return d;
     }
 
+    static GradientDrawable glass(Context c, float radius, int border) {
+        return gradient(c, new int[]{0xE6FFFFFF, 0xB8ECF5FF}, radius, border);
+    }
+
     static GradientDrawable pillBg(Context c, int color, float radius) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
@@ -85,26 +126,41 @@ final class AppUi {
                 solid(c, fill, radius, border), null);
     }
 
+    /** Rounded, slightly playful CJK face shipped in assets/fonts/qc_cute.ttf. */
+    private static Typeface font(Context c, boolean bold) {
+        if (!fontTried) {
+            fontTried = true;
+            try {
+                cuteRegular = Typeface.createFromAsset(c.getAssets(), "fonts/qc_cute.ttf");
+            } catch (Exception ignored) {
+                cuteRegular = null;
+            }
+            if (cuteRegular == null) cuteRegular = Typeface.DEFAULT;
+            cuteBold = Typeface.create(cuteRegular, Typeface.BOLD);
+        }
+        return bold ? cuteBold : cuteRegular;
+    }
+
     static TextView text(Context c, CharSequence s, float size, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(size);
         t.setTextColor(color);
         t.setIncludeFontPadding(false);
-        t.setLineSpacing(dp(c, 2), 1f);
-        t.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", 0));
+        t.setLineSpacing(dp(c, 3), 1f);
+        t.setTypeface(font(c, bold));
         return t;
     }
 
     static TextView title(Context c, CharSequence s) {
-        TextView t = text(c, s, 23f, TEXT, true);
+        TextView t = text(c, s, 25f, TEXT, true);
         t.setLetterSpacing(0.01f);
         return t;
     }
 
     static TextView section(Context c, CharSequence s) {
-        TextView t = text(c, s, 12f, MUTED, true);
-        t.setLetterSpacing(0.08f);
+        TextView t = text(c, s, 12.5f, ACCENT_DEEP, true);
+        t.setLetterSpacing(0.06f);
         return t;
     }
 
@@ -113,19 +169,19 @@ final class AppUi {
     }
 
     static TextView pill(Context c, CharSequence s, int fg, int bg) {
-        TextView t = text(c, s, 10f, fg, true);
+        TextView t = text(c, s, 10.5f, fg, true);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(c, 9), dp(c, 4), dp(c, 9), dp(c, 4));
+        t.setPadding(dp(c, 10), dp(c, 4), dp(c, 10), dp(c, 4));
         t.setBackground(pillBg(c, bg, 20));
         return t;
     }
 
     static TextView action(Context c, CharSequence s, boolean primary) {
-        TextView t = text(c, s, 13f, primary ? 0xFF171020 : TEXT, true);
+        TextView t = text(c, s, 13.5f, primary ? Color.WHITE : TEXT, true);
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(c, 44));
         t.setPadding(dp(c, 16), dp(c, 5), dp(c, 16), dp(c, 5));
-        t.setBackground(ripple(c, primary ? ACCENT : SURFACE_SOFT, 14,
+        t.setBackground(ripple(c, primary ? ACCENT_DEEP : SURFACE_SOFT, 14,
                 primary ? 0 : LINE, RIPPLE));
         t.setClickable(true);
         t.setFocusable(true);
@@ -134,7 +190,9 @@ final class AppUi {
     }
 
     static TextView smallAction(Context c, CharSequence s, int color) {
-        TextView t = text(c, s, 12f, color, true);
+        // Keep small text on glass above 4.5:1; ACCENT is reserved for tinted fills/icons.
+        int fg = color == ACCENT ? ACCENT_DEEP : color;
+        TextView t = text(c, s, 12.5f, fg, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 11), dp(c, 6), dp(c, 11), dp(c, 6));
         t.setBackground(ripple(c, SURFACE_SOFT, 12, LINE, RIPPLE));
@@ -144,7 +202,7 @@ final class AppUi {
     }
 
     static TextView ghost(Context c, CharSequence s) {
-        TextView t = text(c, s, 12f, ACCENT, true);
+        TextView t = text(c, s, 12.5f, ACCENT_DEEP, true);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(dp(c, 2), dp(c, 7), dp(c, 2), dp(c, 7));
         t.setClickable(true);
@@ -152,17 +210,29 @@ final class AppUi {
         return t;
     }
 
-    /** KSU-style settings row: label + description on the left, real Switch on the right. */
-    static LinearLayout toggleRow(Context c, CharSequence label, CharSequence sub,
-                                  boolean checked, CompoundButton.OnCheckedChangeListener listener) {
+    /** A settings row with a leading BL-availability badge and a real Switch. */
+    static LinearLayout taggedToggleRow(Context c, CharSequence label, CharSequence sub,
+                                        CharSequence badge, int badgeFg, int badgeBg,
+                                        boolean checked, CompoundButton.OnCheckedChangeListener listener) {
         LinearLayout row = row(c);
         row.setPadding(0, dp(c, 6), 0, dp(c, 6));
         LinearLayout col = column(c);
-        col.addView(text(c, label, 13f, TEXT, true));
-        if (sub != null && sub.length() > 0) {
-            col.addView(text(c, sub, 10f, FAINT, false),
+        LinearLayout head = row(c);
+        TextView labelView = text(c, label, 13.5f, TEXT, true);
+        labelView.setSingleLine(true);
+        labelView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        head.addView(labelView, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (badge != null && badge.length() > 0) {
+            head.addView(pill(c, badge, badgeFg, badgeBg),
                     margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT, 0, dp(c, 2), 0, 0));
+                            LinearLayout.LayoutParams.WRAP_CONTENT, dp(c, 8), 0, 0, 0));
+        }
+        col.addView(head);
+        if (sub != null && sub.length() > 0) {
+            col.addView(text(c, sub, 10.5f, MUTED, false),
+                    margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 0, dp(c, 3), 0, 0));
         }
         row.addView(col, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -178,8 +248,9 @@ final class AppUi {
     static LinearLayout card(Context c) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(c, 17), dp(c, 16), dp(c, 17), dp(c, 16));
-        box.setBackground(solid(c, SURFACE, 20, LINE));
+        box.setPadding(dp(c, 18), dp(c, 17), dp(c, 18), dp(c, 17));
+        box.setBackground(glass(c, 22, LINE));
+        if (Build.VERSION.SDK_INT >= 21) box.setElevation(dp(c, 3));
         return box;
     }
 

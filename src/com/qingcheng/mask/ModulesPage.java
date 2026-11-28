@@ -76,7 +76,7 @@ final class ModulesPage implements MainActivity.Page {
         LinearLayout titles = AppUi.column(a);
         titles.addView(AppUi.title(a, "模块 / 内核级"));
         TextView sub = AppUi.text(a, "MAGISK / KERNELSU / APATCH · 统一模块后端", 9f,
-                AppUi.ACCENT, true);
+                AppUi.ACCENT_DEEP, true);
         sub.setLetterSpacing(0.08f);
         titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));

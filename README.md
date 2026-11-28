@@ -3,7 +3,7 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本次发布版本：`1.0.9`（versionCode 10，KSU 资产信任倾城 + Binder 回退）
+- 本次发布版本：`1.0.10`（versionCode 11，KSU 验签修复 + 模式优先级 + 浅色玻璃 UI）
 - 上一版本：`1.0.8`（versionCode 9）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
@@ -25,7 +25,7 @@
 
 ### 四个主页面
 
-1. **面具** —— KSU 风格首页，使用专属 JPG 背景图（仅此页，不影响图标和其他页面）。顶部状态卡点击进入，包含：
+1. **面具** —— KSU 风格首页，使用全局浅色猫系背景图 + 半透明玻璃卡片（不影响桌面图标）。顶部状态卡点击进入，包含：
    1. 选择并修补一个文件
    2. 直接安装
    3. 安装到其他槽位
@@ -90,7 +90,7 @@
 
 - 启动 App 时后台静默查询 Gitee 发布页（`releases/latest`），仅在发现更高版本时弹窗；同一版本 24 小时内不重复提醒，离线时不影响正常使用。
 - 设置页底部也有「检查更新」按钮，可手动查询并立即下载安装。
-- 下载走 HTTPS，限制 200 MB 上限，校验 APK 魔数，并与发布说明中的 `SHA-256:` 行比对（发布新版本时务必同步更新该哈希）；安装使用应用内 `content://` Provider，兼容 Android 7+。Android 8+ 需先授权「安装未知应用」。
+- 下载只接受 `gitee.com` / `*.gitee.com` 的 HTTPS 地址（含重定向后的最终地址），限制 200 MB 上限，只接受与 tag 对应的 `qingcheng-mask-v<版本>.apk`，校验 APK 魔数并与发布说明中**半角** `SHA-256:` 行的哈希比对（发布新版本时务必同步更新该哈希）；安装使用应用内 `content://` Provider，兼容 Android 7+。Android 8+ 需先授权「安装未知应用」。
 - 升级安装时系统仍会校验签名，证书 SHA-256 必须一致，否则无法覆盖安装。
 
 ### v1.0.5 外部提权工具协议兼容
@@ -127,19 +127,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-待发布产物：`qingcheng-mask-v1.0.9.apk`
+待发布产物：`qingcheng-mask-v1.0.10.apk`
 
-- SHA-256：`AC560C4AF8C4957697467844AD6355DA99F24D8CEEE3FD478B3116A1203C8C9C`
-- 大小：`9,087,836` 字节（约 8.67 MiB）
-- 签名：V1 / V2 / V3 全部通过，证书 SHA-256 与已发布版本一致
-- 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
+- SHA-256：`cefde87de66e1c777373e9a89491ddbdeb7cfbe3b75ce91069698f6879a3dfe1`
+- 大小：`10,206,180` 字节（约 9.73 MiB）
+- 签名：V1 + V2 only；V3 已关闭。KernelSU-Next 内核的 `check_v2_signature()` 只接受签名块 pair `0x7109871A` 与 `0x42726577`，v1.0.9 因带 V3 pair `0xF05368C0` 未被内核承认。
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
+- 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
-### v1.0.9 变更（待发布）
+### v1.0.10 变更（待发布）
 
-1. KSU 资产链修补：8 个外部 `kernelsu.ko` 与 `libksud.so` 内置 8 个 KMI `.ko` 的 `EXPECTED_HASH` 全部替换为倾城证书 SHA-256，`EXPECTED_SIZE` 仍为 776 / `0x308`，与倾城 DER 长度一致。
-2. DF / GhostLock 不再要求另装 KSU / Magisk / APatch 管理器；在 SU Manager 卡片选择 `com.qingcheng.mask`，Root 直接交给倾城面具。
-3. 保留 Stellar / Shizuku Binder 回退：Root 只在外部工具 shell 时借用其 Binder，并以 `id -u = 0` 实证；日志与提示同步改为「Root 直接交给倾城 + Binder 回退」。
-4. 构建脚本新增资产证书断言，防止回退到官方 hash；签名证书与 V1 / V2 / V3 方案保持不变。
+1. **Manager 验签修复**：正式 APK 改为 V1 + V2 only，构建期断言签名块 pair 只含 `0x7109871A` / `0x42726577`，V3 关闭；`libksud.so` 的 manager Activity 字符串改为 `com.qingcheng.mask.ui.MainActivity`，Manifest 增加同名 alias。
+2. **模式优先级修正**：DF / GhostLock / GhostKey / DFRoot 的工具痕迹或本次会话实际执行的外部 su/ksud，以及真实 Stellar / Shizuku Binder Root，统一优先于「已安装 KSU/Magisk/APatch 管理器」标签；拿到外部 Root 时显示「越狱模式」，不再被误判为「寄生模式」。
+3. **设置页大改**：新增「功能地图 · 按内核代际」，把 4 系 kpimg/kptools 与 5/6 系 KMI/KSU-Next 分开介绍，并逐项标注「解 BL 可用 / 免解 BL 可用」；隐藏区仍是全 Switch，KSU 特性读取/保存仍在诊断工具区。
+4. **UI 大改**：深色主题换成白色/浅色玻璃，紫色改为透明蓝粉玻璃；用户指定 JPG 作为全局背景，加入轻遮罩保证可读性；状态栏/导航栏透明，字体换成打包的开源可爱圆体（ZCOOLKuaiLe，OFL 授权）。
+5. **资产链保持**：8 个外部 `kernelsu.ko` 与 `libksud.so` 内置 8 个 KMI `.ko` 的 `EXPECTED_HASH` 仍是倾城证书 SHA-256，`EXPECTED_SIZE` 仍为 776 / `0x308`。
+6. DF / GhostLock 的 SU Manager 直接选 `com.qingcheng.mask`，Root 直接交给倾城；仅在 Root 停留在外部工具 shell 时，才通过 Stellar / Shizuku Binder 借用已提权 shell并以 `id -u = 0` 实证。
+7. **全面 bug 复查（v1.0.10）**：
+   - su 缓存改为「复用前重新 `id -u` 实证」，授权/撤销后不再停留在旧的 `未安装` 或旧模式；探测结果带独立诊断快照，并发检测不会串日志；su 探测加入总时限，`TIMEOUT` 也纳入 stdin 回退。
+   - 外部提权只认本次会话证据或明确的倾城 SU Manager 痕迹；`/data/local/tmp` 弱残留不再覆盖后来的本地管理器 Root。隐藏/改名的管理器只要后端活跃也不再被误判成越狱模式。
+   - Binder attach 失败不再被「已连接」覆盖；伪装退出后无条件重新检测 Root；后台检测结果不会再写回已销毁或新进入伪装的页面。
+   - 更新链要求 Gitee HTTPS 初始/最终域名、精确 Release 资产名和半角 `SHA-256:`；构建把 ZIP 条目时间归一到 ZIP epoch，重复构建哈希一致，并把最终 APK 哈希写成构建断言。
+   - 修补内核版本改为设备读取且不可手填，防止手输 KMI 注入不匹配模块；未露出的 LKM 模块打包路线也补上 `.ko` 哈希校验；刷入超时不再被描述为「已干净中止」，并明确提示勿重启。
+   - UI：状态栏避让、API 24/25 导航栏对比度、弹窗浅色系统栏、设置页长文案换行、Switch 异步回写竞态、长标签截断、功能页子标签记忆与小字对比度均已修正；移除重复的白色遮罩和废弃控件。
 
 ### v1.0.8 变更
 
@@ -176,13 +187,13 @@ ramdisk 自带 `insmod` / `modinfo` / `lsmod`。应用现在会按内核版本�
 运行时解析符号的 kpimg/kptools 注入（LKM【加强版】）。若后续用户提供与该 boot 完全对应的
 内核源码 / `Module.symvers` / `System.map`，可按同一指纹单独构建机型专用 `.ko` 并加入资产白名单。
 
-> **签名说明**：仓库**不含** `keystore.jks`（签名私钥）。构建脚本依赖同名文件才能签名。请自备密钥，并修改 `build.ps1` 中的签名配置（第 163–191 行：`keystore.jks` 检查、`expectedCert` 证书哈希断言、`alias` / `storepass` / `keypass`），否则固定的原证书哈希校验会拦下你的新密钥。**切勿把私钥提交进仓库。**
+> **签名说明**：当前构建目录内保留 `keystore.jks`，但它已被 `.gitignore` 排除，**不会随仓库分发**。构建必须使用同一证书（alias `modtool`，storepass / keypass `android`）；脚本会断言证书 SHA-256 与历史版本一致，替换密钥会被直接拦下。**切勿把私钥提交或上传到仓库。**
 >
 > **打包说明**：`build.ps1` 手动以正斜杠路径打包 `assets/patch/**`，规避 Windows aapt2 把 `assets/patch/kpimg` 写成反斜杠导致 AssetManager 无法读取的问题。请保留此脚本的打包方式。
 >
 > **图标说明**：`res/` 中已包含生成好的各密度 mipmap 图标，可直接构建。`icon_source.png` 与 `make_icons.ps1` 的源图不随仓库分发。
 >
-> **背景图说明**：`res/drawable-nodpi/mask_page_bg.jpg` 仅作为「面具」页背景，已加暗色遮罩保证文字可读；不会用作桌面图标，也不会影响其他页面。
+> **背景图说明**：`res/drawable-nodpi/mask_page_bg.jpg` 与用户提供的 JPG SHA-256 一致，现作为全局背景；根布局统一加轻遮罩保证浅色主题文字可读，不再给面具页单独叠加更白的遮罩。不会用作桌面图标。
 
 ---
 
@@ -221,7 +232,7 @@ ramdisk 自带 `insmod` / `modinfo` / `lsmod`。应用现在会按内核版本�
 ## 已知限制
 
 - Windows 主机无法直接执行 ARM64 的 `libkptools.so` / `libksud.so`；真实注入、重打包、刷回与 Root 授权需在 arm64 Android 真机或等效环境验证。
-- KSU 类 `.ko` 的加载与授权依赖设备上的 KernelSU 管理器；倾城只负责 KMI 精确匹配与 ramdisk 注入，不保证所有机型的管理器白名单策略一致。`CONFIG_KALLSYMS_ALL=y` 的设备属 APatch 上游标注的 initial support 范围。
+- KSU 类 `.ko` 的加载依赖 KMI 精确匹配与内核签名校验；倾城已按自身证书修补 KO 并使用 V1+V2 签名，但真机上的 `ksud late-load --package-name com.qingcheng.mask` 时序仍需用户设备实测确认。`CONFIG_KALLSYMS_ALL=y` 的设备属 APatch 上游标注的 initial support 范围。
 - 云端下载未做 SHA-256 校验（取决于上游是否提供哈希）。
 - 内核 Root 只能来自启动镜像内核注入或 KMI 精确匹配的 LKM/ramdisk 注入；未解锁 Bootloader 的设备不能通过本 App 获得内核 Root。
 

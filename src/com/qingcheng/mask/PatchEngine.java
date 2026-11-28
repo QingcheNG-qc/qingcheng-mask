@@ -560,6 +560,9 @@ final class PatchEngine {
         try {
             File koFile = new File(w, ko);
             extract(c, "patch/kernelsu/" + ko, koFile);
+            if (!LkmPatchEngine.validKo(koFile, ko)) {
+                return fail(log, "KSU 内核模块 SHA-256 与内置资产不一致，已阻断，禁止打包刷入。");
+            }
             File out = new File(w, "qingcheng_ksu_lkm.zip");
             writeLkmZip(out, ko, koFile, kernelRelease);
 

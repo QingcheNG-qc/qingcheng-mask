@@ -2,15 +2,17 @@
 
 ## 产物
 
-- 本次发布候选 APK：`qingcheng-mask-v1.0.9.apk`
+- 本次发布候选 APK：`qingcheng-mask-v1.0.10.apk`（唯一可发布文件）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本次发布版本：`1.0.9`（versionCode 10），minSdk 24 / targetSdk 34
-- 本次发布 SHA-256：`AC560C4AF8C4957697467844AD6355DA99F24D8CEEE3FD478B3116A1203C8C9C`
-- 本次发布大小：`9,087,836` 字节
+- 本次发布版本：`1.0.10`（versionCode 11），minSdk 24 / targetSdk 34
+- 本次发布 SHA-256：`cefde87de66e1c777373e9a89491ddbdeb7cfbe3b75ce91069698f6879a3dfe1`
+- 本次发布大小：`10,206,180` 字节
+- 旧 UI 验证包已改名为 `DO-NOT-PUBLISH-qingcheng-mask-v1.0.10-uiverify.apk`（SHA-256 `0d460c0f35a88a199b7558f11cc4fa10a415a93ff93b96ebd4842fecc4ed36af`，与正式候选不同，禁止发布）
 - 上一版本：`1.0.8`（versionCode 9），SHA-256 `27AE4716C0E1B13B5885CB0B08BFC7F4E6DC8B5D9F683EC32D81A6C5B0E90E4E`，大小 `9,087,836` 字节
+- `v1.0.9` commit/tag 保留但未发布 Release；原 APK 含 V3 签名块 `0xF05368C0`，不被 KernelSU-Next 内核承认，不要刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk`、`qingcheng-mask-v1.0.6-lkm-k40.apk`、`qingcheng-mask-v1.0.6-rootall.apk`、`qingcheng-mask-v1.0.6-hidetargets-verify.apk`、`qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
-- 签名方案：V1 + V2 + V3 均已验证通过，证书与旧项目一致
+- 签名方案：V1 + V2 only；V3 已关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`，与 KernelSU-Next v3.4.2 的 `check_v2_signature()` 白名单一致
 
 ---
 
@@ -21,8 +23,8 @@
 3. **KSU 风格面具首页**：`MaskPage.java` 顶部「未安装」卡片点击进入三项操作（选择并修补 / 直接安装 / 安装到其他槽位）；删除 7KSU 修补入口。
 4. **四种自动检测模式**：未安装（默认）、寄生模式（外部管理器给 Root）、工作中（刷入镜像后的内核级 Root）、越狱模式（DF / GhostLock 直接把 Root 授予倾城，或外部工具 shell 经 Binder 回退，不创造漏洞）。模式不可手动切换，Root 状态变化后自动刷新并跳转到面具页。
 5. **修补分流**：4 系全版本走 LKM【加强版】（增强 kpimg/kptools 通用内核注入，非 insmod `.ko`）；5/6 系走 KSU 类 LKM【增强综合版】（KMI 精确匹配 + ramdisk/insmod，无匹配时回退 Boot 注入并附完整校验）。
-6. **设置页**：隐藏能力全部改为 Switch：KSU 三项 + 内核 4 系五项 + Magisk DenyList；不支持的内核/缺失的后端会提示跳过，不误报成功。
-7. **面具页背景图**：使用用户提供的 JPG 作为「面具」页背景（仅该页，加暗色遮罩保证可读性）；不改图标、不改全局主题。
+6. **设置页**：隐藏能力全部改为 Switch：KSU 三项 + 内核 4 系五项 + Magisk DenyList；不支持的内核/缺失的后端会提示跳过，不误报成功。v1.0.10 新增按内核代际的功能地图与「解 BL / 免解 BL」标记。
+7. **背景图**：使用用户提供的 JPG 作为全局背景，根布局统一加轻遮罩；不改图标。v1.0.10 同步改为白色/透明玻璃主题与打包可爱圆体。
 8. **临时 Root 快捷区**：把原「倾城一键隐藏」的「临时 root 隐藏」路线移植到面具页：云端下载并依次刷入 Zygisk Next → HMA-OSS → FuseHide；同时提供一键配置隐藏、环境自查和打开功能页入口。
 9. **文档/文案**：清理 `*#*#9527#*#*`、`*#*#70707#*#*`、7KSU 修补入口等旧描述。
 10. **分离越狱与伪装**：「越狱模式」是由 Root 状态自动检测的真实模式；「应用未安装」伪装页由设置页独立开关控制，不再互相触发。
@@ -31,7 +33,7 @@
 13. **越狱模式判定修正**：后端归属只认本次 su 会话的真实证据（`magisk -v` / `ksud -V` / `apd -V` 成功输出或 su 路径），不再因为设备上「安装了某个管理器」或残留文件就把临时 Root 误判为寄生模式；「工作中」还需要本应用刷入标记与 ksud 证据同时成立。
 14. **不可手动切换模式**：面具页模式卡片只读；首页大字状态随自动检测结果变化，不再硬编码「未安装」。
 15. **KSU 风格重启菜单**：面具页右上角 ⋮ 打开软重启（libksud.so）/ 重启 / 用户空间重启（设备支持时显示）/ Recovery / Bootloader / Download / EDL，与 KSU 当前菜单一致、无 Fastboot 条目；每项二次确认、执行前复检 su、带防抖与执行中保护，越狱模式普通重启附 KSU 同款失根警告。
-16. **更新加固**：版本提升到 `1.0.2`（versionCode 3）；Gitee Release 说明写入新 APK 哈希；更新下载强制校验 SHA-256，并拦截 HTTPS 被降级重定向；正则兼容全角/半角冒号。
+16. **更新加固**：版本提升到 `1.0.2`（versionCode 3）；Gitee Release 说明写入新 APK 哈希；更新下载强制校验 SHA-256，并拦截 HTTPS 被降级重定向。v1.0.10 起发布说明必须包含**半角** `SHA-256:`，全角冒号不再被接受。
 17. **文案与一致性修正**：模块页「超级用户」改为「内核级」；设置页关于版本随版本更新；构建脚本增加版本与 V1/V2/V3 断言；更新说明文件不再把临时 Root 描述成仅限三大管理器。
 18. **独立提权工具 Root 识别修复（1.0.3）**：`Shell.run()` 不再盲目执行 PATH 里的 `su`，而是先探测实际可用的 su 路径（`/data/local/tmp/su`、`/data/adb/su`、`/system/bin/su` 等）并用 `id -u` 验证；兼容不支持 `-c`、改从 stdin 读命令的极简 su；探测结果写入 Root 检测日志。此前独立工具推入的非 PATH su 会因 `EXEC_ERROR` 导致整个脚本不执行，界面永远停在「未安装」，现在可正确进入越狱模式。
 
@@ -47,6 +49,10 @@
 28. **DF / GhostLock 授权提示修复（v1.0.8）**：普通应用不能执行 `/data/local/tmp` 下的 `su`（`untrusted_app` 不能执行 `shell_data_file`，报 SELinux EACCES 13）。现在首页自动检测遇到这种情况会给出明确提示：在 DF / GhostLock 里选择 `com.qingcheng.mask` 为 SU 管理器，或在月虹 / Shizuku 管理器把 Root 授权给倾城 Binder；stdin 重试不再对这一类确定的 EACCES 浪费时间。越狱模式仍只由真实 su session 判定，没有管理器授权时不会伪装成已 Root。
 
 29. **KSU 资产链与 Binder 回退（v1.0.9）**：8 个外部 `kernelsu.ko` 与 `libksud.so` 内置 8 个 KMI `.ko` 的 `EXPECTED_HASH` 全部替换为倾城证书 SHA-256；`EXPECTED_SIZE` 仍为 776 / `0x308`，与倾城 DER 长度一致。DF / GhostLock 可直接选择 `com.qingcheng.mask` 作为 SU 管理器，Root 直接交给倾城，不再要求另装 KSU / Magisk / APatch 管理器；若 Root 只在外部工具 shell，则沿用 Stellar / Shizuku Binder 回退并以 `id -u = 0` 实证。构建脚本新增证书断言防止回退到官方 hash。
+
+30. **v1.0.10 验签 / 模式 / UI 修复**：正式 APK 改为 V1 + V2 only，禁止 V3 pair `0xF05368C0`，构建期断言签名块 pair 仅 `0x7109871A` / `0x42726577`；`libksud.so` manager Activity 字符串改为 `com.qingcheng.mask.ui.MainActivity` 并加 Manifest alias。模式判定改为外部提权实证/工具痕迹优先于已安装管理器：DF / GhostLock / GhostKey / DFRoot / 真实 Binder Root 一律显示「越狱模式」。设置页新增按 4 系与 5/6 系分组的功能介绍，并标注每项是否需解 BL；全局换成白色/透明玻璃主题、用户指定背景图与开源可爱圆体字体（OFL）。v1.0.9 不发布 Release。
+
+31. **v1.0.10 全面 bug 复查**：修复 su 缓存不失效导致的授权/撤销后模式滞留、并发诊断串扰、无时限 su 探测、Binder attach 失败被「已连接」覆盖、伪装退出后 Root 信息过期、死 Activity 回写、残留工具文件压过本地管理器、隐藏/改名管理器误判为越狱模式；更新链固定 Gitee HTTPS 域名、精确 Release 资产名与半角 `SHA-256:`，ZIP 条目时间归一并加入最终 APK 哈希断言；修补内核版本改为设备读取只读，LKM 模块打包补 `.ko` 哈希校验，刷入超时明确提示未确认写入；UI 修复状态栏避让、API 24/25 导航栏、弹窗系统栏、设置页文案换行与异步 Switch 竞态、长标签截断、功能页子标签记忆、小字对比度，并移除重复遮罩与废弃控件。
 
 ---
 
@@ -116,8 +122,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 - Manifest 包名 / versionCode / 组件与源码一致，无旧包名泄漏；无 `SecretCodeReceiver`、无 `SECRET_CODE` 过滤器、无 `POST_NOTIFICATIONS`。
 - 35 个 Java 类进入 `classes.dex`（其中 `com/qingcheng/mask` 29 个；本轮新增 `ShizukuBridge.java`、`ShizukuProvider.java`、`BinderContainer.java` 等协议类，删除 `HomePage.java`、`FlashPage.java`、`SecretCodeReceiver.java`）。
-- `res/raw/fusehide_config.sh`、`res/raw/hma_config.json`、面具背景图（APK 条目 `res/drawable-nodpi-v4/mask_page_bg.jpg`）、自适应图标、所有 mipmap 均已打包；背景图仅用于面具页。
-- V1/V2/V3 签名验证通过，证书 SHA-256 与要求一致。
+- `res/raw/fusehide_config.sh`、`res/raw/hma_config.json`、背景图（APK 条目 `res/drawable-nodpi-v4/mask_page_bg.jpg`）、自适应图标、所有 mipmap 均已打包；背景图作为全局背景并由根布局统一加轻遮罩。
+- V1 + V2 签名验证通过，V3 / v3.1 / v4 关闭；签名块 pair 仅 `0x7109871A` / `0x42726577`，证书 SHA-256 与要求一致。
 - `lib/arm64-v8a/libkptools.so` 为增强 KernelPatch 0.13.9，`libksud.so` 基于 KernelSU-Next v3.4.2 `ksud-aarch64-linux-android`，内置 8 个 KMI `.ko` 已重建为信任倾城证书；二者均为 ELF machine=183、未压缩打包，构建脚本校验其 SHA-256。
 - `assets/patch/kernelsu/` 内 8 个 aarch64 `kernelsu.ko` 均按重建后的固定 SHA-256 校验，且包含倾城证书 hash；未打包 SUSFS guard 和旧 `kernelpatch.ko`。`assets/patch/**` 保持正斜杠路径，无 backslash entry。
 - 源码/文档中已无拨号密令字符串；设置页隐藏能力全部为 Switch（KSU 三项、4 系五项、Magisk DenyList），KSU 遇 `unsupported` / `managed`、其他后端缺失时会跳过而不是误报成功。
@@ -133,7 +139,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 面具首页大字状态改为随 `modeName(mode)` 变化；「应用未安装」只属于伪装页。
 - 开启伪装改为统一走 `route()`，清理可能浮在伪装页上的弹窗；`toast` / `showText` / `confirm` 均增加伪装态短路。
 - 重启菜单每项二次确认、执行前 `id -u` 复检、全局防抖；软重启 / 重启 / Recovery / Bootloader / Download / EDL 共 6 项，用户空间重启仅在设备支持时额外显示（无 Fastboot）。
-- 更新下载强制哈希校验并拦截 HTTPS→HTTP 降级；发布说明中的 `SHA-256` 冒号兼容全角与半角。
+- 更新下载强制哈希校验，初始与最终域名均限制为 Gitee HTTPS，资产名必须与 tag 精确对应；发布说明必须包含半角 `SHA-256:`，不再兼容全角冒号。
 - v1.0.5 双通道协议：`getBinder` 传入非 null Bundle；容器类型决定 attach 协议，不靠包名猜测；transact 112 参数修正为 `stellar`；HMA `configVersion` 从内置配置读取并回读校验；伪装密码 UI + 存储双层字母约束；`SettingsPage` 关于版本改为 versionCode 6。
 
 ### v1.0.5 最终产物校验

@@ -60,13 +60,13 @@ final class HidePage implements MainActivity.Page {
         LinearLayout titles = AppUi.column(a);
         titles.addView(AppUi.title(a, "隐藏中心"));
         TextView sub = AppUi.text(a, "KERNEL · ZYGISK · FUSE · ATTESTATION", 9f,
-                AppUi.ACCENT, true);
+                AppUi.ACCENT_DEEP, true);
         sub.setLetterSpacing(0.08f);
         titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "20 个目标", AppUi.PINK, 0xFF3A2331));
+        top.addView(AppUi.pill(a, "20 个目标", AppUi.ACCENT_DEEP, 0x1AE58AB0));
         AppUi.add(col, top, 4);
     }
 
@@ -75,18 +75,17 @@ final class HidePage implements MainActivity.Page {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(AppUi.dp(a, 18), AppUi.dp(a, 17),
                 AppUi.dp(a, 18), AppUi.dp(a, 17));
-        card.setBackground(AppUi.gradient(a, new int[]{0xFF33234D, 0xFF1C172B, 0xFF15131F},
-                23, 0xFF463260));
+        card.setBackground(AppUi.glass(a, 23, AppUi.LINE));
 
         LinearLayout top = AppUi.row(a);
         top.addView(AppUi.text(a, "一键隐藏环境", 18f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "完整链路", AppUi.ACCENT, AppUi.ACCENT_TINT));
+        top.addView(AppUi.pill(a, "完整链路", AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
         card.addView(top);
 
         card.addView(AppUi.text(a, "内核开关 + Zygisk + FuseHide + HMA + TrickyStore + KeyMint。\n"
                         + "先检测模块，再按顺序写入配置；缺失的模块会跳过并提示。",
-                11f, 0xFFC9C2DB, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
         TextView go = AppUi.action(a, applying ? "正在配置…" : "开始一键隐藏", true);
@@ -239,7 +238,7 @@ final class HidePage implements MainActivity.Page {
         LinearLayout top = AppUi.row(a);
         top.addView(AppUi.text(a, "隐藏目标", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "20 个包名", AppUi.PINK, 0xFF3A2331));
+        top.addView(AppUi.pill(a, "20 个包名", AppUi.ACCENT_DEEP, 0x1AE58AB0));
         card.addView(top);
         card.addView(AppUi.text(a, "覆盖 AnyCheck、Momo、Holmes、Hunter、NativeCheck、Play Integrity、Ruru 等。"
                         + "FuseHide 与 TrickyStore 都会写入完整名单。",

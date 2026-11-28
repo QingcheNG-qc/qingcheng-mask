@@ -10,6 +10,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /** Settings, kernel feature control, cloud endpoint and diagnostics. */
 final class SettingsPage implements MainActivity.Page {
 
@@ -27,8 +30,12 @@ final class SettingsPage implements MainActivity.Page {
     private Boolean kernelUmount;
     private Boolean mountHide;
     private Boolean denyList;
-    /** Stale探测/开关回调不得覆盖用户的最新操作。 */
-    private long featureGeneration;
+    /** Stale async status loads must never overwrite a user's toggle. */
+    private long statusGeneration;
+    /** Per-feature command sequence: a slower older toggle cannot undo a newer one. */
+    private long toggleSeq;
+    private final Map<String, Long> latestToggleSeq = new HashMap<String, Long>();
+    private int pendingToggles;
 
     SettingsPage(MainActivity a) {
         this.a = a;
@@ -54,9 +61,11 @@ final class SettingsPage implements MainActivity.Page {
     /** Cache the real SELinux hide state so the KSU-style switch starts in the right position. */
     private void loadHideStatus() {
         RootManager.Info info = a.root();
-        if (info == null || !info.granted || hideStatusLoading) return;
+        // A status read started before a toggle can finish after the write; never let it redraw
+        // cached pre-write values over the switch the user just changed.
+        if (info == null || !info.granted || hideStatusLoading || pendingToggles > 0) return;
         hideStatusLoading = true;
-        final long gen = ++featureGeneration;
+        final long gen = ++statusGeneration;
         a.runBg(new Runnable() {
             @Override
             public void run() {
@@ -65,7 +74,7 @@ final class SettingsPage implements MainActivity.Page {
                     @Override
                     public void run() {
                         hideStatusLoading = false;
-                        if (!a.alive() || gen != featureGeneration) return;
+                        if (!a.alive() || gen != statusGeneration || pendingToggles > 0) return;
                         boolean ok = status != null && status.available;
                         selinuxHide = ok && status.selinuxHide;
                         apatchHide = ok && status.apatchHide;
@@ -87,6 +96,7 @@ final class SettingsPage implements MainActivity.Page {
         if (col == null) return;
         col.removeAllViews(); // render() is also called directly after async loads; always redraw from scratch
         renderHeader();
+        renderFeatureGuide();
         renderStealth();
         renderKernelControl();
         renderCloud();
@@ -99,15 +109,64 @@ final class SettingsPage implements MainActivity.Page {
         LinearLayout top = AppUi.row(a);
         LinearLayout titles = AppUi.column(a);
         titles.addView(AppUi.title(a, "设置"));
-        TextView sub = AppUi.text(a, "STEALTH · KERNEL · CLOUD · DIAGNOSTICS", 9f,
-                AppUi.ACCENT, true);
+        TextView sub = AppUi.text(a, "功能地图 · 隐藏 · 云端 · 诊断", 10f,
+                AppUi.ACCENT_DEEP, true);
         sub.setLetterSpacing(0.08f);
         titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "v" + UpdateManager.VERSION, AppUi.ACCENT, AppUi.ACCENT_TINT));
+        top.addView(AppUi.pill(a, "v" + UpdateManager.VERSION, AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
         AppUi.add(col, top, 4);
+    }
+
+    /** Feature guide split by kernel generation, with explicit bootloader requirements. */
+    private void renderFeatureGuide() {
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "功能地图 · 按内核代际", 15f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "「解 BL」= 需要刷入修补镜像；「免解 BL」= 已有 Root / 外部提权后即可配置。"
+                        + "免解 BL 不代表 App 能凭空提权。",
+                10.5f, AppUi.MUTED, false),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        addScopeBlock(card, "4 系内核（3.18 / 4.x / 4.19）",
+                "解 BL 可用", 0xFFFFFFFF, AppUi.OK,
+                "kpimg / kptools 通用内核注入；修补镜像后刷入 boot / init_boot。4 系不伪造 insmod .ko。",
+                "免解 BL 可用", 0xFFFFFFFF, AppUi.ACCENT,
+                "APatch / KernelPatch / FolkPatch 标记类隐藏、Magisk DenyList、模块管理（先有 Root）。");
+        card.addView(AppUi.divider(a));
+        addScopeBlock(card, "5 / 6 系 GKI（5.10 / 5.15 / 6.1 / 6.6 / 6.12 / 6.18）",
+                "解 BL 可用", 0xFFFFFFFF, AppUi.OK,
+                "KMI 精确匹配 KSU-Next kernelsu.ko，经 ksud 注入 ramdisk；未精确匹配则 fail-closed。",
+                "免解 BL 可用", 0xFFFFFFFF, AppUi.ACCENT,
+                "DF / GhostLock 直投 Root、Stellar / Shizuku Binder 回退、KSU feature、隐藏开关与模块配置。");
+        AppUi.add(col, card, 14);
+    }
+
+    private void addScopeBlock(LinearLayout parent, String title,
+                               String unlockedBadge, int unlockedFg, int unlockedBg, String unlockedDesc,
+                               String lockedBadge, int lockedFg, int lockedBg, String lockedDesc) {
+        parent.addView(AppUi.section(a, title),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
+        parent.addView(scopeRow(unlockedBadge, unlockedFg, unlockedBg, unlockedDesc),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        parent.addView(scopeRow(lockedBadge, lockedFg, lockedBg, lockedDesc),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+    }
+
+    private LinearLayout scopeRow(String badge, int fg, int bg, String desc) {
+        LinearLayout row = AppUi.row(a);
+        row.setPadding(0, AppUi.dp(a, 3), 0, AppUi.dp(a, 3));
+        row.addView(AppUi.pill(a, badge, fg, bg));
+        TextView descView = AppUi.text(a, desc, 10.5f, AppUi.MUTED, false);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        dp.leftMargin = AppUi.dp(a, 9);
+        row.addView(descView, dp);
+        return row;
     }
 
     private void renderStealth() {
@@ -164,23 +223,23 @@ final class SettingsPage implements MainActivity.Page {
         RootManager.Info info = a.root();
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "隐藏开关（KSU + 内核 4 系）", 15f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "隐藏开关（按内核代际）", 15f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, info == null ? "读取中" : info.kernelDisplay(),
                 info != null && info.kernelSupported ? AppUi.OK : AppUi.WARN,
                 info != null && info.kernelSupported ? AppUi.OK_TINT : AppUi.WARN_TINT));
         card.addView(top);
-        card.addView(AppUi.text(a, "全部隐藏能力统一为开关：KSU 系走 ksud feature；"
+        card.addView(AppUi.text(a, "全部隐藏能力统一为开关，均标注「免解 BL」：KSU 系走 ksud feature；"
                         + "KernelPatch / APatch / FolkPatch 走各自标记文件；Magisk 走 DenyList。"
                         + "\n后端缺失或内核不支持时自动跳过，不会强行刷写。标记类开关重启后完整生效。",
-                10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                10.5f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
         // Every hide feature is a switch. No hide buttons; the two KSU feature actions live
         // in the diagnostics card below.
-        card.addView(AppUi.section(a, "KERNELSU / SUKISU"),
+        card.addView(AppUi.section(a, "5 / 6 系 GKI · KERNELSU / SUKISU"),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
         addHideToggle(card, "隐藏可疑挂载（mount_hide）",
                 "SukiSU / KernelSU-Next：向非 Root 进程隐藏可疑挂载项。不支持的内核自动跳过。",
                 mountHide, 0, "mount_hide");
@@ -191,9 +250,9 @@ final class SettingsPage implements MainActivity.Page {
                 "非 Root 进程的模块挂载由内核卸载。不支持的内核自动跳过。",
                 kernelUmount, 0, "kernel_umount");
 
-        card.addView(AppUi.section(a, "KERNELPATCH / APATCH / FOLKPATCH"),
+        card.addView(AppUi.section(a, "4 系 / KERNELPATCH · APATCH / FOLKPATCH"),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 13), 0, 0));
         addHideToggle(card, "APatch/KP SELinux 隐藏",
                 "/data/adb/ap/selinux_hide 标记；需要内核 ≥ 4.19 与 KernelPatch 支持。",
                 apatchHide, 1, "apatch_hide");
@@ -210,9 +269,9 @@ final class SettingsPage implements MainActivity.Page {
                 "UTS 伪装：需已有 uts_config；写 uts_enable 标记，重启后生效。",
                 fpSpoof, 1, "fp_spoof");
 
-        card.addView(AppUi.section(a, "MAGISK"),
+        card.addView(AppUi.section(a, "4 / 6 系通用 · MAGISK"),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 13), 0, 0));
         addHideToggle(card, "Magisk DenyList",
                 "把固定检测目标加入 DenyList；当前后端不是 Magisk 时跳过。",
                 denyList, 2, "magisk_deny");
@@ -221,11 +280,17 @@ final class SettingsPage implements MainActivity.Page {
 
     /**
      * Build one hide switch. kind 0 = ksud feature, 1 = 4-series marker, 2 = Magisk DenyList.
+     * All of these are usable without unlocking the bootloader once Root is already available.
      * A toggle never assumes success: unsupported/managed backends revert via a full redraw.
      */
     private void addHideToggle(LinearLayout parent, String label, String sub,
+                               Boolean state, int kind, String feature) {
+        addHideToggle(parent, label, sub, "免解 BL", state, kind, feature);
+    }
+
+    private void addHideToggle(LinearLayout parent, String label, String sub, String badge,
                                Boolean state, final int kind, final String feature) {
-        parent.addView(AppUi.toggleRow(a, label, sub, state != null && state,
+        android.widget.CompoundButton.OnCheckedChangeListener listener =
                 new android.widget.CompoundButton.OnCheckedChangeListener() {
                     @Override
                     public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
@@ -236,27 +301,36 @@ final class SettingsPage implements MainActivity.Page {
                             return;
                         }
                         final boolean want = checked;
-                        final long gen = ++featureGeneration;
-                        Runnable ok = new Runnable() {
+                        final long seq = ++toggleSeq;
+                        latestToggleSeq.put(feature, seq);
+                        pendingToggles++;
+                        // Optimistic cache update keeps the switch stable if another render happens
+                        // while the command is in flight; failures reload the authoritative state.
+                        writeHideState(kind, feature, want);
+                        Runnable finish = new Runnable() {
                             @Override public void run() {
-                                if (!a.alive() || gen != featureGeneration) return;
-                                writeHideState(kind, feature, want);
-                                render();
+                                pendingToggles--;
+                                if (!a.alive()) return;
+                                if (Long.valueOf(seq).equals(latestToggleSeq.get(feature))) {
+                                    writeHideState(kind, feature, want);
+                                }
+                                if (pendingToggles == 0) {
+                                    render();
+                                    loadHideStatus();
+                                }
                             }
                         };
-                        Runnable no = new Runnable() {
-                            @Override public void run() {
-                                if (!a.alive() || gen != featureGeneration) return;
-                                render(); // authoritative redraw; never poke a detached Switch
-                                loadHideStatus();
-                            }
-                        };
+                        Runnable ok = finish;
+                        Runnable no = finish;
                         if (kind == 1) setMarker(feature, want, ok, no);
                         else if (kind == 2) setMagiskDeny(want, ok, no);
                         else setKsuFeature(feature, want ? 1 : 0, ok, no);
                     }
-                }), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+                };
+        parent.addView(AppUi.taggedToggleRow(a, label, sub, badge,
+                        AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT, state != null && state, listener),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
     }
 
     private void writeHideState(int kind, String feature, boolean want) {
@@ -458,7 +532,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 10）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 11）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"
@@ -475,7 +549,7 @@ final class SettingsPage implements MainActivity.Page {
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
         TextView pwd = AppUi.text(a, "恢复方式：伪装页连点 7 次后输入密码（默认密码请见发布说明）",
-                11f, AppUi.ACCENT, true);
+                11f, AppUi.ACCENT_DEEP, true);
         pwd.setGravity(Gravity.CENTER);
         pwd.setPadding(0, AppUi.dp(a, 8), 0, 0);
         card.addView(pwd);

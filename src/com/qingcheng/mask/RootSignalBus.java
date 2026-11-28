@@ -27,6 +27,7 @@ final class RootSignalBus {
     private static volatile WeakReference<MainActivity> activity = new WeakReference<MainActivity>(null);
     private static volatile long lastDetectAt;
     private static volatile long lastGenericHintAt;
+    private static volatile long lastExplicitHintAt;
     private static volatile RootManager.Info cached;
     private static volatile long cachedAt;
     private static final AtomicBoolean DETECTING = new AtomicBoolean(false);
@@ -50,10 +51,13 @@ final class RootSignalBus {
         boolean explicit = ACTION_ROOT_GRANTED.equals(action);
         if (!explicit && !Intent.ACTION_USER_PRESENT.equals(action)
                 && !Intent.ACTION_BOOT_COMPLETED.equals(action)) return;
-        // Generic system hints can be forged by any installed app. Throttle them so a malicious
-        // broadcaster cannot keep our su detection spinning; the explicit grant stays immediate.
-        if (!explicit) {
-            long now = SystemClock.elapsedRealtime();
+        // Both broadcasts are forgeable by any app: generic hints are throttled at 30s and the
+        // explicit grant at 1s. A real grant still gets an immediate first detection.
+        long now = SystemClock.elapsedRealtime();
+        if (explicit) {
+            if (now - lastExplicitHintAt < 1_000L) return;
+            lastExplicitHintAt = now;
+        } else {
             if (now - lastGenericHintAt < 30_000L) return;
             lastGenericHintAt = now;
         }

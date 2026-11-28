@@ -12,7 +12,7 @@ final class StealthManager {
     static final int MODE_PARASITIC = 0;
     /** This app's patched image is installed and owns kernel-level Root. */
     static final int MODE_WORKING = 1;
-    /** Temporary Root granted by an external escalation tool, without a known manager. */
+    /** Root granted by an external escalation tool; outranks any installed manager label. */
     static final int MODE_JAILBREAK = 2;
 
     private static final String PREFS = "qingcheng_prefs";
@@ -69,17 +69,17 @@ final class StealthManager {
      */
     static int mode(Context c, RootManager.Info info) {
         if (info == null || !info.granted) return MODE_UNINSTALLED;
-        // Root borrowed from an external privilege tool is "越狱模式". A successful binder
-        // channel is definitive; a /data/local/tmp su+ksud hand-off only counts when this session
-        // actually executed it and no active local manager owns the su backend, so stale files
-        // cannot override a normal KernelSU/Magisk/APatch grant.
-        if (info.externalBridge || (info.externalEscalation && !info.hasKnownManager()))
-            return MODE_JAILBREAK;
+        // External privilege evidence always wins. A DF/GhostLock/GhostKey hand-off is jailbreak
+        // mode even when a KSU Next / SukiSU / Magisk app is installed, because the Root in this
+        // session came from the escalation tool, not from that manager. A real Stellar/Shizuku
+        // root shell is equally definitive.
+        if (info.externalBridge || info.externalEscalation) return MODE_JAILBREAK;
         // "工作中" requires evidence that this app's patched image owns the active ksud and no
-        // third-party Manager app is driving it. A stale flash flag alone must never mask a
-        // temporary Root supplied by an external escalation tool.
-        if (kernelInstalled(c) && info.ownKernelRoot) return MODE_WORKING;
-        if (!info.hasKnownManager()) return MODE_JAILBREAK;
+        // third-party manager drove this su session.
+        if (kernelInstalled(c) && info.ownKernelRoot && !info.hasKnownManager()) return MODE_WORKING;
+        // A hidden/renamed manager still drives an active backend; do not mislabel it as jailbreak
+        // just because its package is not in our canonical list.
+        if (!info.hasActiveBackend()) return MODE_JAILBREAK;
         return MODE_PARASITIC;
     }
 

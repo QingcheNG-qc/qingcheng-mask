@@ -101,6 +101,7 @@ final class ShizukuBridge {
             stellarService = null;
             serverUid = -1;
             permissionGranted = false;
+            kind = "";
             lastInfo = "Shizuku/Stellar binder 已断开";
             log("binder died");
         }
@@ -301,22 +302,28 @@ final class ShizukuBridge {
         } catch (RemoteException ignored) {
         }
         String app = packageName == null ? "com.qingcheng.mask" : packageName;
+        boolean attached;
         if (stellar) {
-            kind = "stellar";
             stellarService = received;
-            attachStellar(received, app);
+            attached = attachStellar(received, app);
         } else {
-            kind = "shizuku";
             service = IShizukuService.Stub.asInterface(received);
-            attachShizuku(received, app);
+            attached = attachShizuku(received, app);
         }
-        lastInfo = (stellar ? "Stellar" : "Shizuku") + " binder 已连接";
+        if (attached) {
+            kind = stellar ? "stellar" : "shizuku";
+            lastInfo = (stellar ? "Stellar" : "Shizuku") + " binder 已连接";
+        } else {
+            // Do not overwrite the precise attach failure with a healthy-looking label.
+            kind = "";
+        }
         log(lastInfo + " from " + app);
     }
 
-    private static void attachShizuku(IBinder remote, String packageName) {
+    private static boolean attachShizuku(IBinder remote, String packageName) {
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
+        boolean ok = false;
         try {
             data.writeInterfaceToken(SHIZUKU_SERVICE);
             data.writeStrongBinder(APPLICATION.asBinder());
@@ -330,6 +337,7 @@ final class ShizukuBridge {
             extras.writeToParcel(data, 0);
             remote.transact(TRANSACT_ATTACH, data, reply, 0);
             reply.readException();
+            ok = true;
             log("shizuku attach ok");
         } catch (Exception e) {
             lastInfo = "Shizuku attach 失败: " + e.getMessage();
@@ -338,11 +346,13 @@ final class ShizukuBridge {
             reply.recycle();
             data.recycle();
         }
+        return ok;
     }
 
-    private static void attachStellar(IBinder remote, String packageName) {
+    private static boolean attachStellar(IBinder remote, String packageName) {
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
+        boolean ok = false;
         try {
             data.writeInterfaceToken(STELLAR_SERVICE);
             data.writeStrongBinder(STELLAR_APPLICATION_CALLBACK.asBinder());
@@ -353,6 +363,7 @@ final class ShizukuBridge {
             extras.writeToParcel(data, 0);
             remote.transact(TRANSACT_ATTACH, data, reply, 0);
             reply.readException();
+            ok = true;
             log("stellar attach ok (api=" + STELLAR_API_VERSION + ")");
         } catch (Exception e) {
             lastInfo = "Stellar attach 失败: " + e.getMessage();
@@ -361,6 +372,7 @@ final class ShizukuBridge {
             reply.recycle();
             data.recycle();
         }
+        return ok;
     }
 
     private static boolean ensurePermission(boolean request) {

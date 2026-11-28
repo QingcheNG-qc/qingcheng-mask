@@ -2,10 +2,6 @@ package com.qingcheng.mask;
 
 import android.app.AlertDialog;
 import android.content.DialogInterface;
-import android.graphics.drawable.BitmapDrawable;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -56,7 +52,6 @@ final class MaskPage implements MainActivity.Page {
     public View build() {
         col = AppUi.page(a);
         ScrollView sv = AppUi.scroll(a, col);
-        applyMaskBackground(sv);
         render();
         return sv;
     }
@@ -66,19 +61,6 @@ final class MaskPage implements MainActivity.Page {
         if (col == null) return;
         col.removeAllViews();
         render();
-    }
-
-    /** Page-1-only background. The launcher icon and other pages keep the original theme. */
-    private void applyMaskBackground(ScrollView sv) {
-        Drawable image = a.getResources().getDrawable(R.drawable.mask_page_bg);
-        if (image == null) return;
-        if (image instanceof BitmapDrawable) {
-            ((BitmapDrawable) image).setGravity(Gravity.FILL);
-        }
-        // Keep text readable over the picture without changing the image itself.
-        GradientDrawable veil = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xB312101D, 0xCC12101D, 0xE612101D});
-        sv.setBackground(new LayerDrawable(new Drawable[]{image, veil}));
     }
 
     private void render() {
@@ -101,8 +83,7 @@ final class MaskPage implements MainActivity.Page {
         LinearLayout hero = new LinearLayout(a);
         hero.setOrientation(LinearLayout.VERTICAL);
         hero.setPadding(AppUi.dp(a, 19), AppUi.dp(a, 18), AppUi.dp(a, 19), AppUi.dp(a, 18));
-        hero.setBackground(AppUi.gradient(a,
-                new int[]{0xFF33244E, 0xFF1D1930, 0xFF14121E}, 23, 0xFF453260));
+        hero.setBackground(AppUi.glass(a, 23, AppUi.LINE));
         hero.setClickable(true);
         hero.setFocusable(true);
 
@@ -112,13 +93,13 @@ final class MaskPage implements MainActivity.Page {
         titles.addView(AppUi.text(a, "倾城 Mask", 15f, AppUi.TEXT, true),
                 AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 12), 0, 0, 0));
-        titles.addView(AppUi.text(a, "KERNEL ROOT MANAGER", 9f, AppUi.ACCENT, true),
+        titles.addView(AppUi.text(a, "KERNEL ROOT MANAGER", 9f, AppUi.ACCENT_DEEP, true),
                 AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 12), AppUi.dp(a, 2), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, modeName(mode), AppUi.ACCENT, 0xFF46315F));
-        TextView reboot = AppUi.text(a, "⋮", 21f, AppUi.ACCENT, true);
+        top.addView(AppUi.pill(a, modeName(mode), AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
+        TextView reboot = AppUi.text(a, "⋮", 21f, AppUi.ACCENT_DEEP, true);
         reboot.setGravity(Gravity.CENTER);
         reboot.setPadding(AppUi.dp(a, 10), 0, AppUi.dp(a, 2), 0);
         reboot.setClickable(true);
@@ -141,13 +122,13 @@ final class MaskPage implements MainActivity.Page {
         String backend = a.rootLoading() ? "正在读取 Root…"
                 : (info == null ? "未检测到 Root 后端" : info.backend);
         hero.addView(AppUi.text(a, modeHint(mode) + "\n" + backend,
-                        11f, 0xFFC9C2DB, false),
+                        11f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
         LinearLayout action = AppUi.row(a);
-        action.addView(AppUi.text(a, "选择并修补 / 直接安装 / 安装到其他槽位", 11f, AppUi.ACCENT, true));
-        TextView arrow = AppUi.text(a, "›", 19f, AppUi.ACCENT, true);
+        action.addView(AppUi.text(a, "选择并修补 / 直接安装 / 安装到其他槽位", 11f, AppUi.ACCENT_DEEP, true));
+        TextView arrow = AppUi.text(a, "›", 19f, AppUi.ACCENT_DEEP, true);
         arrow.setGravity(Gravity.END);
         action.addView(arrow, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 4), 0, 0, 0));
@@ -269,7 +250,7 @@ final class MaskPage implements MainActivity.Page {
         row.setFocusable(true);
         row.setOnClickListener(click);
 
-        TextView num = AppUi.text(a, number, 17f, AppUi.ACCENT, true);
+        TextView num = AppUi.text(a, number, 17f, AppUi.ACCENT_DEEP, true);
         num.setGravity(Gravity.CENTER);
         num.setBackground(AppUi.solid(a, AppUi.ACCENT_TINT, 14, 0));
         num.setWidth(AppUi.dp(a, 36));
@@ -293,8 +274,13 @@ final class MaskPage implements MainActivity.Page {
     // ------------------------------------------------------------------
 
     private void startPatch() {
-        RootManager.Info info = a.root();
-        String kernel = info == null ? "" : info.kernel;
+        // The KMI must come from the running device. A typed kernel string could select a
+        // different kernelsu.ko and inject a module into the wrong kernel, so it is read-only.
+        String kernel = deviceKernel();
+        if (kernel.isEmpty()) {
+            a.toast("无法读取当前内核版本，已阻断修补（禁止加载不匹配模块）");
+            return;
+        }
         askPartitionAndKernel(kernel, new Choice() {
             @Override
             public void onChoose(String partition, String kernelRelease) {
@@ -361,11 +347,24 @@ final class MaskPage implements MainActivity.Page {
         });
     }
 
+    /** Prefer the rooted detection result; fall back to an unprivileged uname on this device. */
+    private String deviceKernel() {
+        RootManager.Info info = a.root();
+        if (info != null && info.kernel != null && !info.kernel.trim().isEmpty()) {
+            return info.kernel.trim();
+        }
+        Shell.Result r = Shell.runNoRoot("uname -r", 4000L);
+        String s = Shell.firstLine(r.out);
+        return s == null ? "" : s.trim();
+    }
+
     private void askPartitionAndKernel(String defaultKernel, final Choice choice) {
         final EditText kernelInput = new EditText(a);
         kernelInput.setSingleLine(true);
         kernelInput.setHint("内核版本，例如 4.19.0 / 5.10.0 / 6.1.0");
         kernelInput.setText(defaultKernel == null ? "" : defaultKernel);
+        kernelInput.setEnabled(false);
+        kernelInput.setFocusable(false);
         kernelInput.setTextColor(AppUi.TEXT);
         kernelInput.setHintTextColor(AppUi.FAINT);
         kernelInput.setBackground(AppUi.solid(a, AppUi.SURFACE_SOFT, 12, AppUi.LINE));
@@ -385,7 +384,7 @@ final class MaskPage implements MainActivity.Page {
         box.addView(AppUi.hint(a, "目标分区（必须与原镜像一致）"));
         box.addView(partSpinner, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, AppUi.dp(a, 10)));
-        box.addView(AppUi.hint(a, "当前内核版本（自动选择 LKM 路线）"));
+        box.addView(AppUi.hint(a, "当前内核版本（设备读取，禁止手填，避免加载不匹配模块）"));
         box.addView(kernelInput, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
         box.addView(AppUi.text(a,
@@ -606,7 +605,7 @@ final class MaskPage implements MainActivity.Page {
     private void addModeCard(int number, String title, String desc, int mode, int current) {
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        TextView num = AppUi.text(a, String.valueOf(number), 12f, AppUi.ACCENT, true);
+        TextView num = AppUi.text(a, String.valueOf(number), 12f, AppUi.ACCENT_DEEP, true);
         num.setGravity(Gravity.CENTER);
         num.setBackground(AppUi.solid(a, AppUi.ACCENT_TINT, 12, 0));
         num.setWidth(AppUi.dp(a, 26));
@@ -643,7 +642,7 @@ final class MaskPage implements MainActivity.Page {
 
         card.addView(AppUi.text(a,
                 "其他提权工具拿到临时 Root 后，可在这里直接刷入临时隐藏模块、配置隐藏链路或打开完整功能。\n"
-                        + "v1.0.9 已让 KSU 资产信任倾城证书；DF / GhostLock 需选择倾城面具（com.qingcheng.mask）为 SU 管理器，否则普通 App 不能执行 /data/local/tmp/su（EACCES 13）。\n"
+                        + "v1.0.10 已让 KSU 资产信任倾城证书；DF / GhostLock 需选择倾城面具（com.qingcheng.mask）为 SU 管理器，否则普通 App 不能执行 /data/local/tmp/su（EACCES 13）。\n"
                         + "倾城本身不创造 Root；临时 Root 重启后可能失效。",
                 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,

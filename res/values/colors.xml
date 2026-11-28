@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="qc_bg">#0B0B12</color>
-    <color name="qc_surface">#15151F</color>
-    <color name="qc_surface_soft">#1D1D29</color>
-    <color name="qc_line">#2A2A3A</color>
-    <color name="qc_accent">#C7A6FF</color>
-    <color name="qc_accent_deep">#8B5CF6</color>
-    <color name="qc_text">#F2F0F7</color>
-    <color name="qc_muted">#9A97AA</color>
-    <color name="ic_launcher_background">#16101F</color>
+    <color name="qc_bg">#F7F4F8</color>
+    <color name="qc_surface">#D9FFFFFF</color>
+    <color name="qc_surface_soft">#EBFFFFFF</color>
+    <color name="qc_line">#2A6B7FA6</color>
+    <color name="qc_accent">#6288CC</color>
+    <color name="qc_accent_deep">#3F5FA8</color>
+    <color name="qc_text">#302A38</color>
+    <color name="qc_muted">#6E6576</color>
+    <color name="ic_launcher_background">#F3EAF6</color>
 </resources>

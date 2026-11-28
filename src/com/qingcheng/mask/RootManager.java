@@ -87,10 +87,14 @@ final class RootManager {
          * merely installed on the device must NOT make an unrelated escalation tool's Root look
          * like "寄生模式", otherwise "越狱模式" can never be reached.
          */
+        boolean hasActiveBackend() {
+            return magiskActive || ksuActive || apatchActive;
+        }
+
         boolean hasKnownManager() {
             // An active ksud alone can come from an external tool. Only a real installed manager
             // that was matched to this su session counts as a parasitic/local manager root.
-            return !managerPackage.isEmpty() && (magiskActive || ksuActive || apatchActive);
+            return !managerPackage.isEmpty() && hasActiveBackend();
         }
 
         String shortState() {
@@ -153,18 +157,19 @@ final class RootManager {
         info.model = Build.MODEL == null ? "Android" : Build.MODEL;
         info.android = Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE;
 
+        Shell.resetSu();
         Shell.Result r = Shell.run(detectScript(), 30000L);
         String rawOut = r.out == null ? "" : r.out;
         String hints = section(rawOut, "@@ESCALATION").trim();
-        info.suExec = Shell.lastSu();
-        info.externalBridge = !Shell.channel().isEmpty();
-        info.bridgeKind = ShizukuBridge.kind();
-        info.bridgeState = ShizukuBridge.lastInfo();
-        info.bridgeDetail = ShizukuBridge.diagnostics();
-        info.suProbe = Shell.lastAttemptInfo() + "\nbinder: " + info.bridgeState + "\n"
-                + info.bridgeDetail + "\nescalation_hints="
+        info.suExec = r.suExec;
+        info.externalBridge = !r.channel.isEmpty();
+        info.bridgeKind = r.bridgeKind;
+        info.bridgeState = r.bridgeState;
+        info.bridgeDetail = r.bridgeDetail;
+        info.suProbe = r.attempt + "\nbinder: " + r.bridgeState + "\n"
+                + r.bridgeDetail + "\nescalation_hints="
                 + hints.replace('\n', ' ') + "\n";
-        info.grantHint = Shell.lastPermissionHint();
+        info.grantHint = r.permissionHint;
         info.raw = "su_exec=" + info.suExec + "\n"
                 + "external_bridge=" + info.externalBridge + "\n"
                 + "bridge_kind=" + info.bridgeKind + "\n"
@@ -172,17 +177,19 @@ final class RootManager {
                 + "bridge_detail=" + info.bridgeDetail.replace('\n', ' ') + "\n"
                 + "grant_hint=" + info.grantHint.replace('\n', ' ') + "\n"
                 + rawOut;
-        if (!info.granted && !info.grantHint.isEmpty()) {
-            info.error = info.grantHint + "\n" + (r.out == null ? "" : r.out);
-        } else if (r.code == -1) {
-            info.error = r.out;
-        }
 
         // A truncated/aborted script must never be read as Root. The trailing marker proves the
         // su shell ran to completion, and the anchored id check avoids matching error text.
         String id = section(info.raw, "@@ID").trim();
         info.granted = info.raw.contains("@@END")
                 && (id.startsWith("uid=0(") || id.equals("0"));
+        // Only attach the SELinux guidance when there really is no Root; otherwise a successful
+        // grant can surface as an error in the diagnostic log.
+        if (!info.granted && !info.grantHint.isEmpty()) {
+            info.error = info.grantHint + "\n" + rawOut;
+        } else if (!info.granted && r.code == -1) {
+            info.error = r.out;
+        }
 
         info.suPath = firstLine(section(info.raw, "@@SU"));
         info.magiskPath = firstLine(section(info.raw, "@@MAGISK_PATH"));
@@ -262,25 +269,35 @@ final class RootManager {
         List<String[]> managers = installedManagers();
         refineBackend(info, managers);
 
-        // DF/DirtyFrag, GhostKey CVE98260 and GhostLock stage su/ksud in /data/local/tmp before
-        // handing off to KernelSU. Only the su/ksud that ACTUALLY executed in this session counts;
-        // a leftover file merely existing in /data/local/tmp must not override an active local manager.
-        boolean executedTmp = startsWithTmp(info.suExec) || startsWithTmp(info.suPath)
-                || startsWithTmp(info.ksudExec);
-        boolean toolFileHint = hints.contains("yhroot") || hints.contains("cve98260")
-                || hints.contains("ghostlock");
+        // DF/DirtyFrag, GhostKey CVE98260 and GhostLock stage su/ksud in /data/local/tmp or
+        // /data/user_de/0/df.root before handing off to KernelSU. Session-linked evidence and a
+        // configured qingcheng SU manager outrank an installed manager app. Weak leftovers only
+        // count when this session has no active local manager, so stale files cannot steal a
+        // later Magisk/KSU/APatch grant.
+        boolean executedExternal = startsWithEscalationStage(info.suExec)
+                || startsWithEscalationStage(info.suPath)
+                || startsWithEscalationStage(info.ksudExec);
+        boolean strongExternalHint = hints.contains("qingcheng_su_manager")
+                || hints.contains("/data/user_de/0/df.root/ksud")
+                || isNamedToolPath(info.suExec) || isNamedToolPath(info.suPath)
+                || isNamedToolPath(info.ksudExec);
+        boolean weakToolHint = hints.contains("yhroot") || hints.contains("cve98260")
+                || hints.contains("ghostlock") || hints.contains("df.root");
+        boolean toolFileHint = strongExternalHint || weakToolHint;
         boolean knownManagerLocal = info.hasKnownManager();
-        info.externalEscalation = info.externalBridge
-                || (info.granted && !knownManagerLocal && (executedTmp || toolFileHint));
+        info.externalEscalation = info.granted && (info.externalBridge || executedExternal
+                || strongExternalHint || (weakToolHint && !knownManagerLocal));
 
-        if (info.externalEscalation && info.granted) {
+        if (info.externalEscalation) {
             if (hints.contains("cve98260") || info.suExec.contains("cve98260")
                     || info.suPath.contains("cve98260") || info.ksudExec.contains("cve98260")) {
                 info.escalation = "GhostKey CVE98260";
             } else if (hints.contains("ghostlock") || info.suExec.contains("ghostlock")
                     || info.suPath.contains("ghostlock") || info.ksudExec.contains("ghostlock")) {
                 info.escalation = "GhostLock";
-            } else if (hints.contains("yhroot") || executedTmp) {
+            } else if (hints.contains("yhroot") || hints.contains("df.root")
+                    || hints.contains("qingcheng_su_manager") || isNamedToolPath(info.suExec)
+                    || isNamedToolPath(info.suPath) || isNamedToolPath(info.ksudExec)) {
                 info.escalation = "月虹 DF/DirtyFrag";
             } else if (info.externalBridge && !info.bridgeKind.isEmpty()) {
                 info.escalation = "stellar".equals(info.bridgeKind)
@@ -294,14 +311,18 @@ final class RootManager {
         }
         info.raw = "external_escalation=" + info.externalEscalation + "\n"
                 + "escalation=" + info.escalation + "\n"
-                + "executed_tmp=" + executedTmp + "\n"
-                + "tool_file_hint=" + toolFileHint + "\n"
-                + "known_manager_local=" + knownManagerLocal + "\n" + info.raw;
+                + "executed_external=" + executedExternal + "\n"
+                + "strong_external_hint=" + strongExternalHint + "\n"
+                + "weak_tool_hint=" + weakToolHint + "\n"
+                + "known_manager_local=" + knownManagerLocal + "\n"
+                + "external_priority=true\n" + info.raw;
         info.suProbe += "external_escalation=" + info.externalEscalation
                 + "\nescalation=" + info.escalation
-                + "\nexecuted_tmp=" + executedTmp
-                + "\ntool_file_hint=" + toolFileHint
-                + "\nknown_manager_local=" + knownManagerLocal + "\n";
+                + "\nexecuted_external=" + executedExternal
+                + "\nstrong_external_hint=" + strongExternalHint
+                + "\nweak_tool_hint=" + weakToolHint
+                + "\nknown_manager_local=" + knownManagerLocal
+                + "\nexternal_priority=true\n";
 
         if (info.selinux.isEmpty()) info.selinux = readPropNoRoot("getenforce");
         if (info.selinux.isEmpty()) info.selinux = "未知";
@@ -384,8 +405,18 @@ final class RootManager {
         return out.toString();
     }
 
-    private static boolean startsWithTmp(String path) {
-        return path != null && path.startsWith("/data/local/tmp/");
+    private static boolean startsWithEscalationStage(String path) {
+        if (path == null) return false;
+        return path.startsWith("/data/local/tmp/")
+                || path.startsWith("/data/user_de/0/df.root/");
+    }
+
+    /** Named escalation-tool staging paths, used for labels; generic tmp su stays generic. */
+    private static boolean isNamedToolPath(String path) {
+        if (path == null) return false;
+        String p = path.toLowerCase(java.util.Locale.ROOT);
+        return p.contains("yhroot") || p.contains("yuehong") || p.contains("cve98260")
+                || p.contains("ghostlock") || p.contains("df.root");
     }
 
     static String firstLine(String s) {
@@ -410,7 +441,7 @@ final class RootManager {
                 + "for x in /data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/adb/magisk/magisk32 /data/local/tmp/magisk/magisk /data/local/tmp/magisk/magisk64; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
                 + "command -v magisk 2>/dev/null\n"
                 + "echo '@@KSUD_PATH'\n"
-                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/ksu/bin/ksud64 /data/adb/kernelpatch/ksud /data/adb/sevenk/ksud /data/adb/sevenk/bin/ksud; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
+                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/user_de/0/df.root/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/ksu/bin/ksud64 /data/adb/kernelpatch/ksud /data/adb/sevenk/ksud /data/adb/sevenk/bin/ksud; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
                 + "command -v ksud 2>/dev/null\n"
                 + "echo '@@APD_PATH'\n"
                 + "for x in /data/local/tmp/apd /data/adb/apd /data/adb/ap/bin/apd /data/adb/apatch/bin/apd /data/adb/kernelpatch/apd /data/adb/kpatch; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
@@ -419,15 +450,16 @@ final class RootManager {
                 + "for x in /data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/local/tmp/magisk/magisk; do [ -x \"$x\" ] && \"$x\" -v 2>/dev/null && break; done\n"
                 + "command -v magisk >/dev/null 2>&1 && magisk -v 2>/dev/null\n"
                 + "echo '@@KSUD_VER'\n"
-                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/kernelpatch/ksud; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
+                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/user_de/0/df.root/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/kernelpatch/ksud; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
                 + "command -v ksud >/dev/null 2>&1 && ksud -V 2>/dev/null\n"
                 + "echo '@@KSUD_EXEC'\n"
-                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/kernelpatch/ksud; do if [ -x \"$x\" ] && \"$x\" -V >/dev/null 2>&1; then echo \"$x\"; break; fi; done\n"
+                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/user_de/0/df.root/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/kernelpatch/ksud; do if [ -x \"$x\" ] && \"$x\" -V >/dev/null 2>&1; then echo \"$x\"; break; fi; done\n"
                 + "command -v ksud >/dev/null 2>&1 && ksud -V >/dev/null 2>&1 && command -v ksud\n"
                 + "echo '@@APD_VER'\n"
                 + "for x in /data/local/tmp/apd /data/adb/apd /data/adb/ap/bin/apd /data/adb/kernelpatch/apd; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
                 + "echo '@@ESCALATION'\n"
-                + "for x in /data/local/tmp/yhroot_ksu_activate.sh /data/local/tmp/cve98260-app /data/local/tmp/ghostlock-app; do [ -e \"$x\" ] && echo \"$x\"; done\n"
+                + "for x in /data/local/tmp/yhroot_ksu_activate.sh /data/local/tmp/cve98260-app /data/local/tmp/ghostlock-app /data/user_de/0/df.root /data/user_de/0/df.root/ksud /data/user_de/0/df.root/shared_prefs/dfroot.xml; do [ -e \"$x\" ] && echo \"$x\"; done\n"
+                + "grep -s 'com.qingcheng.mask' /data/user_de/0/df.root/shared_prefs/dfroot.xml >/dev/null 2>&1 && echo 'qingcheng_su_manager'\n"
                 + "echo '@@MODULES'; ls -1 /data/adb/modules 2>/dev/null\n"
                 + "echo '@@SELINUX'; getenforce 2>/dev/null\n"
                 + "echo '@@KERNEL'; uname -r 2>/dev/null\n"

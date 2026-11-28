@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 26+ variant: same light dialog plus a matching light navigation bar. -->
+    <style name="QcDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@color/qc_surface_soft</item>
+        <item name="android:colorBackground">@color/qc_surface_soft</item>
+        <item name="android:colorAccent">@color/qc_accent</item>
+        <item name="android:textColorPrimary">@color/qc_text</item>
+        <item name="android:textColorSecondary">@color/qc_muted</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarColor">@color/qc_surface_soft</item>
+    </style>
+</resources>

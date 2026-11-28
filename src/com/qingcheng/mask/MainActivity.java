@@ -9,7 +9,6 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -78,6 +77,7 @@ public class MainActivity extends Activity {
     private final TextView[] navIcons = new TextView[4];
     private final TextView[] navLabels = new TextView[4];
     private final Page[] pages = new Page[4];
+    private final View[] pageViews = new View[4];
 
     private ZipCallback zipCallback;
     private BootCallback bootCallback;
@@ -203,8 +203,8 @@ public class MainActivity extends Activity {
         fakeGate = false;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF12101D, AppUi.BG, AppUi.BG}));
+        root.setFitsSystemWindows(true);
+        AppUi.background(root);
 
         stage = new FrameLayout(this);
         LinearLayout.LayoutParams stageLp = new LinearLayout.LayoutParams(
@@ -229,7 +229,7 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(AppUi.dp(this, 8), AppUi.dp(this, 6),
                 AppUi.dp(this, 8), AppUi.dp(this, 6));
-        bar.setBackground(AppUi.solid(this, 0xFF111119, 0, AppUi.LINE));
+        bar.setBackground(AppUi.glass(this, 18, AppUi.LINE));
         bar.setElevation(AppUi.dp(this, 12));
 
         for (int i = 0; i < NAV_ICONS.length; i++) {
@@ -266,7 +266,7 @@ public class MainActivity extends Activity {
         if (index < 0 || index >= NAV_ICONS.length || stage == null) return;
         tab = index;
         for (int i = 0; i < NAV_ICONS.length; i++) {
-            int color = i == index ? AppUi.ACCENT : AppUi.FAINT;
+            int color = i == index ? AppUi.ACCENT_DEEP : AppUi.FAINT;
             if (navIcons[i] != null) navIcons[i].setTextColor(color);
             if (navLabels[i] != null) navLabels[i].setTextColor(color);
         }
@@ -275,8 +275,14 @@ public class MainActivity extends Activity {
             page = createPage(index);
             pages[index] = page;
         }
+        // Reuse the built view: rebuilding detached page roots loses in-page state such as the
+        // 功能 page's selected sub-tab, and repeatedly re-parenting child views is fragile.
+        View v = pageViews[index];
+        if (v == null) {
+            v = page.build();
+            pageViews[index] = v;
+        }
         stage.removeAllViews();
-        View v = page.build();
         stage.addView(v, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         page.refresh();
@@ -325,6 +331,10 @@ public class MainActivity extends Activity {
                 post(new Runnable() {
                     @Override
                     public void run() {
+                        if (!alive() || StealthManager.isStealth(MainActivity.this)) {
+                            rootLoading = false;
+                            return;
+                        }
                         rootInfo = info;
                         rootLoading = false;
                         lastRootDetectAt = System.currentTimeMillis();
@@ -438,8 +448,7 @@ public class MainActivity extends Activity {
         root.setGravity(Gravity.CENTER);
         root.setPadding(AppUi.dp(this, 34), AppUi.dp(this, 34),
                 AppUi.dp(this, 34), AppUi.dp(this, 34));
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF101018, AppUi.BG}));
+        AppUi.background(root);
 
         ImageView icon = AppUi.avatar(this, 78);
         icon.setAlpha(0.66f);
@@ -463,7 +472,7 @@ public class MainActivity extends Activity {
         root.addView(code, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 30), 0, 0));
 
-        TextView footer = AppUi.text(this, "系统组件", 9f, 0xFF3A3748, false);
+        TextView footer = AppUi.text(this, "系统组件", 9f, AppUi.FAINT, false);
         footer.setGravity(Gravity.CENTER);
         root.addView(footer, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 64), 0, 0));
@@ -536,7 +545,7 @@ public class MainActivity extends Activity {
                             ad.dismiss();
                             gateToast("伪装模式已关闭");
                             showMain();
-                            if (rootInfo == null && !rootLoading) reloadRoot();
+                            if (!rootLoading) reloadRoot();
                         } else {
                             passwordFailures++;
                             if (passwordFailures >= 5) {
@@ -572,7 +581,7 @@ public class MainActivity extends Activity {
         StealthManager.setStealth(this, false);
         RootSignalBus.invalidate();
         showMain();
-        if (rootInfo == null && !rootLoading) reloadRoot();
+        if (!rootLoading) reloadRoot();
     }
 
     void changeStealthPassword() {

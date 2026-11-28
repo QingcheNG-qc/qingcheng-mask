@@ -31,16 +31,16 @@ final class LkmPatchEngine {
 
     static final String[] KMIS = KernelCompat.KMI_LIST;
 
-    /** KernelSU-Next v3.4.2 release digests; fail closed if an asset was altered. */
+    /** Qingcheng-certificate-patched KernelSU-Next v3.4.2 digests; fail closed if an asset was altered. */
     private static final String[][] KO_HASHES = new String[][]{
-            {"aarch64_android12-5.10_kernelsu.ko", "9978f9f6b791d9cae8ccab204b4084bb5f5cda5e7641c01809429a93f046a970"},
-            {"aarch64_android13-5.10_kernelsu.ko", "e29592cb7196869662df503b116e4efc48c92b0cdf8cb0dfe21e0567e59254c1"},
-            {"aarch64_android13-5.15_kernelsu.ko", "d58d71d00e1ff49998a9c6d690fa2d8aa9567959ecff399a1b9ccc20199e68f0"},
-            {"aarch64_android14-5.15_kernelsu.ko", "fac9464f54ebca4d1d7fd1ee3a4b8744bcb1965759dc1d7b68346ae9c85c9dd2"},
-            {"aarch64_android14-6.1_kernelsu.ko", "961d2ef0e135a71d2620f10ebdc6932ff5b43069c5cf7da595fba5ab666c4b72"},
-            {"aarch64_android15-6.6_kernelsu.ko", "8d610b3070d4aa6fb116008c2e2caf4e3972aa73744d9106dc257a50e9bda66d"},
-            {"aarch64_android16-6.12_kernelsu.ko", "67c5d9e9026c52ff4c9b2e681aa81d1884160282ecef71bfa72f53e7a8c211e7"},
-            {"aarch64_android17-6.18_kernelsu.ko", "71931508be33ae4a0c24e5d727299835bea5add595020adf8e19b87fd223f593"}
+            {"aarch64_android12-5.10_kernelsu.ko", "bbc984b3a1be99dc21d2acc024bcb1eb2c1fb437fe70bc15e7d8364cd77ed397"},
+            {"aarch64_android13-5.10_kernelsu.ko", "9177f08b610af064199d8df7add047132755baffc6189d0e52c40f57db5f7635"},
+            {"aarch64_android13-5.15_kernelsu.ko", "0ca105224e6d5204fbe21ea4e065436d8fcb9b0eb6c74d262c4885a44160fb83"},
+            {"aarch64_android14-5.15_kernelsu.ko", "4babd20c681679585dfca303c523583167906053b4d642955e6a83d66449da2a"},
+            {"aarch64_android14-6.1_kernelsu.ko", "f4a1531cf055f75e651bb734b45cecf231fdae4cd6a53e76b0e9b7571be2e7be"},
+            {"aarch64_android15-6.6_kernelsu.ko", "eade1bcf54a479fbe391c49ad653fb92ffb8f09ae6d47e1bfc5a4fb9a17a69ce"},
+            {"aarch64_android16-6.12_kernelsu.ko", "025c7be570f8de111d690804f84f7e617f95c0ef04fd3970acf57d20888dcd12"},
+            {"aarch64_android17-6.18_kernelsu.ko", "82866a29e1fe1a9156111c8aa6c5bada51a620ba72d7405acfe38ec933936a1f"}
     };
 
     private LkmPatchEngine() {
@@ -115,7 +115,7 @@ final class LkmPatchEngine {
         try {
             copyAsset(c, "patch/kernelsu/" + koName, koFile);
             if (!validKo(koFile, koName)) {
-                return fail(log, "内置 " + koName + " 的 SHA-256 与 KernelSU-Next v3.4.2 官方发布不一致，"
+                return fail(log, "内置 " + koName + " 的 SHA-256 与倾城证书修补后的预期值不一致，"
                         + "已阻断注入，禁止加载被篡改的模块。");
             }
             String part = partition.trim();
@@ -197,7 +197,8 @@ final class LkmPatchEngine {
         return "boot".equals(part) || "init_boot".equals(part) || "vendor_boot".equals(part);
     }
 
-    private static boolean validKo(File f, String koName) {
+    /** Shared fail-closed KO digest check, also used by the latent LKM module builder. */
+    static boolean validKo(File f, String koName) {
         String expected = null;
         for (String[] pair : KO_HASHES) {
             if (pair[0].equals(koName)) {

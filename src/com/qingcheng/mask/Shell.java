@@ -24,10 +24,32 @@ final class Shell {
     static final class Result {
         final int code;
         final String out;
+        /** Diagnostic snapshot taken while the shell lock is held, so concurrent runs cannot mix it. */
+        final String suExec;
+        final String channel;
+        final String attempt;
+        final String permissionHint;
+        final String bridgeKind;
+        final String bridgeState;
+        final String bridgeDetail;
 
         Result(int code, String out) {
+            this(code, out, lastSu(), channel(), lastAttemptInfo(), lastPermissionHint(),
+                    ShizukuBridge.kind(), ShizukuBridge.lastInfo(), ShizukuBridge.diagnostics());
+        }
+
+        Result(int code, String out, String suExec, String channel, String attempt,
+               String permissionHint, String bridgeKind, String bridgeState,
+               String bridgeDetail) {
             this.code = code;
             this.out = out;
+            this.suExec = suExec == null ? "" : suExec;
+            this.channel = channel == null ? "" : channel;
+            this.attempt = attempt == null ? "" : attempt;
+            this.permissionHint = permissionHint == null ? "" : permissionHint;
+            this.bridgeKind = bridgeKind == null ? "" : bridgeKind;
+            this.bridgeState = bridgeState == null ? "" : bridgeState;
+            this.bridgeDetail = bridgeDetail == null ? "" : bridgeDetail;
         }
 
         boolean ok() {
@@ -56,6 +78,7 @@ final class Shell {
     };
 
     private static volatile String workingSu;
+    private static volatile boolean workingStdin;
     private static volatile long workingSuAt;
     private static volatile String lastAttempt;
     private static volatile String lastChannel;
@@ -69,7 +92,7 @@ final class Shell {
     }
 
     /** Run a command through a verified su session, trying every plausible su location. */
-    static Result run(String cmd, long timeoutMs) {
+    static synchronized Result run(String cmd, long timeoutMs) {
         lastChannel = "";
         lastPermissionHint = "";
         // External tools such as 月虹 elevate a shell process, not our app UID. Borrow that shell
@@ -78,36 +101,40 @@ final class Shell {
         if (bridged != null) {
             lastChannel = ShizukuBridge.lastInfo();
             lastAttempt = "shizuku: " + lastChannel + "\n";
-            return bridged;
+            return diag(new Result(bridged.code, bridged.out));
         }
         lastAttempt = "binder: " + ShizukuBridge.lastInfo() + "\n"
                 + ShizukuBridge.diagnostics() + "\n";
 
-        String cached = workingSu;
-        if (cached != null && System.currentTimeMillis() - workingSuAt < 120000L) {
-            Result r = exec(new String[]{cached, "-c", cmd}, null, timeoutMs, null);
-            if (!launchFailure(r)) return r;
-            workingSu = null; // the cached path stopped working: re-probe
-        }
+        Result cached = cachedRun(cmd, timeoutMs);
+        if (cached != null) return cached;
 
         Result last = null;
         List<String> launchFailures = new ArrayList<>();
         StringBuilder attempts = new StringBuilder();
         String tmpEaccesHint = "普通应用不能执行 /data/local/tmp 下的 su（SELinux EACCES 13）；"
-                + "v1.0.9 的 KSU 资产已信任倾城证书，请在 DF/GhostLock 里选择倾城面具"
+                + "v1.0.10 的 KSU 资产已信任倾城证书，请在 DF/GhostLock 里选择倾城面具"
                 + "（com.qingcheng.mask）为 SU 管理器；"
                 + "若使用月虹 shell 通道，则在月虹里把 Stellar/Shizuku 权限授权给倾城。";
+        long probeDeadline = System.currentTimeMillis() + 60000L;
         for (String su : suCandidates()) {
-            Result probe = exec(new String[]{su, "-c", "id -u"}, null, 12000L, null);
+            long remaining = probeDeadline - System.currentTimeMillis();
+            if (remaining <= 0) {
+                attempts.append("su probe budget exhausted\n");
+                break;
+            }
+            Result probe = exec(new String[]{su, "-c", "id -u"}, null,
+                    Math.min(12000L, remaining), null);
             String out = probe.out == null ? "" : probe.out.trim();
             attempts.append(su).append(" -> ").append(probe.code).append(":")
                     .append(out.length() > 60 ? out.substring(0, 60) : out).append('\n');
-            // Accept both plain "0" and the full "uid=0(root) ..." form from toybox id.
-            if (probe.ok() && ("0".equals(out) || out.startsWith("uid=0("))) {
+            // A su binary may print a banner before the uid; scan every line, not just line one.
+            if (uidOk(probe)) {
                 lastAttempt += attempts.toString();
                 workingSu = su;
+                workingStdin = false;
                 workingSuAt = System.currentTimeMillis();
-                return exec(new String[]{su, "-c", cmd}, null, timeoutMs, null);
+                return diag(exec(new String[]{su, "-c", cmd}, null, timeoutMs, null));
             }
             // DF/GhostLock stage su/ksud in /data/local/tmp. untrusted_app cannot execute
             // shell_data_file, so EACCES there is definitive; a stdin retry cannot help.
@@ -129,23 +156,80 @@ final class Shell {
         }
 
         // Some standalone su builds ignore -c and read commands from stdin instead. Only try
-        // binaries that failed to launch with -c (a refused grant needs no stdin retry), and
-        // keep the timeout short so detection never stalls for a minute.
+        // binaries that failed to launch or timed out with -c (a refused grant needs no retry).
         for (String su : launchFailures) {
             Result r = viaStdin(su, cmd, Math.min(timeoutMs, 10000L));
-            if (r.ok() && r.out.contains("__QC_END__")) {
-                workingSu = su + " (stdin)";
+            if (stdinOk(r)) {
+                workingSu = su;
+                workingStdin = true;
                 workingSuAt = System.currentTimeMillis();
-                int b = r.out.indexOf("__QC_BEGIN__") + "__QC_BEGIN__".length();
-                int e = r.out.indexOf("__QC_END__");
-                return new Result(0, r.out.substring(b, e).trim());
+                return diag(stdinPayload(r));
             }
         }
 
         // Nothing verified. Return the last launch error so RootManager can log why detection
         // failed (missing su vs. su present but grant refused).
-        if (last != null) return last;
-        return exec(new String[]{"su", "-c", cmd}, null, timeoutMs, null);
+        if (last != null) return diag(last);
+        return diag(exec(new String[]{"su", "-c", cmd}, null, timeoutMs, null));
+    }
+
+    /** Re-use a cached su only after a fresh uid probe; never trust a stale grant or stdin suffix. */
+    private static Result cachedRun(String cmd, long timeoutMs) {
+        String cached = workingSu;
+        if (cached == null || cached.isEmpty()
+                || System.currentTimeMillis() - workingSuAt >= 120000L) return null;
+        Result verify = workingStdin
+                ? viaStdin(cached, "id -u", Math.min(timeoutMs, 10000L))
+                : exec(new String[]{cached, "-c", "id -u"}, null,
+                        Math.min(timeoutMs, 12000L), null);
+        if (!uidOk(verify)) {
+            clearWorkingSu();
+            return null;
+        }
+        if (workingStdin) {
+            Result r = viaStdin(cached, cmd, timeoutMs);
+            if (stdinOk(r)) return diag(stdinPayload(r));
+        } else {
+            Result r = exec(new String[]{cached, "-c", cmd}, null, timeoutMs, null);
+            if (!launchFailure(r)) return diag(r);
+        }
+        clearWorkingSu();
+        return null;
+    }
+
+    private static void clearWorkingSu() {
+        workingSu = null;
+        workingStdin = false;
+        workingSuAt = 0L;
+    }
+
+    /** Snapshot diagnostics while the static state is still owned by this run. */
+    private static Result diag(Result base) {
+        return new Result(base.code, base.out, lastSu(), channel(), lastAttemptInfo(),
+                lastPermissionHint(), ShizukuBridge.kind(), ShizukuBridge.lastInfo(),
+                ShizukuBridge.diagnostics());
+    }
+
+    private static boolean uidOk(Result r) {
+        if (r == null || r.out == null) return false;
+        String[] lines = r.out.split("\\n");
+        for (String line : lines) {
+            String t = line.trim();
+            if ("0".equals(t) || t.startsWith("uid=0(")) return true;
+        }
+        return false;
+    }
+
+    private static boolean stdinOk(Result r) {
+        return r != null && r.out != null && r.out.contains("__QC_BEGIN__")
+                && r.out.contains("__QC_END__");
+    }
+
+    private static Result stdinPayload(Result r) {
+        int b = r.out.indexOf("__QC_BEGIN__") + "__QC_BEGIN__".length();
+        int e = r.out.indexOf("__QC_END__");
+        if (b > e) return new Result(-1, "stdin 输出缺少结束标记");
+        return new Result(0, r.out.substring(b, e).trim());
     }
 
     private static Result viaStdin(String su, String cmd, long timeoutMs) {
@@ -159,7 +243,8 @@ final class Shell {
         String channel = lastChannel;
         if (channel != null && !channel.isEmpty()) return channel;
         String s = workingSu;
-        return s == null || s.isEmpty() ? "su(PATH)" : s;
+        if (s == null || s.isEmpty()) return "su(PATH)";
+        return workingStdin ? s + " (stdin)" : s;
     }
 
     /** Non-empty only when Root came from an external Shizuku/Stellar shell. */
@@ -180,16 +265,16 @@ final class Shell {
     }
 
     /** Call after the user changes Root state so a stale cached path is not reused. */
-    static void resetSu() {
-        workingSu = null;
-        workingSuAt = 0L;
+    static synchronized void resetSu() {
+        clearWorkingSu();
         lastAttempt = "";
         lastChannel = "";
         lastPermissionHint = "";
     }
 
     private static boolean launchFailure(Result r) {
-        return r != null && r.code == -1 && r.out != null && r.out.startsWith("EXEC_ERROR");
+        if (r == null || r.code != -1 || r.out == null) return false;
+        return r.out.startsWith("EXEC_ERROR") || r.out.startsWith("TIMEOUT");
     }
 
     /** PATH lookup first, then concrete locations that actually exist on this device. */
@@ -332,7 +417,8 @@ final class Shell {
         }
     }
 
-    private static String firstLine(String s) {
+    /** First non-empty diagnostic line; package-visible for device kernel reads. */
+    static String firstLine(String s) {
         if (s == null) return "";
         String[] lines = s.split("\\n");
         for (String line : lines) {

@@ -102,12 +102,21 @@ final class FlashManager {
                 + "echo \"写入完成：$DEV\"\n"
                 + "echo \"备份文件：$BK\"\n";
 
-        Shell.Result r = Shell.run(sh, 240000L);
+        // A full partition dd + byte compare can take several minutes on slower UFS. Give it a
+        // generous dedicated budget; timeout handling below is explicitly not reported as a clean
+        // abort because a detached dd child may still be writing.
+        Shell.Result r = Shell.run(sh, 600000L);
         StringBuilder log = new StringBuilder();
         log.append("$ 写入 ").append(p).append(targetSlot).append('\n');
         log.append(r.out == null ? "" : r.out).append('\n');
         if (!r.ok()) {
-            log.append("[失败] 刷入未完成（exit ").append(r.code).append("）。\n");
+            boolean timedOut = r.out != null && r.out.startsWith("TIMEOUT");
+            if (timedOut) {
+                log.append("[未完成] 刷入等待超时（exit ").append(r.code)
+                        .append("）。不能确定 dd 子进程是否已停止，绝对不要立即重启。\n");
+            } else {
+                log.append("[失败] 刷入未完成（exit ").append(r.code).append("）。\n");
+            }
             log.append("请勿重启！先确认 /data/adb/qingcheng/backup/ 中的原分区备份，"
                     + "必要时用 fastboot 或恢复模式写回，确认分区完好后再决定是否开机。\n");
         } else {

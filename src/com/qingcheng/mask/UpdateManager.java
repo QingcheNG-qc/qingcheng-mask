@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 /** Checks the public Gitee release feed and downloads the published APK. */
 final class UpdateManager {
 
-    static final String VERSION = "1.0.9";
+    static final String VERSION = "1.0.10";
     private static final String API =
             "https://gitee.com/api/v5/repos/z20121226/qingcheng-mask/releases/latest";
     private static final long MAX_JSON = 256L * 1024;
@@ -49,6 +49,9 @@ final class UpdateManager {
             conn.setRequestProperty("User-Agent", "QingchengManager/" + VERSION);
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) throw new Exception("检查失败，HTTP " + code);
+            if (!trustedGitee(conn.getURL())) {
+                throw new Exception("发布页被重定向到不可信来源，已中止");
+            }
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             InputStream in = conn.getInputStream();
             byte[] buf = new byte[8192];
@@ -64,17 +67,19 @@ final class UpdateManager {
             Info info = new Info();
             info.version = o.optString("tag_name", "");
             info.notes = o.optString("body", "");
-            // Gitee release notes must carry the half-width prefix "SHA-256:" exactly.
-            Matcher hash = Pattern.compile("(?i)SHA-256:\\s*([0-9a-fA-F]{64})")
+            // Release notes MUST carry the half-width prefix "SHA-256:"; tolerate Markdown
+            // wrappers around the digest, but never accept a full-width colon.
+            Matcher hash = Pattern.compile("(?i)SHA\\s*-\\s*256\\s*:\\s*[`*]*([0-9a-fA-F]{64})[`*]*")
                     .matcher(info.notes == null ? "" : info.notes);
             if (hash.find()) info.sha256 = hash.group(1).toLowerCase(Locale.ROOT);
+            String expectedName = "qingcheng-mask-v" + tagNumber(info.version) + ".apk";
             JSONArray assets = o.optJSONArray("assets");
             if (assets != null) {
                 for (int i = 0; i < assets.length(); i++) {
                     JSONObject a = assets.optJSONObject(i);
                     if (a == null) continue;
                     String name = a.optString("name", "");
-                    if (!name.toLowerCase(Locale.ROOT).endsWith(".apk")) continue;
+                    if (!expectedName.equalsIgnoreCase(name)) continue;
                     info.url = a.optString("browser_download_url", "");
                     break;
                 }
@@ -116,6 +121,20 @@ final class UpdateManager {
     /** True when the remote tag is newer than the locally compiled VERSION. */
     static boolean newer(String remote) {
         return compare(VERSION, remote) < 0;
+    }
+
+    /** Only the official Gitee host (or its subdomains) may serve release metadata or APKs. */
+    private static boolean trustedGitee(URL u) {
+        if (u == null || !"https".equalsIgnoreCase(u.getProtocol())
+                || u.getUserInfo() != null) return false;
+        String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+        return host.equals("gitee.com") || host.endsWith(".gitee.com");
+    }
+
+    private static String tagNumber(String tag) {
+        String s = tag == null ? "" : tag.trim();
+        if (s.startsWith("v") || s.startsWith("V")) s = s.substring(1);
+        return s.replaceAll("[^A-Za-z0-9._-]", "_");
     }
 
     private static int compare(String a, String b) {
@@ -170,8 +189,8 @@ final class UpdateManager {
         FileOutputStream fos = null;
         try {
             URL u = new URL(info.url);
-            if (!"https".equalsIgnoreCase(u.getProtocol())) {
-                throw new Exception("更新地址必须使用 HTTPS");
+            if (!trustedGitee(u)) {
+                throw new Exception("更新地址必须来自 Gitee 官方 HTTPS 发布页");
             }
             conn = (HttpURLConnection) u.openConnection();
             conn.setConnectTimeout(20000);
@@ -181,10 +200,7 @@ final class UpdateManager {
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) throw new Exception("下载失败，HTTP " + code);
             URL landed = conn.getURL();
-            String host = landed == null ? "" : landed.getHost();
-            if (landed == null || !"https".equalsIgnoreCase(landed.getProtocol())
-                    || !(u.getHost().equalsIgnoreCase(host)
-                    || host.toLowerCase(Locale.ROOT).endsWith(".gitee.com"))) {
+            if (!trustedGitee(landed)) {
                 throw new Exception("更新地址被重定向到不可信来源，已中止");
             }
             long total = conn.getContentLength();

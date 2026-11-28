@@ -71,7 +71,7 @@ final class CheckPage implements MainActivity.Page {
         LinearLayout titles = AppUi.column(a);
         titles.addView(AppUi.title(a, "环境自查"));
         TextView sub = AppUi.text(a, "KERNEL · BACKEND · MODULE · HIDE CHAIN", 9f,
-                AppUi.ACCENT, true);
+                AppUi.ACCENT_DEEP, true);
         sub.setLetterSpacing(0.08f);
         titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
@@ -97,8 +97,7 @@ final class CheckPage implements MainActivity.Page {
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(AppUi.dp(a, 18), AppUi.dp(a, 17), AppUi.dp(a, 18), AppUi.dp(a, 17));
-        card.setBackground(AppUi.gradient(a, new int[]{0xFF2A2148, 0xFF191525, 0xFF12101B},
-                23, 0xFF3B2D58));
+        card.setBackground(AppUi.glass(a, 23, AppUi.LINE));
 
         card.addView(AppUi.text(a, checkTime == 0 ? "尚未执行自查"
                 : "上次自查 " + new java.text.SimpleDateFormat("MM-dd HH:mm:ss",

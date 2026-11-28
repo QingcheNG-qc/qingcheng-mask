@@ -31,11 +31,8 @@ final class FunctionsPage implements MainActivity.Page {
 
     @Override
     public View build() {
-        // switchTab() calls build() again for the same page instance. Drop cached child views
-        // so they are not re-added while still attached to the previous content container.
-        hideView = null;
-        checkView = null;
-        current = -1;
+        // MainActivity caches the built page view; build() runs once per page instance so the
+        // selected sub-tab survives leaving and returning to the 功能 page.
         root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, AppUi.dp(a, 14), 0, 0);
@@ -45,13 +42,13 @@ final class FunctionsPage implements MainActivity.Page {
                 AppUi.dp(a, 18), AppUi.dp(a, 12));
         LinearLayout titles = AppUi.column(a);
         titles.addView(AppUi.title(a, "功能"));
-        TextView sub = AppUi.text(a, "ONE-TAP HIDE · ENVIRONMENT CHECK", 9f, AppUi.ACCENT, true);
+        TextView sub = AppUi.text(a, "ONE-TAP HIDE · ENVIRONMENT CHECK", 9f, AppUi.ACCENT_DEEP, true);
         sub.setLetterSpacing(0.08f);
         titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
         header.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        header.addView(AppUi.pill(a, "v" + UpdateManager.VERSION, AppUi.ACCENT, AppUi.ACCENT_TINT));
+        header.addView(AppUi.pill(a, "v" + UpdateManager.VERSION, AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
         root.addView(header, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
