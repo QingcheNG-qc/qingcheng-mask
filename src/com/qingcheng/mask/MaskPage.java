@@ -96,7 +96,7 @@ final class MaskPage implements MainActivity.Page {
         titles.addView(AppUi.text(a, "KERNEL ROOT MANAGER", 9f, AppUi.ACCENT_DEEP, true),
                 AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 12), AppUi.dp(a, 2), 0, 0));
-        titles.addView(AppUi.text(a, "才不是一直在等你回来。", 10f, AppUi.MUTED, false),
+        titles.addView(AppUi.sassyText(a, "哼，才不是一直在等你回来，笨蛋。", 10f, AppUi.MUTED),
                 AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 12), AppUi.dp(a, 3), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
@@ -130,7 +130,7 @@ final class MaskPage implements MainActivity.Page {
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
         LinearLayout action = AppUi.row(a);
-        action.addView(AppUi.text(a, "选择并修补 / 直接安装 / 安装到其他槽位", 11f, AppUi.ACCENT_DEEP, true));
+        action.addView(AppUi.text(a, "哼，选择并修补 / 直接安装 / 安装到其他槽位", 11f, AppUi.ACCENT_DEEP, true));
         TextView arrow = AppUi.text(a, "›", 19f, AppUi.ACCENT_DEEP, true);
         arrow.setGravity(Gravity.END);
         action.addView(arrow, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -190,8 +190,8 @@ final class MaskPage implements MainActivity.Page {
         ScrollView sv = new ScrollView(a);
         sv.addView(box);
         holder[0] = new AlertDialog.Builder(a, R.style.QcDialog)
-                .setTitle("重启")
-                .setMessage("命令通过当前已授权的 su 执行；每项都会二次确认。")
+                .setTitle("哼，重启")
+                .setMessage("命令走当前已授权的 su；每项都会再问你一次，笨蛋。")
                 .setView(sv)
                 .setNegativeButton("关闭", null)
                 .create();
@@ -236,8 +236,8 @@ final class MaskPage implements MainActivity.Page {
         ScrollView sv = new ScrollView(a);
         sv.addView(box);
         holder[0] = new AlertDialog.Builder(a, R.style.QcDialog)
-                .setTitle("安装")
-                .setMessage("点击下方选项。刷入前请确认镜像与目标分区一致。")
+                .setTitle("哼，安装")
+                .setMessage("点下面的选项。刷入前确认镜像和目标分区一致啊，笨蛋。")
                 .setView(sv)
                 .setNegativeButton("关闭", null)
                 .create();
@@ -281,7 +281,7 @@ final class MaskPage implements MainActivity.Page {
         // different kernelsu.ko and inject a module into the wrong kernel, so it is read-only.
         String kernel = deviceKernel();
         if (kernel.isEmpty()) {
-            a.toast("无法读取当前内核版本，已阻断修补（禁止加载不匹配模块）");
+            a.toast("笨蛋，读不到内核版本，修补已阻断（才不会加载不匹配的模块）。");
             return;
         }
         askPartitionAndKernel(kernel, new Choice() {
@@ -300,7 +300,7 @@ final class MaskPage implements MainActivity.Page {
     private void runPatch(final File file, final String sourceName,
                           final String partition, final String kernelRelease) {
         if (!PatchEngine.BUSY.compareAndSet(false, true)) {
-            a.toast("已有一个镜像修补任务在运行，请等待完成");
+            a.toast("哼，已经有个修补任务在跑了，别急。");
             return;
         }
         String route = KernelCompat.isLegacyFamily(kernelRelease) ? "4 系 LKM【加强版】"
@@ -342,7 +342,7 @@ final class MaskPage implements MainActivity.Page {
                             lastPatch = new PatchResult(result.output, partition, kernelRelease, result.log);
                             LogStore.add(a, "镜像修补成功：" + partition + " / " + kernelRelease);
                         }
-                        a.showText(result.ok ? "修补完成" : "修补失败", result.log);
+                        a.showText(result.ok ? "哼，修补好了" : "哼，修补失败了", result.log);
                         refresh();
                     }
                 });
@@ -384,10 +384,10 @@ final class MaskPage implements MainActivity.Page {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(AppUi.dp(a, 20), AppUi.dp(a, 12),
                 AppUi.dp(a, 20), AppUi.dp(a, 6));
-        box.addView(AppUi.hint(a, "目标分区（必须与原镜像一致）"));
+        box.addView(AppUi.hint(a, "笨蛋，目标分区必须与原镜像一致"));
         box.addView(partSpinner, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, AppUi.dp(a, 10)));
-        box.addView(AppUi.hint(a, "当前内核版本（设备读取，禁止手填，避免加载不匹配模块）"));
+        box.addView(AppUi.hint(a, "哼，内核版本由设备读取，禁止手填，才不会加载不匹配的模块"));
         box.addView(kernelInput, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
         box.addView(AppUi.text(a,
@@ -406,7 +406,7 @@ final class MaskPage implements MainActivity.Page {
                     public void onClick(DialogInterface dialog, int which) {
                         String k = kernelInput.getText().toString().trim();
                         if (k.isEmpty()) {
-                            a.toast("请输入内核版本");
+                            a.toast("笨蛋，先输入内核版本啊。");
                             return;
                         }
                         choice.onChoose(PARTS[partSpinner.getSelectedItemPosition()], k);
@@ -419,7 +419,7 @@ final class MaskPage implements MainActivity.Page {
         if (lastPatch == null || lastPatch.output == null || !lastPatch.output.isFile()) return;
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "上次修补结果", 14f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "哼，上次修补结果", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, "已生成", AppUi.OK, AppUi.OK_TINT));
         card.addView(top);
@@ -430,7 +430,7 @@ final class MaskPage implements MainActivity.Page {
                 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-        TextView log = AppUi.smallAction(a, "查看修补日志", AppUi.ACCENT);
+        TextView log = AppUi.smallAction(a, "哼，查看修补日志", AppUi.ACCENT);
         log.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -478,7 +478,7 @@ final class MaskPage implements MainActivity.Page {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(AppUi.dp(a, 20), AppUi.dp(a, 12),
                 AppUi.dp(a, 20), AppUi.dp(a, 6));
-        box.addView(AppUi.hint(a, "镜像要刷回的分区"));
+        box.addView(AppUi.hint(a, "哼，镜像要刷回的分区"));
         box.addView(partSpinner, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
         AlertDialog d = new AlertDialog.Builder(a, R.style.QcDialog)
@@ -635,7 +635,7 @@ final class MaskPage implements MainActivity.Page {
         LinearLayout card = AppUi.card(a);
 
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "外部提权后的快捷工具", 14f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "哼，外部提权后的快捷工具", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a,
                 info != null && info.granted ? "已授权" : "等待提权",
@@ -657,7 +657,7 @@ final class MaskPage implements MainActivity.Page {
         }
 
         LinearLayout row1 = AppUi.row(a);
-        TextView temp = AppUi.smallAction(a, "临时 root 隐藏", AppUi.ACCENT);
+        TextView temp = AppUi.smallAction(a, "哼，临时 root 隐藏", AppUi.ACCENT);
         temp.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -666,7 +666,7 @@ final class MaskPage implements MainActivity.Page {
         });
         row1.addView(temp, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView config = AppUi.smallAction(a, "一键配置隐藏", AppUi.ACCENT);
+        TextView config = AppUi.smallAction(a, "哼，一键配置隐藏", AppUi.ACCENT);
         config.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -679,7 +679,7 @@ final class MaskPage implements MainActivity.Page {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
 
         LinearLayout row2 = AppUi.row(a);
-        TextView check = AppUi.smallAction(a, "环境自查", AppUi.MUTED);
+        TextView check = AppUi.smallAction(a, "哼，环境自查", AppUi.MUTED);
         check.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -688,7 +688,7 @@ final class MaskPage implements MainActivity.Page {
         });
         row2.addView(check, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView more = AppUi.smallAction(a, "打开功能页", AppUi.MUTED);
+        TextView more = AppUi.smallAction(a, "哼，打开功能页", AppUi.MUTED);
         more.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -781,7 +781,7 @@ final class MaskPage implements MainActivity.Page {
             b.setPositiveButton("立即重启", new DialogInterface.OnClickListener() {
                 @Override
                 public void onClick(DialogInterface dialog, int which) {
-                    a.toast("重启后三个模块才会挂载生效");
+                    a.toast("哼，重启后那三个模块才会挂载生效，别乱动。");
                     RebootManager.confirmAndRun(a, RebootManager.NORMAL_REBOOT);
                 }
             });
@@ -839,7 +839,7 @@ final class MaskPage implements MainActivity.Page {
 
     private void renderFooter() {
         LinearLayout card = AppUi.card(a);
-        card.addView(AppUi.text(a, "边界说明", 13f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "哼，边界说明", 13f, AppUi.TEXT, true));
         card.addView(AppUi.text(a,
                 "• 真正的内核 Root 只能来自启动镜像内核注入或 KMI 精确匹配的 LKM/ramdisk 注入。\n"
                         + "• 不内置提权漏洞，不绕过 Bootloader / FRP / 企业锁。\n"

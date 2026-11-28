@@ -46,6 +46,9 @@ final class FunctionsPage implements MainActivity.Page {
         sub.setLetterSpacing(0.08f);
         titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
+        titles.addView(AppUi.sassyText(a, "哼，这些可是本小姐精心挑的，才不是怕你搞不定。", 10f, AppUi.MUTED),
+                AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 3), 0, 0));
         header.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         header.addView(AppUi.pill(a, "v" + UpdateManager.VERSION, AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
@@ -55,7 +58,7 @@ final class FunctionsPage implements MainActivity.Page {
         LinearLayout tabs = AppUi.row(a);
         tabs.setPadding(AppUi.dp(a, 4), AppUi.dp(a, 4), AppUi.dp(a, 4), AppUi.dp(a, 4));
         tabs.setBackground(AppUi.solid(a, AppUi.SURFACE, 16, AppUi.LINE));
-        hideTab = tab("一键隐藏", 0);
+        hideTab = tab("哼，一键隐藏", 0);
         hideTab.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -64,7 +67,7 @@ final class FunctionsPage implements MainActivity.Page {
         });
         tabs.addView(hideTab, new LinearLayout.LayoutParams(0,
                 AppUi.dp(a, 38), 1f));
-        checkTab = tab("环境自查", 1);
+        checkTab = tab("哼，环境自查", 1);
         checkTab.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -123,6 +126,10 @@ final class FunctionsPage implements MainActivity.Page {
             page = checkPage;
             if (checkView == null) checkView = checkPage.build();
             view = checkView;
+        }
+        android.view.ViewParent oldParent = view.getParent();
+        if (oldParent instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) oldParent).removeView(view);
         }
         content.removeAllViews();
         content.addView(view, new FrameLayout.LayoutParams(

@@ -3,8 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本次发布版本：`1.0.12`（versionCode 13，提高玻璃透明度以显示背景图 + 修复开关竞态）
-- 上一版本：`1.0.11`（versionCode 12）
+- 本次发布版本：`1.0.13`（versionCode 14，修复重复打开闪退 / 伪装首次解锁闪退 / 越狱模式识别，并全面扩充傲娇语气文案）
+- 上一版本：`1.0.12`（versionCode 13）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -121,27 +121,33 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-已发布产物：`qingcheng-mask-v1.0.8.apk`
+历史产物（v1.0.8，旧签名方案，仅供存档）：`qingcheng-mask-v1.0.8.apk`
 
 - SHA-256：`27AE4716C0E1B13B5885CB0B08BFC7F4E6DC8B5D9F683EC32D81A6C5B0E90E4E`
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-已发布产物：`qingcheng-mask-v1.0.12.apk`
+已发布产物：`qingcheng-mask-v1.0.13.apk`
 
-- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.12`
-- SHA-256：`58a73515c796fd43aec9825913d2587f0d39a8a1fb849ef9e086894889eabf25`
-- 大小：`14,031,993` 字节（约 13.38 MiB）
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.13`
+- SHA-256：`f15b005e036cf28c84b7065a7d33bc34e23a66f9533b365c583bca08d6819669`
+- 大小：`14,036,089` 字节（约 13.39 MiB）
 - 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 
-上一版已发布产物：`qingcheng-mask-v1.0.11.apk`
+上一版已发布产物：`qingcheng-mask-v1.0.12.apk`
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.12`
+- SHA-256：`58a73515c796fd43aec9825913d2587f0d39a8a1fb849ef9e086894889eabf25`
+- 大小：`14,031,993` 字节
+
+更早版本已发布产物：`qingcheng-mask-v1.0.11.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.11`
 - SHA-256：`aa9bcb2dd11fc2811389200eb676cfc6b4ec1a7a31b835e651c3a285aeb68fe1`
 - 大小：`14,031,993` 字节
 
-上上版已发布产物：`qingcheng-mask-v1.0.10.apk`
+更早版本已发布产物：`qingcheng-mask-v1.0.10.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.10`
 - SHA-256：`cefde87de66e1c777373e9a89491ddbdeb7cfbe3b75ce91069698f6879a3dfe1`
@@ -151,7 +157,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
-### v1.0.12 变更（本次发布）
+### v1.0.13 变更（本次发布）
+
+1. **重复打开闪退**：`singleTask` 再次启动时 `onNewIntent()` 不再无条件重建界面；`switchTab()` 挂载缓存页面前先把它从旧父 View 摘下，消除「child already has a parent」崩溃。
+2. **伪装首次解锁闪退**：进入伪装页时清空页面缓存与导航引用并重置 tab；伪装开关改用同步落盘，解锁后重新构建主界面，不再复用挂在旧 stage 上的 View。
+3. **越狱模式识别**：`@@ID` 改为逐行识别 `uid=0(root)`，兼容外部 su 的 banner 输出；新增 KernelSU allowlist 中 `com.qingcheng.mask` 作为 SU Manager 的实证；外部 Binder 到达后主动复检，并为检测加序号防止旧结果覆盖；已确认的越狱状态需连续两次失败才会回退。
+4. **傲娇语气扩覆盖**：标题副文案、按钮、toast、提示与对话框覆盖面具 / 模块 / 功能 / 设置各页，从约 10 处扩充到 40+ 处，技术日志与机器校验字符串不受影响。
+
+### v1.0.12 变更（已发布）
 
 1. **背景图可见度**：卡片玻璃从 `0xE6FFFFFF`(90%) / `0xB8ECF5FF`(72%) 降到 `0x9EFFFFFF`(62%) / `0x7CD4F0FF`(49%)，全屏白色遮罩从 20/14/24% 降到 8/4/10%；现在能清楚看到猫系背景图。`SURFACE` / `SURFACE_SOFT` 同步降到 56% / 65%，文字颜色调深以维持对比度。
 2. **开关竞态修复**：切换开关时立即递增 `statusGeneration` 并释放加载标记，作废旧的状态检测；按开关维护 `latestToggleSeq`，较慢的旧命令回调也不能覆盖新值。

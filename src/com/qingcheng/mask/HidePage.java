@@ -58,12 +58,15 @@ final class HidePage implements MainActivity.Page {
     private void renderHeader() {
         LinearLayout top = AppUi.row(a);
         LinearLayout titles = AppUi.column(a);
-        titles.addView(AppUi.title(a, "隐藏中心"));
+        titles.addView(AppUi.title(a, "哼，隐藏中心"));
         TextView sub = AppUi.text(a, "KERNEL · ZYGISK · FUSE · ATTESTATION", 9f,
                 AppUi.ACCENT_DEEP, true);
         sub.setLetterSpacing(0.08f);
         titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
+        titles.addView(AppUi.sassyText(a, "哼，才不是想帮你把痕迹擦干净，只是顺手而已。", 10f, AppUi.MUTED),
+                AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 3), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, "20 个目标", AppUi.ACCENT_DEEP, 0x1AE58AB0));
@@ -78,7 +81,7 @@ final class HidePage implements MainActivity.Page {
         card.setBackground(AppUi.glass(a, 23, AppUi.LINE));
 
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "一键隐藏环境", 18f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "哼，一键隐藏环境", 18f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, "完整链路", AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
         card.addView(top);
@@ -88,7 +91,7 @@ final class HidePage implements MainActivity.Page {
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
-        TextView go = AppUi.action(a, applying ? "正在配置…" : "开始一键隐藏", true);
+        TextView go = AppUi.action(a, applying ? "哼，正在配置啦…" : "哼，开始一键隐藏", true);
         go.setMinHeight(AppUi.dp(a, 50));
         go.setEnabled(!applying);
         go.setAlpha(applying ? 0.65f : 1f);
@@ -111,7 +114,7 @@ final class HidePage implements MainActivity.Page {
                         + "或由本地 Magisk / KernelSU / APatch 授权；Binder 回退需先授权 API。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-        TextView retry = AppUi.action(a, "重新检测 Root", true);
+        TextView retry = AppUi.action(a, "哼，重新检测 Root", true);
         retry.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -125,8 +128,8 @@ final class HidePage implements MainActivity.Page {
 
     private void renderLoading() {
         LinearLayout card = AppUi.card(a);
-        card.addView(AppUi.text(a, "正在检测隐藏模块…", 14f, AppUi.TEXT, true));
-        card.addView(AppUi.hint(a, "读取 /data/adb/modules、FuseHide 配置、TrickyStore target。"),
+        card.addView(AppUi.text(a, "哼，正在检测隐藏模块…", 14f, AppUi.TEXT, true));
+        card.addView(AppUi.hint(a, "哼，正在读 /data/adb/modules、FuseHide 配置、TrickyStore target，别催。"),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
         AppUi.add(col, card, 14);
@@ -170,7 +173,7 @@ final class HidePage implements MainActivity.Page {
                     LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
 
             LinearLayout actions = AppUi.row(a);
-            TextView config = AppUi.smallAction(a, s != null && s.configured ? "重新配置" : "配置",
+            TextView config = AppUi.smallAction(a, s != null && s.configured ? "哼，重新配置" : "哼，配置",
                     AppUi.ACCENT);
             config.setEnabled(!applying); // no concurrent writes while 一键隐藏 is running
             config.setOnClickListener(new View.OnClickListener() {
@@ -181,7 +184,7 @@ final class HidePage implements MainActivity.Page {
             });
             actions.addView(config);
             if (s != null && !s.modulePresent && index != 3) {
-                TextView install = AppUi.smallAction(a, "安装模块", AppUi.MUTED);
+                TextView install = AppUi.smallAction(a, "哼，安装模块", AppUi.MUTED);
                 install.setEnabled(!applying);
                 install.setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -217,11 +220,11 @@ final class HidePage implements MainActivity.Page {
                 || !status.keymint.modulePresent;
         if (!missing) return;
         LinearLayout card = AppUi.card(a);
-        card.addView(AppUi.text(a, "缺失的隐藏模块", 14f, AppUi.WARN, true));
+        card.addView(AppUi.text(a, "哼，还缺几个隐藏模块", 14f, AppUi.WARN, true));
         card.addView(AppUi.text(a, "云端仓库可以直接安装；装完重启一次，再回来一键配置。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
-        TextView open = AppUi.smallAction(a, "打开模块仓库", AppUi.ACCENT);
+        TextView open = AppUi.smallAction(a, "哼，打开模块仓库", AppUi.ACCENT);
         open.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -244,7 +247,7 @@ final class HidePage implements MainActivity.Page {
                         + "FuseHide 与 TrickyStore 都会写入完整名单。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
-        TextView view = AppUi.smallAction(a, "查看 / 启动检测应用", AppUi.ACCENT);
+        TextView view = AppUi.smallAction(a, "哼，查看 / 启动检测应用", AppUi.ACCENT);
         view.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -258,7 +261,7 @@ final class HidePage implements MainActivity.Page {
 
     private void renderPrinciples() {
         LinearLayout card = AppUi.card(a);
-        card.addView(AppUi.text(a, "各层负责什么", 14f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "哼，各层负责什么", 14f, AppUi.TEXT, true));
         String text = "• 内核级 KSU：KernelSU selinux_hide / mount_hide / kernel_umount\n"
                 + "• 内核 4 系：APatch/KernelPatch selinux_hide、FolkPatch Hide / Umount / 路径隐藏 / 内核伪装\n"
                 + "• Magisk：DenyList（仅当前后端为 Magisk 时生效）\n"
@@ -315,7 +318,7 @@ final class HidePage implements MainActivity.Page {
     private void startRunAll() {
         final RootManager.Info info = a.root();
         if (info == null || !info.granted) {
-            a.toast("请先授予 Root 权限");
+            a.toast("哼，先给本小姐 Root 权限啊，笨蛋。");
             return;
         }
         if (applying) return;
@@ -345,7 +348,7 @@ final class HidePage implements MainActivity.Page {
                         applying = false; // reset on UI thread so buttons are enabled with the redraw
                         render();
                         loadStatus();
-                        a.showText(result.ok ? "隐藏配置完成" : "隐藏配置部分完成",
+                        a.showText(result.ok ? "哼，隐藏配置搞定啦" : "哼，隐藏配置只搞定了一部分",
                                 "完成 " + result.completed + "/6 步。\n\n" + result.log);
                     }
                 });
@@ -357,7 +360,7 @@ final class HidePage implements MainActivity.Page {
         if (applying) return; // never write the same config files concurrently with 一键隐藏
         final RootManager.Info info = a.root();
         if (info == null || !info.granted) {
-            a.toast("请先授予 Root 权限");
+            a.toast("哼，先给本小姐 Root 权限啊，笨蛋。");
             return;
         }
         applying = true; // serialize every hide config write, not just the one-tap pipeline

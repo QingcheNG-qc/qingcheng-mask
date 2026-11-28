@@ -179,10 +179,18 @@ final class RootManager {
                 + rawOut;
 
         // A truncated/aborted script must never be read as Root. The trailing marker proves the
-        // su shell ran to completion, and the anchored id check avoids matching error text.
-        String id = section(info.raw, "@@ID").trim();
-        info.granted = info.raw.contains("@@END")
-                && (id.startsWith("uid=0(") || id.equals("0"));
+        // su shell ran to completion. Scan every id line: external su often prints a banner or
+        // warning before `uid=0(root)`, and Shell.uidOk() accepts exactly the same lines. Using
+        // only the first line made a real escalation grant show up as "未安装".
+        boolean idOk = false;
+        for (String line : section(info.raw, "@@ID").split("\\n")) {
+            String t = line.trim();
+            if (t.equals("0") || t.startsWith("uid=0(")) {
+                idOk = true;
+                break;
+            }
+        }
+        info.granted = info.raw.contains("@@END") && idOk;
         // Only attach the SELinux guidance when there really is no Root; otherwise a successful
         // grant can surface as an error in the diagnostic log.
         if (!info.granted && !info.grantHint.isEmpty()) {
@@ -285,8 +293,14 @@ final class RootManager {
                 || hints.contains("ghostlock") || hints.contains("df.root");
         boolean toolFileHint = strongExternalHint || weakToolHint;
         boolean knownManagerLocal = info.hasKnownManager();
+        // A manager allowlist entry alone is not proof of escalation: on a normal KSU device the
+        // user grants us Root and lands in that file too. Only treat it as jailbreak evidence when
+        // there is no active local manager, or when this session already has tool/Binder evidence.
+        boolean allowlistEvidence = hints.contains("qingcheng_su_manager_allowlist")
+                && (!knownManagerLocal || info.externalBridge || executedExternal);
         info.externalEscalation = info.granted && (info.externalBridge || executedExternal
-                || strongExternalHint || (weakToolHint && !knownManagerLocal));
+                || strongExternalHint || allowlistEvidence
+                || (weakToolHint && !knownManagerLocal));
 
         if (info.externalEscalation) {
             if (hints.contains("cve98260") || info.suExec.contains("cve98260")
@@ -296,8 +310,10 @@ final class RootManager {
                     || info.suPath.contains("ghostlock") || info.ksudExec.contains("ghostlock")) {
                 info.escalation = "GhostLock";
             } else if (hints.contains("yhroot") || hints.contains("df.root")
-                    || hints.contains("qingcheng_su_manager") || isNamedToolPath(info.suExec)
-                    || isNamedToolPath(info.suPath) || isNamedToolPath(info.ksudExec)) {
+                    || hints.contains("qingcheng_su_manager")
+                    || hints.contains("qingcheng_su_manager_allowlist")
+                    || isNamedToolPath(info.suExec) || isNamedToolPath(info.suPath)
+                    || isNamedToolPath(info.ksudExec)) {
                 info.escalation = "月虹 DF/DirtyFrag";
             } else if (info.externalBridge && !info.bridgeKind.isEmpty()) {
                 info.escalation = "stellar".equals(info.bridgeKind)
@@ -315,6 +331,7 @@ final class RootManager {
                 + "strong_external_hint=" + strongExternalHint + "\n"
                 + "weak_tool_hint=" + weakToolHint + "\n"
                 + "known_manager_local=" + knownManagerLocal + "\n"
+                + "allowlist_evidence=" + allowlistEvidence + "\n"
                 + "external_priority=true\n" + info.raw;
         info.suProbe += "external_escalation=" + info.externalEscalation
                 + "\nescalation=" + info.escalation
@@ -322,6 +339,7 @@ final class RootManager {
                 + "\nstrong_external_hint=" + strongExternalHint
                 + "\nweak_tool_hint=" + weakToolHint
                 + "\nknown_manager_local=" + knownManagerLocal
+                + "\nallowlist_evidence=" + allowlistEvidence
                 + "\nexternal_priority=true\n";
 
         if (info.selinux.isEmpty()) info.selinux = readPropNoRoot("getenforce");
@@ -460,6 +478,7 @@ final class RootManager {
                 + "echo '@@ESCALATION'\n"
                 + "for x in /data/local/tmp/yhroot_ksu_activate.sh /data/local/tmp/cve98260-app /data/local/tmp/ghostlock-app /data/user_de/0/df.root /data/user_de/0/df.root/ksud /data/user_de/0/df.root/shared_prefs/dfroot.xml; do [ -e \"$x\" ] && echo \"$x\"; done\n"
                 + "grep -s 'com.qingcheng.mask' /data/user_de/0/df.root/shared_prefs/dfroot.xml >/dev/null 2>&1 && echo 'qingcheng_su_manager'\n"
+                + "grep -s 'com.qingcheng.mask' /data/adb/ksu/.allowlist 2>/dev/null && echo 'qingcheng_su_manager_allowlist'\n"
                 + "echo '@@MODULES'; ls -1 /data/adb/modules 2>/dev/null\n"
                 + "echo '@@SELINUX'; getenforce 2>/dev/null\n"
                 + "echo '@@KERNEL'; uname -r 2>/dev/null\n"

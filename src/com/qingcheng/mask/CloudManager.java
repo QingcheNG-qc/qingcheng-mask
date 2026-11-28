@@ -132,10 +132,10 @@ final class CloudManager {
                     int pct = (int) (got * 100 / total);
                     if (pct / 5 != last / 5) {
                         last = pct;
-                        if (progress != null) progress.progress("下载中 " + pct + "%");
+                        if (progress != null) progress.progress("哼，下载中 " + pct + "%");
                     }
                 } else if (progress != null) {
-                    progress.progress("下载中 " + (got / 1024) + " KB");
+                    progress.progress("哼，下载中 " + (got / 1024) + " KB");
                 }
             }
             fos.flush();

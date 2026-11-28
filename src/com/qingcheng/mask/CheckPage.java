@@ -75,6 +75,9 @@ final class CheckPage implements MainActivity.Page {
         sub.setLetterSpacing(0.08f);
         titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
+        titles.addView(AppUi.sassyText(a, "笨蛋，光看可查不出问题，快点跑一次自查啦。", 10f, AppUi.MUTED),
+                AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 3), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         RootManager.Info info = a.root();
@@ -99,7 +102,7 @@ final class CheckPage implements MainActivity.Page {
         card.setPadding(AppUi.dp(a, 18), AppUi.dp(a, 17), AppUi.dp(a, 18), AppUi.dp(a, 17));
         card.setBackground(AppUi.glass(a, 23, AppUi.LINE));
 
-        card.addView(AppUi.text(a, checkTime == 0 ? "尚未执行自查"
+        card.addView(AppUi.text(a, checkTime == 0 ? "哼，还没查过呢"
                 : "上次自查 " + new java.text.SimpleDateFormat("MM-dd HH:mm:ss",
                 java.util.Locale.US).format(new java.util.Date(checkTime)),
                 10f, AppUi.MUTED, false));
@@ -129,7 +132,7 @@ final class CheckPage implements MainActivity.Page {
     }
 
     private void renderActions() {
-        TextView run = AppUi.action(a, checking ? "正在检查…" : "运行完整自查", true);
+        TextView run = AppUi.action(a, checking ? "哼，正在检查啦…" : "哼，跑一次完整自查", true);
         run.setEnabled(!checking);
         run.setAlpha(checking ? 0.65f : 1f);
         run.setOnClickListener(new View.OnClickListener() {
@@ -141,17 +144,17 @@ final class CheckPage implements MainActivity.Page {
         AppUi.add(col, run, 14);
 
         LinearLayout row = AppUi.row(a);
-        TextView copy = AppUi.smallAction(a, "复制报告", AppUi.ACCENT);
+        TextView copy = AppUi.smallAction(a, "哼，复制报告", AppUi.ACCENT);
         copy.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (report.isEmpty()) a.toast("请先运行自查");
+                if (report.isEmpty()) a.toast("笨蛋，先跑一次自查啦。");
                 else a.copy(report);
             }
         });
         row.addView(copy, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView log = AppUi.smallAction(a, "操作日志", AppUi.MUTED);
+        TextView log = AppUi.smallAction(a, "哼，看看日志", AppUi.MUTED);
         log.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -160,7 +163,7 @@ final class CheckPage implements MainActivity.Page {
         });
         row.addView(log, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
-        TextView view = AppUi.smallAction(a, "查看报告", AppUi.MUTED);
+        TextView view = AppUi.smallAction(a, "哼，查看报告", AppUi.MUTED);
         view.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -213,7 +216,7 @@ final class CheckPage implements MainActivity.Page {
         int n = DetectCatalog.installedCount(a);
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "检测应用规则", 14f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "哼，检测目标规则", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, DetectCatalog.APPS.length + " / " + DetectCatalog.APPS.length,
                 AppUi.OK, AppUi.OK_TINT));
@@ -224,7 +227,7 @@ final class CheckPage implements MainActivity.Page {
                         + " 个；实际生效数量请以「功能」页回读为准。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
-        TextView view = AppUi.smallAction(a, "查看目标列表", AppUi.ACCENT);
+        TextView view = AppUi.smallAction(a, "哼，看看目标列表", AppUi.ACCENT);
         view.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -238,7 +241,7 @@ final class CheckPage implements MainActivity.Page {
 
     private void renderLog() {
         LinearLayout card = AppUi.card(a);
-        card.addView(AppUi.text(a, "最近操作", 14f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "哼，最近操作", 14f, AppUi.TEXT, true));
         String log = LogStore.read(a);
         String[] lines = log.split("\\n");
         StringBuilder tail = new StringBuilder();
@@ -265,8 +268,9 @@ final class CheckPage implements MainActivity.Page {
         a.runBg(new Runnable() {
             @Override
             public void run() {
-                RootManager.Info info = a.root();
-                if (info == null) info = a.rootManager.detect();
+                RootManager.Info current = a.root();
+                final boolean fresh = current == null || !current.granted;
+                final RootManager.Info info = fresh ? a.rootManager.detect() : current;
                 final List<Item> result = evaluate(info);
                 final String text = buildReport(info, result);
                 final long now = System.currentTimeMillis();
@@ -278,6 +282,9 @@ final class CheckPage implements MainActivity.Page {
                         report = text;
                         checkTime = now;
                         checking = false;
+                        // A fresh detect here must feed the canonical mode state; otherwise the
+                        // report can say "Root connected" while the mask still shows "未安装".
+                        if (fresh && info.granted) a.reloadRoot();
                         LogStore.add(a, "环境自查完成：" + count(result, OK) + " 正常 / "
                                 + count(result, WARN) + " 注意 / " + count(result, FAIL) + " 缺失");
                         render();
@@ -417,9 +424,9 @@ final class CheckPage implements MainActivity.Page {
 
     private void showReportDialog() {
         AlertDialog d = new AlertDialog.Builder(a, R.style.QcDialog)
-                .setTitle("自查报告")
-                .setMessage(report.isEmpty() ? "请先运行自查" : report)
-                .setPositiveButton("关闭", null)
+                .setTitle("哼，自查报告")
+                .setMessage(report.isEmpty() ? "笨蛋，先跑一次自查啦。" : report)
+                .setPositiveButton("知道啦", null)
                 .create();
         a.trackAndShow(d);
     }

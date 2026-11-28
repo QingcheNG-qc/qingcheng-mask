@@ -33,7 +33,9 @@ final class StealthManager {
     }
 
     static void setStealth(Context c, boolean on) {
-        prefs(c).edit().putBoolean(KEY_STEALTH, on).apply();
+        // commit() (not apply()) so the camouflage state is already on disk before the caller
+        // rebuilds the UI. If that rebuild ever fails, we must not bounce back into the fake gate.
+        prefs(c).edit().putBoolean(KEY_STEALTH, on).commit();
     }
 
     /** Camouflage passwords are letters only; the default stays qingcheng. */

@@ -124,7 +124,7 @@ final class SettingsPage implements MainActivity.Page {
         sub.setLetterSpacing(0.08f);
         titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
-        titles.addView(AppUi.text(a, "哼，才不是特意给你整理的…", 10f, AppUi.MUTED, false),
+        titles.addView(AppUi.sassyText(a, "哼，才不是特意给你整理的…看不懂就自己猜，笨蛋。", 10f, AppUi.MUTED),
                 AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 3), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
@@ -136,7 +136,7 @@ final class SettingsPage implements MainActivity.Page {
     /** Feature guide split by kernel generation, with explicit bootloader requirements. */
     private void renderFeatureGuide() {
         LinearLayout card = AppUi.card(a);
-        card.addView(AppUi.text(a, "功能地图 · 按内核代际", 15f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "哼，功能地图 · 按内核代际", 15f, AppUi.TEXT, true));
         card.addView(AppUi.text(a, "「解 BL」= 需要刷入修补镜像；「免解 BL」= 已有 Root / 外部提权后即可配置。"
                         + "免解 BL 不代表 App 能凭空提权。看仔细点，笨蛋。",
                 10.5f, AppUi.MUTED, false),
@@ -186,7 +186,7 @@ final class SettingsPage implements MainActivity.Page {
         boolean stealth = StealthManager.isStealth(a);
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "伪装模式（应用未安装）", 15f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "哼，伪装模式（应用未安装）", 15f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, stealth ? "已开启" : "已关闭",
                 stealth ? AppUi.WARN : AppUi.OK, stealth ? AppUi.WARN_TINT : AppUi.OK_TINT));
@@ -202,7 +202,7 @@ final class SettingsPage implements MainActivity.Page {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
         LinearLayout row = AppUi.row(a);
-        TextView toggle = AppUi.smallAction(a, stealth ? "关闭伪装" : "开启伪装",
+        TextView toggle = AppUi.smallAction(a, stealth ? "哼，关闭伪装" : "哼，开启伪装",
                 stealth ? AppUi.OK : AppUi.WARN);
         toggle.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -218,7 +218,7 @@ final class SettingsPage implements MainActivity.Page {
         });
         row.addView(toggle, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView pwd = AppUi.smallAction(a, "修改伪装密码", AppUi.ACCENT);
+        TextView pwd = AppUi.smallAction(a, "哼，修改伪装密码", AppUi.ACCENT);
         pwd.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -236,7 +236,7 @@ final class SettingsPage implements MainActivity.Page {
         RootManager.Info info = a.root();
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "隐藏开关（按内核代际）", 15f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "哼，隐藏开关（按内核代际）", 15f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, info == null ? "读取中" : info.kernelDisplay(),
                 info != null && info.kernelSupported ? AppUi.OK : AppUi.WARN,
@@ -384,7 +384,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderCloud() {
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "云端仓库地址", 15f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "哼，云端仓库地址", 15f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView edit = AppUi.ghost(a, "修改");
         edit.setOnClickListener(new View.OnClickListener() {
@@ -399,7 +399,7 @@ final class SettingsPage implements MainActivity.Page {
         base.setTextIsSelectable(true);
         card.addView(base, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-        TextView open = AppUi.smallAction(a, "打开模块列表", AppUi.ACCENT);
+        TextView open = AppUi.smallAction(a, "哼，打开模块列表", AppUi.ACCENT);
         open.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -413,9 +413,9 @@ final class SettingsPage implements MainActivity.Page {
 
     private void renderTools() {
         LinearLayout card = AppUi.card(a);
-        card.addView(AppUi.text(a, "诊断工具", 15f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "哼，诊断工具", 15f, AppUi.TEXT, true));
         LinearLayout feat = AppUi.row(a);
-        TextView read = AppUi.smallAction(a, "读取 KSU 特性", AppUi.ACCENT);
+        TextView read = AppUi.smallAction(a, "哼，读取 KSU 特性", AppUi.ACCENT);
         read.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -424,7 +424,7 @@ final class SettingsPage implements MainActivity.Page {
         });
         feat.addView(read, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView save = AppUi.smallAction(a, "保存 KSU 特性", AppUi.ACCENT);
+        TextView save = AppUi.smallAction(a, "哼，保存 KSU 特性", AppUi.ACCENT);
         save.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -446,7 +446,7 @@ final class SettingsPage implements MainActivity.Page {
         });
         r1.addView(shell, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView mgr = AppUi.smallAction(a, "原生管理器", AppUi.ACCENT);
+        TextView mgr = AppUi.smallAction(a, "哼，原生管理器", AppUi.ACCENT);
         mgr.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -459,7 +459,7 @@ final class SettingsPage implements MainActivity.Page {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
 
         LinearLayout r2 = AppUi.row(a);
-        TextView log = AppUi.smallAction(a, "查看日志", AppUi.MUTED);
+        TextView log = AppUi.smallAction(a, "哼，查看日志", AppUi.MUTED);
         log.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -468,7 +468,7 @@ final class SettingsPage implements MainActivity.Page {
         });
         r2.addView(log, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView clear = AppUi.smallAction(a, "清空日志", AppUi.DANGER);
+        TextView clear = AppUi.smallAction(a, "哼，清空日志", AppUi.DANGER);
         clear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -476,7 +476,7 @@ final class SettingsPage implements MainActivity.Page {
                     @Override
                     public void run() {
                         LogStore.clear(a);
-                        a.toast("日志已清空");
+                        a.toast("哼，日志清掉了，别谢我。");
                     }
                 });
             }
@@ -485,11 +485,11 @@ final class SettingsPage implements MainActivity.Page {
                 AppUi.dp(a, 8), 0, 0, 0));
         card.addView(r2, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
-        TextView recheck = AppUi.smallAction(a, "重新检测 Root", AppUi.ACCENT);
+        TextView recheck = AppUi.smallAction(a, "哼，重新检测 Root", AppUi.ACCENT);
         recheck.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                a.toast("正在重新检测 Root…");
+                a.toast("哼，正在重新检测 Root，别催我。");
                 a.reloadRoot();
             }
         });
@@ -500,12 +500,12 @@ final class SettingsPage implements MainActivity.Page {
 
     private void renderUpdate() {
         LinearLayout card = AppUi.card(a);
-        card.addView(AppUi.text(a, "版本更新", 15f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "哼，版本更新", 15f, AppUi.TEXT, true));
         card.addView(AppUi.text(a, "当前 v" + UpdateManager.VERSION
                         + " · 启动时自动检查，也可手动检查 Gitee 发布页。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-        TextView check = AppUi.smallAction(a, checkingUpdate ? "检查中…" : "检查更新", AppUi.ACCENT);
+        TextView check = AppUi.smallAction(a, checkingUpdate ? "哼，检查中…" : "哼，检查更新", AppUi.ACCENT);
         check.setEnabled(!checkingUpdate);
         check.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -538,7 +538,7 @@ final class SettingsPage implements MainActivity.Page {
                             if (UpdateManager.newer(info.version)) {
                                 UpdateManager.prompt(a, info);
                             } else {
-                                a.showText("已是最新版本", "当前 v" + UpdateManager.VERSION
+                                a.showText("哼，本来就是最新的", "当前 v" + UpdateManager.VERSION
                                         + "，发布页最新版本为 " + info.version + "。");
                             }
                         }
@@ -551,7 +551,7 @@ final class SettingsPage implements MainActivity.Page {
                             checkingUpdate = false;
                             render();
                             if (!a.alive() || StealthManager.isStealth(a)) return;
-                            a.showText("检查失败", e.getMessage() == null ? "无法连接发布页" : e.getMessage());
+                            a.showText("哼，检查失败了", e.getMessage() == null ? "无法连接发布页，笨蛋。" : e.getMessage());
                         }
                     });
                 }
@@ -561,8 +561,8 @@ final class SettingsPage implements MainActivity.Page {
 
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
-        card.addView(AppUi.text(a, "关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 13）\n\n"
+        card.addView(AppUi.text(a, "哼，关于倾城", 15f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 14）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"
@@ -581,7 +581,7 @@ final class SettingsPage implements MainActivity.Page {
         card.addView(AppUi.text(a, "哼，别误会，只是刚好什么都会一点。才没有很厉害。",
                 10.5f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
-        TextView pwd = AppUi.text(a, "恢复方式：伪装页连点 7 次后输入密码（默认密码请见发布说明）",
+        TextView pwd = AppUi.text(a, "哼，恢复方式：伪装页连点 7 次后输入密码（默认密码请见发布说明），笨蛋。",
                 11f, AppUi.ACCENT_DEEP, true);
         pwd.setGravity(Gravity.CENTER);
         pwd.setPadding(0, AppUi.dp(a, 8), 0, 0);
@@ -607,7 +607,7 @@ final class SettingsPage implements MainActivity.Page {
                     public void onClick(DialogInterface dialog, int which) {
                         CloudManager.setBase(a, CloudManager.DEFAULT_BASE);
                         render();
-                        a.toast("已恢复默认地址");
+                        a.toast("哼，地址恢复默认了。");
                     }
                 })
                 .setPositiveButton("保存", new DialogInterface.OnClickListener() {
@@ -615,7 +615,7 @@ final class SettingsPage implements MainActivity.Page {
                     public void onClick(DialogInterface dialog, int which) {
                         final String s0 = input.getText().toString().trim();
                         if (!s0.startsWith("https://")) {
-                            a.toast("地址必须以 https:// 开头");
+                            a.toast("笨蛋，地址必须以 https:// 开头");
                             return;
                         }
                         final String s = s0.endsWith("/") ? s0 : s0 + "/";
@@ -628,7 +628,7 @@ final class SettingsPage implements MainActivity.Page {
     private void saveCloudBase(String s) {
         CloudManager.setBase(a, s);
         render();
-        a.toast("云端地址已更新");
+        a.toast("哼，云端地址改好了，笨蛋。");
     }
 
     private void ksuFeatures(String title, String action) {
@@ -716,7 +716,7 @@ final class SettingsPage implements MainActivity.Page {
                 LogStore.add(a, markerLabel(feature) + "=" + want
                         + " → " + (skipped ? "跳过" : r.ok() ? "成功" : "失败"));
                 if (skipped) {
-                    a.toast("当前条件不满足，已跳过（详见日志）");
+                    a.toast("哼，条件不满足，先跳过了，去看日志啦，笨蛋。");
                     if (onNotApplied != null) onNotApplied.run();
                 } else if (r.ok()) {
                     if (onSuccess != null) onSuccess.run();

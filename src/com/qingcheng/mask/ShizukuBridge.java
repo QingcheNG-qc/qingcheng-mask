@@ -318,6 +318,11 @@ final class ShizukuBridge {
             kind = "";
         }
         log(lastInfo + " from " + app);
+        // A binder arriving after the first detection is the exact evidence the mode check
+        // was waiting for. Re-detect instead of staying on "未安装" until the next resume.
+        // A binder that failed to attach is not evidence; only a working bridge is.
+        Context ctx = attached ? appContext.get() : null;
+        if (ctx != null) RootSignalBus.onExternalEvidence(ctx);
     }
 
     private static boolean attachShizuku(IBinder remote, String packageName) {

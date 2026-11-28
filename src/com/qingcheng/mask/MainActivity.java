@@ -105,6 +105,10 @@ public class MainActivity extends Activity {
     private boolean modeKnown;
     private boolean rootPending;
     private long lastRootDetectAt;
+    /** Stale Root detections must never overwrite a newer one (same pattern as SettingsPage). */
+    private long detectGeneration;
+    /** A confirmed jailbreak needs two consecutive failures before it drops to "未安装". */
+    private int consecutiveLostRoot;
 
     private static final String[] NAV_ICONS = new String[]{"◆", "▤", "◈", "⚙"};
     private static final String[] NAV_LABELS = new String[]{"面具", "模块", "功能", "设置"};
@@ -126,6 +130,7 @@ public class MainActivity extends Activity {
                 RootSignalBus.invalidate();
             }
             reloadRoot();
+            scheduleEarlyRecheck(); // alias hand-off may grant Root a moment after launch
             autoCheckUpdate(); // silent background check; only prompts when a newer release exists
         }
     }
@@ -134,8 +139,11 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        route();
-        if (!StealthManager.isStealth(this)) reloadRoot();
+        // singleTask re-launch must not rebuild the UI. The cached page views are still attached
+        // to the previous stage, so re-adding them throws "child already has a parent".
+        boolean stealth = StealthManager.isStealth(this);
+        if (stealth != fakeGate) route();
+        if (!stealth) reloadRoot();
     }
 
     @Override
@@ -282,6 +290,12 @@ public class MainActivity extends Activity {
             v = page.build();
             pageViews[index] = v;
         }
+        // A cached root may still be attached to a previous stage (singleTask re-launch or
+        // returning from the fake gate). Detach it first or addView throws IllegalStateException.
+        android.view.ViewParent oldParent = v.getParent();
+        if (oldParent instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) oldParent).removeView(v);
+        }
         stage.removeAllViews();
         stage.addView(v, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -322,6 +336,7 @@ public class MainActivity extends Activity {
             rootPending = true;
             return;
         }
+        final long gen = ++detectGeneration;
         rootLoading = true;
         refreshVisible();
         runBg(new Runnable() {
@@ -331,6 +346,9 @@ public class MainActivity extends Activity {
                 post(new Runnable() {
                     @Override
                     public void run() {
+                        // A slower earlier detection must not overwrite the result of a newer one.
+                        // The newer detection owns rootLoading/rootPending and will clear them.
+                        if (gen != detectGeneration) return;
                         if (!alive() || StealthManager.isStealth(MainActivity.this)) {
                             rootLoading = false;
                             return;
@@ -361,6 +379,16 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** An escalation tool may grant Root only after its alias launches us; retry once shortly. */
+    private void scheduleEarlyRecheck() {
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!alive() || StealthManager.isStealth(MainActivity.this)) return;
+                if (rootInfo == null || !rootInfo.granted) reloadRoot();
+            }
+        }, 1200L);
+    }
+
     private void refreshVisible() {
         if (tab >= 0 && tab < pages.length && pages[tab] != null) {
             pages[tab].refresh();
@@ -388,6 +416,15 @@ public class MainActivity extends Activity {
 
     private void applyDetectedMode(RootManager.Info info) {
         int next = StealthManager.mode(this, info);
+        // A transient su/Binder failure right after an external grant must not immediately
+        // undo a confirmed jailbreak (to 未安装, 寄生 or 工作中). Require two consecutive
+        // differing detections before leaving the jailbreak state.
+        if (modeKnown && currentMode == StealthManager.MODE_JAILBREAK
+                && next != StealthManager.MODE_JAILBREAK) {
+            if (++consecutiveLostRoot < 2) return;
+        } else {
+            consecutiveLostRoot = 0;
+        }
         if (modeKnown && next == currentMode) return;
         boolean firstDetection = !modeKnown;
         currentMode = next;
@@ -399,7 +436,7 @@ public class MainActivity extends Activity {
             // mask home forward so the state change is immediately visible.
             if (tab != 0) switchTab(0);
             else refreshVisible();
-            toast("已自动切换到" + label);
+            toast("哼，已自动帮你切到" + label + "，别谢我。");
         } else {
             refreshVisible();
         }
@@ -438,10 +475,22 @@ public class MainActivity extends Activity {
 
     private void showFakeGate() {
         fakeGate = true;
+        if (stage != null) stage.removeAllViews();
+        // The whole content view is replaced here. Drop cached page roots AND page objects so
+        // unlocking rebuilds everything instead of re-adding children parented to the old stage.
+        for (int i = 0; i < pages.length; i++) {
+            pages[i] = null;
+            pageViews[i] = null;
+            navIcons[i] = null;
+            navLabels[i] = null;
+        }
+        tab = -1;
         stage = null;
         nav = null;
         unlockTaps = 0;
         lastUnlockTap = 0L;
+        passwordFailures = 0;
+        passwordLockUntil = 0L;
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -501,14 +550,14 @@ public class MainActivity extends Activity {
 
     private void askPassword() {
         if (System.currentTimeMillis() < passwordLockUntil) {
-            gateToast("尝试次数过多，请稍后再试");
+            gateToast("笨蛋，试太多次啦，稍后再说。");
             return;
         }
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(AppUi.dp(this, 22), AppUi.dp(this, 18),
                 AppUi.dp(this, 22), AppUi.dp(this, 8));
-        TextView hint = AppUi.hint(this, "输入伪装密码以恢复倾城。密码仅字母，可在设置页修改。");
+        TextView hint = AppUi.hint(this, "哼，输入伪装密码才能恢复倾城。密码只有字母，想改就去设置页，笨蛋。");
         box.addView(hint);
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -523,9 +572,9 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 14), 0, 0));
 
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
-                .setTitle("恢复倾城")
+                .setTitle("哼，恢复倾城")
                 .setView(box)
-                .setNegativeButton("取消", null)
+                .setNegativeButton("算了", null)
                 .setPositiveButton("解锁", null)
                 .create();
         d.setOnShowListener(new DialogInterface.OnShowListener() {
@@ -543,7 +592,7 @@ public class MainActivity extends Activity {
                             RootSignalBus.invalidate();
                             LogStore.add(MainActivity.this, "伪装模式已通过密码关闭");
                             ad.dismiss();
-                            gateToast("伪装模式已关闭");
+                            gateToast("哼，伪装关掉了，快谢谢本小姐。");
                             showMain();
                             if (!rootLoading) reloadRoot();
                         } else {
@@ -552,9 +601,9 @@ public class MainActivity extends Activity {
                                 passwordFailures = 0;
                                 passwordLockUntil = System.currentTimeMillis() + 30_000L;
                                 ad.dismiss();
-                                gateToast("尝试次数过多，请 30 秒后重试");
+                                gateToast("笨蛋，错了太多次，30 秒后再来。");
                             } else {
-                                gateToast("密码不正确");
+                                gateToast("哼，密码错啦，笨蛋。");
                             }
                         }
                     }
@@ -595,18 +644,18 @@ public class MainActivity extends Activity {
         input.setPadding(AppUi.dp(this, 12), AppUi.dp(this, 10),
                 AppUi.dp(this, 12), AppUi.dp(this, 10));
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
-                .setTitle("设置伪装密码")
+                .setTitle("哼，设置伪装密码")
                 .setView(input)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+                .setNegativeButton("哼，算了", null)
+                .setPositiveButton("哼，保存", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         String p = input.getText().toString().trim();
                         if (!StealthManager.setPassword(MainActivity.this, p)) {
-                            toast("伪装密码只能使用 A-Z / a-z 字母");
+                            toast("笨蛋，伪装密码只能用 A-Z / a-z 字母");
                             return;
                         }
-                        toast(p.length() == 0 ? "伪装密码已恢复默认" : "伪装密码已更新");
+                        toast(p.length() == 0 ? "哼，伪装密码恢复默认了。" : "哼，伪装密码改好了，笨蛋。");
                     }
                 }).create();
         trackAndShow(d);
@@ -624,7 +673,7 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(i, REQ_ZIP);
         } catch (Exception e) {
-            toast("没有可用的文件选择器");
+            toast("哼，没有可用的文件选择器");
         }
     }
 
@@ -637,7 +686,7 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(i, REQ_BOOT);
         } catch (Exception e) {
-            toast("没有可用的文件选择器");
+            toast("哼，没有可用的文件选择器");
         }
     }
 
@@ -649,7 +698,7 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(i, REQ_ICON);
         } catch (Exception e) {
-            toast("没有可用的图片选择器");
+            toast("哼，没有可用的图片选择器");
         }
     }
 
@@ -692,7 +741,7 @@ public class MainActivity extends Activity {
                         post(new Runnable() {
                             @Override
                             public void run() {
-                                showText("读取失败", e.getMessage() == null ? "无法读取文件" : e.getMessage());
+                                showText("笨蛋，读取失败", e.getMessage() == null ? "哼，读不到这个文件" : e.getMessage());
                             }
                         });
                     }
@@ -726,7 +775,7 @@ public class MainActivity extends Activity {
                         post(new Runnable() {
                             @Override
                             public void run() {
-                                showText("读取失败",
+                                showText("笨蛋，读取失败",
                                         e.getMessage() == null ? "无法读取 boot.img" : e.getMessage());
                             }
                         });
@@ -743,7 +792,7 @@ public class MainActivity extends Activity {
                 if (in == null) throw new Exception("图片内容为空");
                 cb.onImage(in);
             } catch (Exception e) {
-                toast("读取图片失败：" + (e.getMessage() == null ? "未知错误" : e.getMessage()));
+                toast("笨蛋，图片读取失败：" + (e.getMessage() == null ? "未知错误" : e.getMessage()));
             } finally {
                 if (in != null) {
                     try { in.close(); } catch (Exception ignored) { }
@@ -810,14 +859,14 @@ public class MainActivity extends Activity {
         if (StealthManager.isStealth(this)) return; // never install behind the fake gate
         final RootManager.Info info = rootInfo;
         if (info == null || !info.granted) {
-            showText("需要 Root", "安装模块需要 DF / GhostLock 直接把 Root 交给倾城，"
+            showText("哼，需要 Root", "安装模块需要 DF / GhostLock 直接把 Root 交给倾城，"
                     + "或由本地 Magisk / KernelSU / APatch 授权。\n\n"
                     + "倾城不内置提权漏洞，也不会绕过 Bootloader。");
             return;
         }
         final ModuleManager.ZipInfo zi = ModuleManager.inspect(file, info);
         if (!zi.valid) {
-            showText("不是有效模块", zi.warning);
+            showText("哼，这不是有效模块", zi.warning);
             return;
         }
         StringBuilder msg = new StringBuilder();
@@ -833,10 +882,10 @@ public class MainActivity extends Activity {
 
         final String message = msg.toString();
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
-                .setTitle("安装模块")
+                .setTitle("哼，安装模块")
                 .setMessage(message)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("继续安装", new DialogInterface.OnClickListener() {
+                .setNegativeButton("哼，算了", null)
+                .setPositiveButton("哼，继续安装", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         doInstall(file, info, zi);
@@ -870,11 +919,11 @@ public class MainActivity extends Activity {
 
     void installCloud(final CloudManager.FileDef def) {
         if (installingCloud) {
-            toast("正在下载或安装，请稍候");
+            toast("哼，正在下载或安装，别催。");
             return;
         }
         if (rootInfo == null || !rootInfo.granted) {
-            showText("需要 Root", "请先授予倾城 Root 权限，再安装云端模块。");
+            showText("哼，需要 Root", "请先授予倾城 Root 权限，再安装云端模块。");
             return;
         }
         installingCloud = true;
@@ -909,7 +958,7 @@ public class MainActivity extends Activity {
                         @Override
                         public void run() {
                             installingCloud = false;
-                            if (alive()) showText("下载失败",
+                            if (alive()) showText("笨蛋，下载失败",
                                     e.getMessage() == null ? "未知错误" : e.getMessage()
                                             + "\n\n云端地址：" + CloudManager.base(MainActivity.this));
                         }
@@ -924,7 +973,7 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(AppUi.dp(this, 18), AppUi.dp(this, 12),
                 AppUi.dp(this, 18), AppUi.dp(this, 8));
-        TextView hint = AppUi.hint(this, "来源：" + CloudManager.base(this)
+        TextView hint = AppUi.hint(this, "哼，来源：" + CloudManager.base(this)
                 + "\n可安装模块；下载后由当前内核后端执行安装脚本。");
         box.addView(hint);
         for (final CloudManager.FileDef def : CloudManager.FILES) {
@@ -949,11 +998,11 @@ public class MainActivity extends Activity {
             box.addView(row);
         }
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
-                .setTitle("云端模块仓库")
+                .setTitle("哼，云端模块仓库")
                 .setView(new ScrollView(this) {{
                     addView(box);
                 }})
-                .setNegativeButton("关闭", null)
+                .setNegativeButton("哼，关闭", null)
                 .create();
         trackAndShow(d);
     }
@@ -979,18 +1028,18 @@ public class MainActivity extends Activity {
                 row.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        if (!DetectCatalog.launch(MainActivity.this, e.pkg)) toast("无法启动");
+                        if (!DetectCatalog.launch(MainActivity.this, e.pkg)) toast("笨蛋，启动不了");
                     }
                 });
             }
             box.addView(row);
         }
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
-                .setTitle("隐藏目标 · 20 个检测应用")
+                .setTitle("哼，隐藏目标 · 20 个检测应用")
                 .setView(new ScrollView(this) {{
                     addView(box);
                 }})
-                .setNegativeButton("关闭", null)
+                .setNegativeButton("哼，关闭", null)
                 .create();
         trackAndShow(d);
     }
@@ -1008,7 +1057,7 @@ public class MainActivity extends Activity {
         cmd.setPadding(AppUi.dp(this, 10), AppUi.dp(this, 8),
                 AppUi.dp(this, 10), AppUi.dp(this, 8));
         box.addView(cmd);
-        final TextView out = AppUi.text(this, "输出会显示在这里。", 11f, AppUi.MUTED, false);
+        final TextView out = AppUi.text(this, "哼，输出会显示在这里，笨蛋。", 11f, AppUi.MUTED, false);
         out.setPadding(0, AppUi.dp(this, 12), 0, AppUi.dp(this, 4));
         out.setTextIsSelectable(true);
         final boolean[] running = {false};
@@ -1017,10 +1066,10 @@ public class MainActivity extends Activity {
         }}, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 AppUi.dp(MainActivity.this, 220)));
         final AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
-                .setTitle("Root Shell")
+                .setTitle("哼，Root Shell")
                 .setView(box)
-                .setNegativeButton("关闭", null)
-                .setPositiveButton("执行", null)
+                .setNegativeButton("哼，关闭", null)
+                .setPositiveButton("哼，执行", null)
                 .create();
         d.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override
@@ -1029,12 +1078,12 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(View v) {
                         if (running[0]) {
-                            toast("命令仍在执行，请稍候");
+                            toast("哼，命令还在跑，稍等");
                             return;
                         }
                         final String c = cmd.getText().toString();
                         if (c.trim().isEmpty()) {
-                            toast("请输入命令");
+                            toast("笨蛋，先输入命令");
                             return;
                         }
                         running[0] = true;
@@ -1099,10 +1148,10 @@ public class MainActivity extends Activity {
         if (downloadingUpdate || StealthManager.isStealth(this)) return;
         if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
             AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
-                    .setTitle("需要安装未知应用权限")
-                    .setMessage("Android 8 及以上需要允许本应用安装 APK。请在设置中开启“允许安装未知应用”后重试。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("去设置", new DialogInterface.OnClickListener() {
+                    .setTitle("哼，需要安装未知应用权限")
+                    .setMessage("笨蛋，Android 8 及以上需要允许本应用安装 APK。请在设置里开启“允许安装未知应用”后重试。")
+                    .setNegativeButton("哼，算了", null)
+                    .setPositiveButton("哼，去设置", new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface dialog, int which) {
                             try {
@@ -1110,7 +1159,7 @@ public class MainActivity extends Activity {
                                         Uri.parse("package:" + getPackageName()));
                                 startActivity(i);
                             } catch (Exception e) {
-                                toast("无法打开安装权限设置");
+                                toast("笨蛋，打不开安装权限设置");
                             }
                         }
                     }).create();
@@ -1156,7 +1205,7 @@ public class MainActivity extends Activity {
                             downloadingUpdate = false;
                             if (token == updateCancelToken && alive()
                                     && !StealthManager.isStealth(MainActivity.this)) {
-                                showText("更新失败",
+                                showText("哼，更新失败",
                                         e.getMessage() == null ? "下载失败" : e.getMessage());
                             }
                         }
@@ -1169,7 +1218,7 @@ public class MainActivity extends Activity {
     private void installUpdateApk(File apk) {
         if (StealthManager.isStealth(this)) return;
         if (apk == null || !apk.isFile()) {
-            toast("更新包不存在");
+            toast("笨蛋，更新包不见了");
             return;
         }
         Uri uri = Uri.parse("content://" + ApkProvider.AUTHORITY + "/" + apk.getName());
@@ -1179,7 +1228,7 @@ public class MainActivity extends Activity {
         try {
             startActivity(i);
         } catch (Exception e) {
-            showText("无法安装更新", e.getMessage() == null ? "系统拒绝了安装请求" : e.getMessage());
+            showText("笨蛋，装不上更新", e.getMessage() == null ? "系统拒绝了安装请求" : e.getMessage());
         }
     }
 
@@ -1313,8 +1362,8 @@ public class MainActivity extends Activity {
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
                 .setTitle(title)
                 .setMessage(message)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
+                .setNegativeButton("哼，算了", null)
+                .setPositiveButton("哼，确定", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         yes.run();
@@ -1346,9 +1395,9 @@ public class MainActivity extends Activity {
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             cm.setPrimaryClip(ClipData.newPlainText("qingcheng", text));
-            toast("已复制");
+            toast("哼，复制好了。");
         } catch (Exception e) {
-            toast("复制失败");
+            toast("笨蛋，复制失败了。");
         }
     }
 
@@ -1356,7 +1405,7 @@ public class MainActivity extends Activity {
         RootManager.Info info = rootInfo;
         String pkg = info == null ? "" : info.managerPackage;
         if (pkg == null || pkg.isEmpty()) {
-            toast("未找到原生 Root 管理器");
+            toast("哼，没找到原生 Root 管理器");
             return;
         }
         try {
@@ -1373,7 +1422,7 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + pkg));
             startActivity(i);
         } catch (Exception e) {
-            toast("无法打开 " + pkg);
+            toast("哼，打不开 " + pkg);
         }
     }
 

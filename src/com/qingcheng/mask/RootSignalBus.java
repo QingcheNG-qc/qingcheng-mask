@@ -22,12 +22,14 @@ final class RootSignalBus {
     static final String ACTION_ROOT_GRANTED = "com.qingcheng.mask.action.ROOT_GRANTED";
 
     private static final long MIN_DETECT_INTERVAL_MS = 5000L;
+    private static final long MIN_EXTERNAL_EVIDENCE_MS = 1000L;
     private static final long MAX_CACHE_MS = 60_000L;
 
     private static volatile WeakReference<MainActivity> activity = new WeakReference<MainActivity>(null);
     private static volatile long lastDetectAt;
     private static volatile long lastGenericHintAt;
     private static volatile long lastExplicitHintAt;
+    private static volatile long lastExternalEvidenceAt;
     private static volatile RootManager.Info cached;
     private static volatile long cachedAt;
     private static final AtomicBoolean DETECTING = new AtomicBoolean(false);
@@ -83,6 +85,31 @@ final class RootSignalBus {
             return;
         }
         detectInBackground(context.getApplicationContext());
+    }
+
+    /**
+     * A compatible manager just handed us its binder. That often arrives after the initial
+     * detection, so force a fresh check instead of leaving the mask stuck on "未安装".
+     */
+    static void onExternalEvidence(Context context) {
+        if (context == null || StealthManager.isStealth(context)) return;
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastExternalEvidenceAt < MIN_EXTERNAL_EVIDENCE_MS) return;
+        lastExternalEvidenceAt = now;
+        invalidate();
+        MainActivity a = activity.get();
+        if (a != null && a.alive()) {
+            a.post(new Runnable() {
+                @Override public void run() {
+                    MainActivity live = activity.get();
+                    if (live != null && live.alive() && !StealthManager.isStealth(live)) {
+                        live.reloadRoot();
+                    }
+                }
+            });
+        } else {
+            detectInBackground(context.getApplicationContext());
+        }
     }
 
     /** One-shot detection when no activity is around; result is used on the next launch. */

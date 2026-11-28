@@ -80,6 +80,9 @@ final class ModulesPage implements MainActivity.Page {
         sub.setLetterSpacing(0.08f);
         titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
+        titles.addView(AppUi.sassyText(a, "哼，模块都给你摆好了，别装作看不懂啊，笨蛋。", 10f, AppUi.MUTED),
+                AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 3), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView install = AppUi.smallAction(a, "+ ZIP", AppUi.ACCENT);
@@ -198,7 +201,7 @@ final class ModulesPage implements MainActivity.Page {
                 listBox.addView(emptyCard("尚未获得 Root 授权",
                         "模块目录 /data/adb/modules 需要 DF / GhostLock 直接把 Root 交给倾城，"
                                 + "或由本地 Magisk / KernelSU / APatch 授权。倾城不会内置提权漏洞。"));
-                TextView retry = AppUi.action(a, "重新检测 Root", true);
+                TextView retry = AppUi.action(a, "哼，重新检测 Root", true);
                 retry.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -215,7 +218,7 @@ final class ModulesPage implements MainActivity.Page {
         }
         if (modules.isEmpty()) {
             listBox.addView(emptyCard("还没有模块", "从本地 ZIP 或云端仓库安装；支持 Magisk / KernelSU / APatch 模块格式。"));
-            TextView cloud = AppUi.action(a, "打开云端模块仓库", true);
+            TextView cloud = AppUi.action(a, "哼，打开云端模块仓库", true);
             cloud.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -334,7 +337,7 @@ final class ModulesPage implements MainActivity.Page {
         }
 
         LinearLayout actions = AppUi.row(a);
-        TextView detail = AppUi.smallAction(a, "详情", AppUi.MUTED);
+        TextView detail = AppUi.smallAction(a, "哼，详情", AppUi.MUTED);
         detail.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -343,7 +346,7 @@ final class ModulesPage implements MainActivity.Page {
         });
         actions.addView(detail);
         final boolean targetEnabled = m.disabled;
-        TextView toggle = AppUi.smallAction(a, m.disabled ? "启用" : "禁用",
+        TextView toggle = AppUi.smallAction(a, m.disabled ? "哼，启用" : "哼，禁用",
                 m.disabled ? AppUi.OK : AppUi.MUTED);
         toggle.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -380,7 +383,7 @@ final class ModulesPage implements MainActivity.Page {
     private void renderCloudCard() {
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "云端模块仓库", 14f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "哼，云端模块仓库", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView all = AppUi.ghost(a, "管理 ›");
         all.setOnClickListener(new View.OnClickListener() {
@@ -401,7 +404,7 @@ final class ModulesPage implements MainActivity.Page {
         RootManager.Info info = a.root();
         LinearLayout card = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "内核级授权", 15f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, "哼，内核级授权", 15f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, info != null && info.granted ? "已连接" : "未授权",
                 info != null && info.granted ? AppUi.OK : AppUi.DANGER,
@@ -415,7 +418,7 @@ final class ModulesPage implements MainActivity.Page {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
         LinearLayout actions = AppUi.row(a);
-        TextView manager = AppUi.smallAction(a, "打开原生管理器", AppUi.ACCENT);
+        TextView manager = AppUi.smallAction(a, "哼，打开原生管理器", AppUi.ACCENT);
         manager.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -437,13 +440,13 @@ final class ModulesPage implements MainActivity.Page {
         AppUi.add(col, card, 12);
 
         LinearLayout note = AppUi.card(a);
-        note.addView(AppUi.text(a, "授权列表与 App Profile", 14f, AppUi.TEXT, true));
+        note.addView(AppUi.text(a, "哼，授权列表与 App Profile", 14f, AppUi.TEXT, true));
         note.addView(AppUi.text(a, "KernelSU / APatch 的 allowlist 存在内核中，第三方应用不能安全地直接改写；"
                         + "Magisk 的授权记录保存在 magisk.db。\n\n"
                         + "倾城提供统一的 Root Shell 与内核功能开关，授权增删请使用原生管理器，避免把内核策略写坏。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-        TextView magisk = AppUi.smallAction(a, "读取 Magisk 授权记录", AppUi.ACCENT);
+        TextView magisk = AppUi.smallAction(a, "哼，读取 Magisk 授权记录", AppUi.ACCENT);
         magisk.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -455,12 +458,12 @@ final class ModulesPage implements MainActivity.Page {
         AppUi.add(col, note, 12);
 
         LinearLayout kernel = AppUi.card(a);
-        kernel.addView(AppUi.text(a, "内核能力", 14f, AppUi.TEXT, true));
+        kernel.addView(AppUi.text(a, "哼，内核能力", 14f, AppUi.TEXT, true));
         kernel.addView(AppUi.text(a, "SELinux hide · Kernel umount · SU log · ADB Root · SU compatibility\n"
                         + "这些开关由 KernelSU / APatch 内核执行，倾城只负责统一下发与状态展示。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-        TextView go = AppUi.smallAction(a, "打开内核控制", AppUi.ACCENT);
+        TextView go = AppUi.smallAction(a, "哼，打开内核控制", AppUi.ACCENT);
         go.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -517,7 +520,7 @@ final class ModulesPage implements MainActivity.Page {
                 a.post(new Runnable() {
                     @Override
                     public void run() {
-                        a.toast(ok ? (enabled ? "已启用，重启后生效" : "已禁用，重启后生效") : "操作失败");
+                        a.toast(ok ? (enabled ? "哼，启用了，重启后生效。" : "哼，禁用了，重启后生效。") : "笨蛋，操作失败了。");
                         if (ok) LogStore.add(a, (enabled ? "启用" : "禁用") + "模块 " + m.id + " 成功");
                         else LogStore.add(a, (enabled ? "启用" : "禁用") + "模块 " + m.id + " 失败");
                         loadModules();
@@ -554,7 +557,7 @@ final class ModulesPage implements MainActivity.Page {
         box.setPadding(AppUi.dp(a, 20), AppUi.dp(a, 8),
                 AppUi.dp(a, 20), AppUi.dp(a, 6));
 
-        TextView desc = AppUi.text(a, m.description.isEmpty() ? "（无描述）" : m.description,
+        TextView desc = AppUi.text(a, m.description.isEmpty() ? "哼，这家伙懒得写描述" : m.description,
                 12f, AppUi.TEXT, false);
         desc.setTextIsSelectable(true);
         box.addView(desc);
@@ -571,7 +574,7 @@ final class ModulesPage implements MainActivity.Page {
         box.addView(meta);
 
         LinearLayout one = AppUi.row(a);
-        TextView toggle = AppUi.smallAction(a, m.disabled ? "启用" : "禁用", AppUi.ACCENT);
+        TextView toggle = AppUi.smallAction(a, m.disabled ? "哼，启用" : "哼，禁用", AppUi.ACCENT);
         toggle.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -581,7 +584,7 @@ final class ModulesPage implements MainActivity.Page {
         });
         one.addView(toggle);
         if (m.action) {
-            TextView action = AppUi.smallAction(a, "运行 Action", AppUi.ACCENT);
+            TextView action = AppUi.smallAction(a, "哼，运行 Action", AppUi.ACCENT);
             action.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -595,7 +598,7 @@ final class ModulesPage implements MainActivity.Page {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
 
         LinearLayout two = AppUi.row(a);
-        TextView icon = AppUi.smallAction(a, "更换图标", AppUi.MUTED);
+        TextView icon = AppUi.smallAction(a, "哼，更换图标", AppUi.MUTED);
         icon.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -603,14 +606,14 @@ final class ModulesPage implements MainActivity.Page {
                     @Override
                     public void onImage(InputStream in) {
                         boolean ok = ModuleManager.saveIcon(a, m.id, in);
-                        a.toast(ok ? "模块图标已更新" : "保存图标失败");
+                        a.toast(ok ? "哼，模块图标换好了。" : "笨蛋，图标没保存成功。");
                         refresh();
                     }
                 });
             }
         });
         two.addView(icon);
-        TextView remove = AppUi.smallAction(a, "标记卸载", AppUi.DANGER);
+        TextView remove = AppUi.smallAction(a, "哼，标记卸载", AppUi.DANGER);
         remove.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -625,7 +628,7 @@ final class ModulesPage implements MainActivity.Page {
                                 a.post(new Runnable() {
                                     @Override
                                     public void run() {
-                                        a.toast(ok ? "已标记，重启后删除" : "标记失败");
+                                        a.toast(ok ? "哼，标记好了，重启后删掉。" : "笨蛋，标记失败。");
                                         LogStore.add(a, "标记卸载模块 " + m.id + (ok ? " 成功" : " 失败"));
                                         loadModules();
                                     }
@@ -642,7 +645,7 @@ final class ModulesPage implements MainActivity.Page {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
 
         if (m.webroot) {
-            TextView web = AppUi.smallAction(a, "WebUI 说明", AppUi.ACCENT);
+            TextView web = AppUi.smallAction(a, "哼，WebUI 说明", AppUi.ACCENT);
             web.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -655,7 +658,7 @@ final class ModulesPage implements MainActivity.Page {
                     LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
         }
 
-        TextView path = AppUi.hint(a, "长按路径可复制；安装 / 启停后通常需要重启内核挂载。");
+        TextView path = AppUi.hint(a, "哼，长按路径可复制；安装 / 启停后通常要重启内核挂载，笨蛋。");
         path.setPadding(0, AppUi.dp(a, 10), 0, 0);
         box.addView(path);
 

@@ -46,10 +46,10 @@ final class TempRootManager {
 
     static Result apply(Context c, RootManager.Info info, Progress progress) {
         if (!supported()) {
-            return new Result(false, "临时 root 隐藏需要 Android 10 及以上（HMA-OSS 限制）。");
+            return new Result(false, "笨蛋，临时 root 隐藏需要 Android 10 及以上（HMA-OSS 限制）。");
         }
         if (info == null || !info.granted) {
-            return new Result(false, "尚未获得 Root 授权。请先让外部提权工具完成授权，或改用修补镜像。");
+            return new Result(false, "笨蛋，还没拿到 Root 授权，先让外部工具授权，或改用修补镜像。");
         }
 
         StringBuilder log = new StringBuilder();
@@ -67,7 +67,7 @@ final class TempRootManager {
                     throw new IllegalStateException("云端模块清单缺少 " + FILES[i]);
                 }
 
-                step(progress, "正在下载 " + name + "… (" + (index + 1) + "/" + FILES.length + ")");
+                step(progress, "哼，正在下载 " + name + "… (" + (index + 1) + "/" + FILES.length + ")");
                 files[index] = CloudManager.download(c, def, new CloudManager.Progress() {
                     @Override
                     public void progress(String message) {
@@ -75,7 +75,7 @@ final class TempRootManager {
                     }
                 });
 
-                step(progress, "正在校验 " + name + "…");
+                step(progress, "哼，正在校验 " + name + "…");
                 ModuleManager.ZipInfo zip = ModuleManager.inspect(files[index], info);
                 if (!zip.valid) {
                     throw new IllegalStateException(name + " 不是有效模块：" + zip.warning);
@@ -88,7 +88,7 @@ final class TempRootManager {
                     log.append("  提示：").append(zip.warning).append('\n');
                 }
 
-                step(progress, "正在刷入 " + name + "…");
+                step(progress, "哼，正在刷入 " + name + "…");
                 ModuleManager.InstallResult r = ModuleManager.install(c, info, files[index]);
                 log.append(r.log);
                 if (!log.toString().endsWith("\n")) log.append('\n');
