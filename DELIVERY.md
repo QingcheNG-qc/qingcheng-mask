@@ -14,6 +14,9 @@
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk`、`qingcheng-mask-v1.0.6-lkm-k40.apk`、`qingcheng-mask-v1.0.6-rootall.apk`、`qingcheng-mask-v1.0.6-hidetargets-verify.apk`、`qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 - 签名方案：V1 + V2 only；V3 已关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`，与 KernelSU-Next v3.4.2 的 `check_v2_signature()` 白名单一致
+- Gitee Release ID：`1378515`，附件 ID `3864087`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.11`
+- 发布说明 API 原始字节校验：正确 UTF-8、半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义；直链 HEAD `HTTP 200` / `Content-Length: 14031993`
+- commit `b463952` 与 tag `v1.0.11` 已推送到 Gitee，不发布 GitHub
 
 ---
 
