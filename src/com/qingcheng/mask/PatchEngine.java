@@ -491,7 +491,7 @@ final class PatchEngine {
         }
     }
 
-    /** Boot-family magic prefix. VENDORBOOT is 10 bytes, so read more than the 8-byte ANDROID!. */
+    /** Boot-family magic: 8-byte ANDROID! or VNDRBOOT; read 16 bytes for tolerance. */
     static String bootMagic(File f) {
         if (f == null || !f.isFile()) return "";
         try (InputStream in = new FileInputStream(f)) {
@@ -527,7 +527,7 @@ final class PatchEngine {
             return false;
         }
         String magic = bootMagic(out);
-        if (!(magic.startsWith("ANDROID!") || magic.startsWith("VENDORBOOT"))) {
+        if (!(magic.startsWith("ANDROID!") || magic.startsWith("VNDRBOOT"))) {
             log.append("\n[失败] 输出文件魔数无效（")
                     .append(magic.isEmpty() ? "空" : magic).append("），已阻断，禁止刷入。\n");
             return false;

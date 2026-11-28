@@ -98,7 +98,7 @@ final class Shell {
         // External tools such as 月虹 elevate a shell process, not our app UID. Borrow that shell
         // through the Shizuku/Stellar binder before falling back to a direct su binary.
         Result bridged = ShizukuBridge.run(cmd, timeoutMs);
-        if (bridged != null) {
+        if (bridgeUsable(bridged)) {
             lastChannel = ShizukuBridge.lastInfo();
             lastAttempt = "shizuku: " + lastChannel + "\n";
             return diag(new Result(bridged.code, bridged.out));
@@ -116,15 +116,17 @@ final class Shell {
                 + "v1.0.10 的 KSU 资产已信任倾城证书，请在 DF/GhostLock 里选择倾城面具"
                 + "（com.qingcheng.mask）为 SU 管理器；"
                 + "若使用月虹 shell 通道，则在月虹里把 Stellar/Shizuku 权限授权给倾城。";
-        long probeDeadline = System.currentTimeMillis() + 60000L;
+        // A su waiting on a grant prompt can burn its whole timeout. Keep probes short and the
+        // global budget bounded so one hung binary cannot starve the remaining candidates.
+        long probeDeadline = System.currentTimeMillis() + 50000L;
         for (String su : suCandidates()) {
             long remaining = probeDeadline - System.currentTimeMillis();
             if (remaining <= 0) {
-                attempts.append("su probe budget exhausted\n");
+                attempts.append("su 探测预算已用尽，部分候选未检测\n");
                 break;
             }
             Result probe = exec(new String[]{su, "-c", "id -u"}, null,
-                    Math.min(12000L, remaining), null);
+                    Math.min(2500L, remaining), null);
             String out = probe.out == null ? "" : probe.out.trim();
             attempts.append(su).append(" -> ").append(probe.code).append(":")
                     .append(out.length() > 60 ? out.substring(0, 60) : out).append('\n');
@@ -277,6 +279,15 @@ final class Shell {
         return r.out.startsWith("EXEC_ERROR") || r.out.startsWith("TIMEOUT");
     }
 
+    /** Never let a half-dead binder channel shadow a working direct su binary. */
+    private static boolean bridgeUsable(Result r) {
+        if (r == null) return false;
+        if (r.ok()) return true;
+        String out = r.out == null ? "" : r.out;
+        return out.contains("__QC_REBOOT_SENT__")
+                && (out.startsWith("TIMEOUT") || out.contains("__QC_REBOOT_DONE_"));
+    }
+
     /** PATH lookup first, then concrete locations that actually exist on this device. */
     private static List<String> suCandidates() {
         List<String> out = new ArrayList<>();
@@ -305,11 +316,6 @@ final class Shell {
         return exec(new String[]{"sh", "-c", cmd}, null, timeoutMs, null);
     }
 
-    static boolean hasRoot() {
-        Result r = run("id -u", 12000L);
-        return r.ok() && "0".equals(r.out.trim());
-    }
-
     static String quote(String value) {
         if (value == null) return "''";
         return "'" + value.replace("'", "'\\''") + "'";
@@ -336,6 +342,7 @@ final class Shell {
         Thread reader = null;
         Thread waiter = null;
         final CountDownLatch exited = new CountDownLatch(1);
+        final CountDownLatch readDone = new CountDownLatch(1);
         final AtomicInteger code = new AtomicInteger(-1);
         final StringBuilder sb = new StringBuilder(8192);
         try {
@@ -375,6 +382,8 @@ final class Shell {
                         br.close();
                     } catch (Exception ignored) {
                         // Stream may be closed by the timeout path; partial output is still useful.
+                    } finally {
+                        readDone.countDown();
                     }
                 }
             }, "qingcheng-shell-reader");
@@ -402,11 +411,13 @@ final class Shell {
                     pipe.close();
                 } catch (Exception ignored) {
                 }
-                join(reader, 1500L);
+                await(readDone, 2000L);
                 return new Result(-1, "TIMEOUT: 命令超过 " + timeoutMs
                         + "ms 未结束\n" + snapshot(sb));
             }
-            join(reader, 2000L);
+            // The process can exit while the reader still holds the tail. RootManager needs the
+            // trailing @@END marker, so wait for EOF instead of a short fixed thread join.
+            await(readDone, 4000L);
             return new Result(code.get(), snapshot(sb));
         } catch (Exception e) {
             return new Result(-1, "EXEC_ERROR: " + e.getMessage() + "\n" + snapshot(sb));
@@ -428,10 +439,9 @@ final class Shell {
         return "";
     }
 
-    private static void join(Thread t, long ms) {
-        if (t == null) return;
+    private static void await(CountDownLatch latch, long ms) {
         try {
-            t.join(ms);
+            latch.await(ms, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

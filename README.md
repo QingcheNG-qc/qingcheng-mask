@@ -3,8 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本次发布版本：`1.0.15`（versionCode 16，面具页傲娇语气 + 越狱模式软重启修复）
-- 上一版本：`1.0.14`（versionCode 15）
+- 本次发布版本：`1.0.16`（versionCode 17，安全口径收紧 + vendor_boot 魔数修复）
+- 上一版本：`1.0.15`（versionCode 16）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -55,7 +55,7 @@
 - **4 系全版本内核**：走 **LKM【加强版】**，即增强 `kpimg` + `kptools` 的通用内核注入链（解包 → 运行时解析符号 → 内核注入 → 重打包）。它不是 `insmod .ko` 模块，因此不受单个预编译模块 KMI 限制。
 - **5 / 6 系内核**：走 **KSU 类 LKM【增强综合版】**。使用 KernelSU-Next v3.4.2 aarch64 `kernelsu.ko`，按 Android 代际 + 内核小版本精确匹配 KMI，经 `ksud boot-patch` 注入 ramdisk；没有精确匹配时自动回退通用 Boot 内核注入，绝不加载不匹配的模块。
 - `libksud.so` 基于 KernelSU-Next v3.4.2 官方 ARM64 CLI，内置 8 个 KMI 的 `kernelsu.ko` 已按倾城证书 DER（SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`）重建信任链；只用于 `boot-patch` ramdisk 注入、DF / GhostLock `late-load` 承接与 KSU 风格软重启；不安装 KSU 管理器 APK、不注入七公里苏 `sevenk.ko`、不创建另一套提权链。
-- KSU `.ko` 注入前会按本版本固定 SHA-256 在设备端复验；目标分区必须显式为 `boot` / `init_boot` / `vendor_boot`，不依赖 ksud 猜测分区。输出镜像会校验魔数（`ANDROID!` / `VENDORBOOT`）、大小与 SHA-256，失败即阻断。
+- KSU `.ko` 注入前会按本版本固定 SHA-256 在设备端复验；目标分区必须显式为 `boot` / `init_boot` / `vendor_boot`，不依赖 ksud 猜测分区。输出镜像会校验魔数（`ANDROID!` / `VNDRBOOT`）、大小与 SHA-256，失败即阻断。
 - KSU 类 LKM 覆盖 KMI：`android12-5.10 / android13-5.10 / android13-5.15 / android14-5.15 / android14-6.1 / android15-6.6 / android16-6.12 / android17-6.18`；4 系通用内核注入不依赖 `.ko`。
 - **直接安装 / 安装到其他槽位**（需设备已 Root 且 BL 解锁）：二次确认、校验镜像魔数、**写入前自动完整备份原分区**、写回校验；不自动重启、不自动切槽。全新未 Root 设备必须用电脑 fastboot。
 
@@ -74,8 +74,8 @@
 移植自原「倾城一键隐藏」应用。面具页点击「临时 root 隐藏」后：
 
 - 要求 Android 10+ 与已授权 Root（可来自外部提权工具的临时 Root）。
-- 从云端依次下载并校验三个模块：`temp_1_zygisk.zip`、`temp_2_hma.zip`、`temp_3_fusehide.zip`。
-- 自动识别并使用 Magisk / KernelSU / APatch 的模块安装命令，不改动 boot 分区。
+- 从倾城官方 Gitee HTTPS 仓库依次下载并校验三个模块：`temp_1_zygisk.zip`、`temp_2_hma.zip`、`temp_3_fusehide.zip`；其他来源一律拒绝（模块脚本会以 Root 执行）。
+- 只使用唯一确认的活动后端安装模块；无法确认当前 su 归属时拒绝跨后端安装，不改动 boot 分区。KMI / 内核不兼容的模块直接阻断，中途失败会标记已装模块 `remove` 回滚。
 - 重启后生效；在原生 Root 管理器删除 Zygisk Next、HMA-OSS、FuseHide 三个模块即可恢复。
 - 该路线不创建 Root，只是使用已经存在的 Root 授权。
 
@@ -90,7 +90,7 @@
 
 - 启动 App 时后台静默查询 Gitee 发布页（`releases/latest`），仅在发现更高版本时弹窗；同一版本 24 小时内不重复提醒，离线时不影响正常使用。
 - 设置页底部也有「检查更新」按钮，可手动查询并立即下载安装。
-- 下载只接受 `gitee.com` / `*.gitee.com` 的 HTTPS 地址（含重定向后的最终地址），限制 100 MB 上限，只接受与 tag 对应的 `qingcheng-mask-v<版本>.apk`，校验 APK 魔数并与发布说明中**半角** `SHA-256:` 行的哈希比对（发布新版本时务必同步更新该哈希）；安装使用应用内 `content://` Provider，兼容 Android 7+。Android 8+ 需先授权「安装未知应用」。
+- 下载只接受 `gitee.com` / `*.gitee.com` 的 HTTPS 地址（含重定向后的最终地址），限制 100 MB 上限，只接受与 tag 对应的 `qingcheng-mask-v<版本>.apk`，校验 APK 魔数并与发布说明中**半角** `SHA-256:` 行、且与 tag / 精确资产名绑定的哈希比对（多个冲突哈希会中止；发布新版本时务必同步更新该哈希）；安装使用应用内 `content://` Provider，兼容 Android 7+。Android 8+ 需先授权「安装未知应用」。
 - 升级安装时系统仍会校验签名，证书 SHA-256 必须一致，否则无法覆盖安装。
 
 ### v1.0.5 外部提权工具协议兼容
@@ -127,15 +127,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-本次发布产物：`qingcheng-mask-v1.0.15.apk`
+本次发布产物：`qingcheng-mask-v1.0.16.apk`
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`
+- SHA-256：`87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`
+- 大小：`14,040,185` 字节（约 13.40 MiB）
+- 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+
+上一版已发布产物：`qingcheng-mask-v1.0.15.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.15`
 - SHA-256：`de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`
 - 大小：`14,036,089` 字节（约 13.39 MiB）
 - 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
-- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 
-上一版已发布产物：`qingcheng-mask-v1.0.14.apk`
+更早版本已发布产物：`qingcheng-mask-v1.0.14.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.14`
 - SHA-256：`9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`
@@ -170,7 +177,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
-### v1.0.15 变更（本次发布）
+### v1.0.16 变更（本次发布）
+
+1. **重启结果改为三态**：`TIMEOUT` 无论是否出现下发标记都归为「不确定」，不再报「已下发」；不确定时不会自动补发第二条重启命令。命令真正结束但未触发重启、普通非零退出与错误关键字仍明确判失败。
+2. **云端仓库收紧**：云端地址只允许倾城官方 Gitee HTTPS 仓库（`gitee.com` / 子域 + 路径 `/z20121226/`，端口 443），保存时与每次下载时双重校验；模块 ZIP 的 `customize.sh` 会以 Root 执行，任意 HTTPS 源不再被接受。
+3. **Root 后端仲裁**：按本次 su 路径归属后端，不再把三个残留版本探针独立置位后按 APatch > KSU > Magisk 硬编码优先；模块安装只走唯一确认的活动后端，无法确认时直接拒绝，避免装进非活动管理器。
+4. **模块协议防伪造**：扫描输出的 `module.prop` 终止符改为每个 shell 用 `$$` 生成，伪造的 prop 不能提前退出数据段注入 `FLAGS` 或假记录；目录只接受 `/data/adb/modules/<安全 ID>`；超时或无 `@@SCAN_END` 的空列表不再当完整状态展示。KMI / 内核不兼容模块直接阻断，三步链路中途失败会标记已装模块 `remove` 回滚。
+5. **Binder / su 探测 robustness**：坏掉的 Binder 通道不再遮蔽可用的直接 su；远程 uid 失败或执行结果异常会回退。su 探测改为 2.5 秒短探针 + 50 秒总预算，避免停在授权提示的第一个候选耗光预算；进程退出后等待输出读取完成，不再截断尾部 `@@END`。
+6. **镜像与隐藏修正**：`vendor_boot` 官方魔数是 `VNDRBOOT` 而非 `VENDORBOOT`，直刷 / 修补 / 输出校验三处全部纠正；Magisk DenyList 逐项统计失败并置失败码；HMA 数据目录优先选带 `config.json` 的目录；日志轮转失败会截断而非无限增长或静默丢错。
+7. **更新校验绑定**：发布说明里的 SHA-256 必须与 tag 和精确资产名对应；多个冲突哈希直接判定校验失败，不再取第一个。
+8. **版本与资产守卫**：versionCode 16 → 17 / versionName 1.0.15 → 1.0.16；APK SHA-256 守卫更新为 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`。签名方案与证书不变，固定四页导航、模块双标签、模式自动检测和隐身字母密码策略不变。
+
+### v1.0.15 变更（已发布）
 
 1. **越狱软重启修复**：所有重启的 `id -u` 复检改为逐行识别带 banner 的外部 su 输出，不再因横幅误报「su 授权已失效」而阻断全部重启。越狱 / 非 KSU 后端不再调用会静默跳过的 `libksud.so soft-reboot`，改用通用用户空间重启；旧设备回退到 Framework `stop/start`，并在确认框说明限制。
 2. **重启下发判定收紧**：每条重启命令带上发送 / 完成标记；命令正常结束但没有触发重启、普通非零退出、Permission denied 等会明确报错，真正重启杀掉 shell 导致的 TIMEOUT 不再误报失败。

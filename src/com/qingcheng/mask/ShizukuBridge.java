@@ -474,10 +474,13 @@ final class ShizukuBridge {
         lastInfo = (stellarService != null ? "Stellar" : "Shizuku") + " shell id="
                 + text(uid.out);
         log(lastInfo);
-        if ("0".equals(uidText)) {
+        if (uid.ok() && "0".equals(uidText)) {
             Shell.Result r = execRemote(new String[]{"/system/bin/sh", "-c", cmd}, timeoutMs, null);
-            lastInfo += "; 直接 root shell";
-            return r;
+            if (remoteUsable(r)) {
+                lastInfo += "; 直接 root shell";
+                return r;
+            }
+            log("远程 root shell 返回无效结果，回退直接 su：" + text(r == null ? null : r.out));
         }
 
         for (String su : SU_CANDIDATES) {
@@ -487,8 +490,11 @@ final class ShizukuBridge {
             log("su=" + su + " id=" + text(probe.out));
             if (probe.ok() && "0".equals(probeId)) {
                 Shell.Result r = execRemote(new String[]{su, "-c", cmd}, timeoutMs, null);
-                lastInfo += "; su=" + su;
-                return r;
+                if (remoteUsable(r)) {
+                    lastInfo += "; su=" + su;
+                    return r;
+                }
+                log("su=" + su + " 远程执行通道无效，继续探测其他候选");
             }
             if (launchFailure(probe) || text(probe.out).isEmpty()) {
                 String stdin = "echo '__QC_BEGIN__'\n" + cmd
@@ -496,11 +502,11 @@ final class ShizukuBridge {
                 Shell.Result viaStdin = execRemote(new String[]{su},
                         Math.min(timeoutMs, 8000L), stdin);
                 String stdinOut = text(viaStdin.out);
-                if (viaStdin.ok() && stdinOut.contains("__QC_END__")) {
-                    int b = stdinOut.indexOf("__QC_BEGIN__") + "__QC_BEGIN__".length();
-                    int e = stdinOut.indexOf("__QC_END__");
+                int b = stdinOut.indexOf("__QC_BEGIN__");
+                int e = stdinOut.indexOf("__QC_END__");
+                if (viaStdin.ok() && b >= 0 && e > b + "__QC_BEGIN__".length()) {
                     lastInfo += "; su=" + su + "(stdin)";
-                    return new Shell.Result(0, stdinOut.substring(b, e).trim());
+                    return new Shell.Result(0, stdinOut.substring(b + "__QC_BEGIN__".length(), e).trim());
                 }
             }
         }
@@ -509,6 +515,15 @@ final class ShizukuBridge {
 
     private static boolean launchFailure(Shell.Result r) {
         return r != null && r.code == -1 && r.out != null && r.out.startsWith("EXEC_ERROR");
+    }
+
+    /** A broken binder channel must fall through to direct su, never shadow it. */
+    private static boolean remoteUsable(Shell.Result r) {
+        if (r == null) return false;
+        if (r.ok()) return true;
+        String out = text(r.out);
+        return out.contains("__QC_REBOOT_SENT__")
+                && (out.startsWith("TIMEOUT") || out.contains("__QC_REBOOT_DONE_"));
     }
 
     private static String findRootId(String text) {

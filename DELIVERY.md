@@ -2,13 +2,14 @@
 
 ## 产物
 
-- 本次发布 APK：`qingcheng-mask-v1.0.15.apk`（唯一可发布文件）
-- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.15`
+- 本次发布 APK：`qingcheng-mask-v1.0.16.apk`（唯一可发布文件）
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本次发布版本：`1.0.15`（versionCode 16），minSdk 24 / targetSdk 34
-- 本次发布 SHA-256：`de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`
-- 本次发布大小：`14,036,089` 字节
-- 上一版本：`1.0.14`（versionCode 15），SHA-256 `9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`，大小 `14,036,089` 字节
+- 本次发布版本：`1.0.16`（versionCode 17），minSdk 24 / targetSdk 34
+- 本次发布 SHA-256：`87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`
+- 本次发布大小：`14,040,185` 字节
+- 上一版本：`1.0.15`（versionCode 16），SHA-256 `de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`，大小 `14,036,089` 字节
+- 更早版本：`1.0.14`（versionCode 15），SHA-256 `9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`，大小 `14,036,089` 字节
 - 旧 UI 验证包已改名为 `DO-NOT-PUBLISH-qingcheng-mask-v1.0.10-uiverify.apk`（SHA-256 `0d460c0f35a88a199b7558f11cc4fa10a415a93ff93b96ebd4842fecc4ed36af`，与正式候选不同，禁止发布）
 - 更早版本：`1.0.13`（versionCode 14），SHA-256 `f15b005e036cf28c84b7065a7d33bc34e23a66f9533b365c583bca08d6819669`，大小 `14,036,089` 字节
 - 更早版本：`1.0.12`（versionCode 13），SHA-256 `58a73515c796fd43aec9825913d2587f0d39a8a1fb849ef9e086894889eabf25`，大小 `14,031,993` 字节
@@ -32,7 +33,21 @@
 
 ---
 
-## v1.0.15 变更（本次发布）
+## v1.0.16 变更（本次发布）
+
+1. **TIMEOUT 三态**：`RebootManager` 把 TIMEOUT 统一归为「不确定」（有无下发标记都一样），不再误报「已下发」；不确定时不补发第二条重启命令，避免把卡死误判为重启中。命令正常结束却没重启、非零退出与错误关键字仍判失败。
+2. **云端 RCE 面收敛**：`CloudManager.validateBase()` 只允许倾城官方 Gitee HTTPS 仓库（`gitee.com` 子域、路径 `/z20121226/`、端口 443），保存时与下载时双重校验；设置页明确提示模块脚本会以 Root 执行。任意 HTTPS 自定义源不再能加载带 `customize.sh` 的 ZIP。
+3. **Root 后端仲裁**：`RootManager` 按本次 su 路径归属后端，只有唯一版本探针时采信；多探针残留一律视为「通用 su」，不再硬编码 APatch > KSU > Magisk。`ModuleManager.install()` 只走唯一确认的活动后端，无法确认时拒绝安装，避免装进非活动管理器还报成功。
+4. **模块协议防伪造**：扫描终止符改为每个 shell 用 `$$` 生成，`module.prop` 无法提前退出数据段伪造 `FLAGS` / `@@BEGIN`；目录只接受 `/data/adb/modules/<安全 ID>`；`r.ok()` 与 `@@SCAN_END` 缺失时返回空列表，不展示残缺状态。KMI / 内核不兼容模块 `blocking` 阻断，三步链路中途失败会标记已装模块 `remove` 回滚。
+5. **Binder 与 su 探测**：`ShizukuBridge` / `Shell` 只接受成功的远程结果（或带重启标记的超时），坏掉的 binder 不再遮蔽直接 su；stdin 结果缺 `__QC_BEGIN__` 不再 substring(11,e)。su 探测改为 2.5 秒短探针 + 50 秒总预算；进程退出后等输出读取完成再 snapshot，避免截断尾部 `@@END`。
+6. **镜像魔数**：`vendor_boot` 官方魔数 `VNDRBOOT`（8 字节）纠正了 `VENDORBOOT` 误写，覆盖 `FlashManager` 直刷、`PatchEngine` / `LkmPatchEngine` 输出校验与文件名兜底搜索；文档同步。
+7. **隐藏链路细节**：Magisk DenyList 逐项统计成功/失败并置失败码；HMA 配置读写优先选择带 `config.json` 的目录；日志轮转失败会截断并提示，不再静默丢错或无限增长。
+8. **更新校验绑定**：`UpdateManager` 要求发布说明包含 tag，SHA-256 与 tag / 精确资产名绑定；多个冲突哈希中止更新，不再取第一个。资产 URL 仍强制 Gitee HTTPS。
+9. **版本与资产守卫**：versionCode 16 → 17 / versionName 1.0.15 → 1.0.16；APK SHA-256 守卫更新为 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`。签名仍为 V1 + V2 only、V3 关闭，签名块 pair 与证书 SHA-256 不变；固定四页导航、模块双标签、模式自动检测与隐身字母密码策略不变。
+
+---
+
+## v1.0.15 变更（已发布）
 
 1. **重启授权识别修正**：`RebootManager` 的 `id -u` 复检改用 `Shell.uidOk()` 逐行扫描，兼容外部 su 在 uid 前打印 banner / 警告的实际情况；此前会把 DF / GhostLock / GhostKey / `/data/local/tmp/su` 等会话误判成授权失效，导致全部重启选项静默无操作。
 2. **越狱软重启修复**：越狱模式与非 KSU 后端不再调用会因 KernelSU UAPI 不匹配而退出 0 却只写 logcat 的 `libksud.so soft-reboot`，改用 `svc power reboot userspace`；旧设备回退 `setprop + stop + start`，确认框明确提示只重启 Framework。KSU 非越狱后端仍优先 ksud，但若未触发重启会用正向标记检测并自动回退。
@@ -138,7 +153,7 @@
 - **KBR/启动分区**：用户必须显式确认 `boot / init_boot / vendor_boot`，文件名不可信时绝不静默默认为 `boot`。
 - **直刷安全**（`FlashManager.java`）：
   1. 二次确认，明确镜像、分区与目标槽位。
-  2. 校验镜像魔数必须为 `ANDROID!` / `VENDORBOOT`。
+  2. 校验镜像魔数必须为 `ANDROID!` / `VNDRBOOT`。
   3. 写入前完整备份原分区到 `/data/adb/qingcheng/backup/<分区><槽位>_<时间戳>.img`，备份失败立即中止。
   4. `dd` 写入后 `sync` 并回读魔数校验，失败提示「勿重启，用备份恢复」。
   5. 不自动重启、不自动切换活动槽；写另一槽后提示用户自行 `fastboot set_active`。

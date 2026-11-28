@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 /** Checks the public Gitee release feed and downloads the published APK. */
 final class UpdateManager {
 
-    static final String VERSION = "1.0.15";
+    static final String VERSION = "1.0.16";
     private static final String API =
             "https://gitee.com/api/v5/repos/z20121226/qingcheng-mask/releases/latest";
     private static final long MAX_JSON = 256L * 1024;
@@ -67,12 +67,11 @@ final class UpdateManager {
             Info info = new Info();
             info.version = o.optString("tag_name", "");
             info.notes = o.optString("body", "");
-            // Release notes MUST carry the half-width prefix "SHA-256:"; tolerate Markdown
-            // wrappers around the digest, but never accept a full-width colon.
-            Matcher hash = Pattern.compile("(?i)SHA\\s*-\\s*256\\s*:\\s*[`*]*([0-9a-fA-F]{64})[`*]*")
-                    .matcher(info.notes == null ? "" : info.notes);
-            if (hash.find()) info.sha256 = hash.group(1).toLowerCase(Locale.ROOT);
             String expectedName = "qingcheng-mask-v" + tagNumber(info.version) + ".apk";
+            if (info.notes == null || !info.notes.contains(tagNumber(info.version))) {
+                throw new Exception("发布说明与 tag 不匹配，已中止更新");
+            }
+            info.sha256 = boundSha256(info.notes, expectedName);
             JSONArray assets = o.optJSONArray("assets");
             if (assets != null) {
                 for (int i = 0; i < assets.length(); i++) {
@@ -87,6 +86,9 @@ final class UpdateManager {
             if (info.version.isEmpty() || info.url == null || info.url.isEmpty()) {
                 throw new Exception("发布信息中没有可用安装包");
             }
+            if (!trustedGitee(new URL(info.url))) {
+                throw new Exception("安装包地址不是 Gitee HTTPS，已中止");
+            }
             if (info.sha256 == null || info.sha256.isEmpty()) {
                 throw new Exception("发布说明中缺少 SHA-256 校验值，已中止更新");
             }
@@ -94,6 +96,34 @@ final class UpdateManager {
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    /**
+     * Bind the digest to the selected asset/tag. Release notes may quote older hashes; taking the
+     * first match can validate the wrong file. Require one unambiguous standalone digest or one
+     * that explicitly names this asset; conflicting candidates are a hard failure.
+     */
+    private static String boundSha256(String notes, String asset) {
+        Pattern p = Pattern.compile("(?i)SHA\\s*-\\s*256\\s*:\\s*[`*]*([0-9a-fA-F]{64})[`*]*");
+        String standalone = null;
+        String assetHash = null;
+        boolean ambiguous = false;
+        for (String raw : notes.split("\\n")) {
+            Matcher m = p.matcher(raw);
+            if (!m.find()) continue;
+            String v = m.group(1).toLowerCase(Locale.ROOT);
+            String line = raw.trim();
+            if (line.matches("(?i)SHA\\s*-\\s*256\\s*:.*")) {
+                if (standalone != null && !standalone.equals(v)) ambiguous = true;
+                standalone = v;
+            }
+            if (line.contains(asset)) {
+                if (assetHash != null && !assetHash.equals(v)) ambiguous = true;
+                assetHash = v;
+            }
+        }
+        if (ambiguous) return null;
+        return assetHash != null ? assetHash : standalone;
     }
 
     /** Shared prompt used by both the launch-time check and the settings button. */

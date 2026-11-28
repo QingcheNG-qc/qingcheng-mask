@@ -46,9 +46,13 @@ final class ModuleManager {
         boolean webroot;
         boolean action;
         boolean customize;
+        /** Hard incompatibility: the three-step route must stop instead of installing it. */
+        boolean blocking;
     }
 
     private static final Pattern KMI_PATTERN = Pattern.compile("android(1[0-9])-([0-9]+\\.[0-9]+)");
+    private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
+    private static final Pattern MODULE_DIR = Pattern.compile("/data/adb/modules/[A-Za-z0-9][A-Za-z0-9._-]*");
 
     static ZipInfo inspect(File zip, RootManager.Info info) {
         ZipInfo out = new ZipInfo();
@@ -104,6 +108,7 @@ final class ModuleManager {
                     }
                 }
                 if (!match) {
+                    out.blocking = true;
                     out.warning = "模块面向 " + join(kmis) + "，当前内核 KMI 为 "
                             + (info == null ? "未知" : info.kernelKmi) + "，可能无法加载";
                 }
@@ -111,6 +116,7 @@ final class ModuleManager {
                 out.warning = "包含 .ko 内核模块，必须由 KernelSU / APatch 匹配当前 KMI 后加载";
             }
             if (info != null && !info.kernelSupported && out.kernelKo) {
+                out.blocking = true;
                 out.warning = "当前内核 " + info.kernelShort + " 不是 5.x / 6.x，内核模块很可能不兼容";
             }
             if (out.webroot && info != null && info.isMagisk()) {
@@ -153,12 +159,14 @@ final class ModuleManager {
     static List<ModuleInfo> scan() {
         List<ModuleInfo> list = new ArrayList<>();
         Shell.Result r = Shell.run(scanScript(), 30000L);
-        if (r.out == null) return list;
+        // A timeout yields partial output; without the final marker it is not a state snapshot.
+        if (!r.ok() || r.out == null || !r.out.contains("@@SCAN_END")) return list;
 
         String[] lines = r.out.split("\\n", -1);
         ModuleInfo cur = null;
         StringBuilder prop = null;
         boolean inProp = false;
+        String propToken = null;
         for (String raw : lines) {
             String line = raw;
             if (cur == null) {
@@ -166,20 +174,23 @@ final class ModuleManager {
                     cur = new ModuleInfo();
                     prop = new StringBuilder();
                     inProp = false;
+                    propToken = null;
                 }
                 continue;
             }
-            // module.prop is untrusted: while inside it, every line is data except the
-            // real terminator. A crafted prop containing @@END/@@BEGIN must not be able
-            // to forge records (an empty dir would later become root-level /disable).
+            // Terminator is generated per shell with $$: module.prop cannot guess it and escape
+            // into the protocol stream to forge FLAGS or extra @@BEGIN records.
+            if (line.startsWith("@@PROP_TOKEN=")) {
+                propToken = line.substring("@@PROP_TOKEN=".length());
+                inProp = true;
+                continue;
+            }
             if (inProp) {
-                if (line.equals("@@PROP_END")) inProp = false;
+                if (propToken != null && line.equals(propToken)) inProp = false;
                 else prop.append(line).append('\n');
                 continue;
             }
-            if (line.equals("@@PROP_BEGIN")) {
-                inProp = true;
-            } else if (line.equals("@@END")) {
+            if (line.equals("@@END")) {
                 if (validDir(cur.dir)) {
                     finish(cur, prop == null ? "" : prop.toString());
                     list.add(cur);
@@ -232,11 +243,9 @@ final class ModuleManager {
         }
     }
 
-    /** Only accept real module directories; never let a forged record reach root shell paths. */
+    /** Only a single safe module id below /data/adb/modules may reach a root shell path. */
     private static boolean validDir(String dir) {
-        final String root = "/data/adb/modules/";
-        return dir != null && dir.startsWith(root) && dir.length() > root.length()
-                && !dir.contains("\n") && !dir.contains("..");
+        return dir != null && MODULE_DIR.matcher(dir).matches();
     }
 
     static boolean setEnabled(ModuleInfo m, boolean enabled) {
@@ -251,6 +260,13 @@ final class ModuleManager {
     static boolean markRemove(ModuleInfo m) {
         if (m == null || !validDir(m.dir)) return false;
         Shell.Result r = Shell.run("touch " + Shell.quote(m.dir + "/remove"), 15000L);
+        return r.ok();
+    }
+
+    /** Best-effort rollback for a partially applied multi-module route. */
+    static boolean markRemoveById(String id) {
+        if (id == null || !SAFE_ID.matcher(id).matches()) return false;
+        Shell.Result r = Shell.run("touch " + Shell.quote("/data/adb/modules/" + id + "/remove"), 15000L);
         return r.ok();
     }
 
@@ -270,25 +286,27 @@ final class ModuleManager {
         List<String[]> attempts = new ArrayList<>();
         String z = Shell.quote(zip.getAbsolutePath());
 
-        // Backend paths can come from `command -v`; quote them so a path with spaces or
-        // shell metacharacters cannot alter the root command.
-        // Try the backend that owns the current su session first. Otherwise a device with two
-        // installed backends could install into the inactive one and still report success.
-        if (info.isKsu() && !info.ksudPath.isEmpty())
+        // Only the backend that owns THIS su session may install. Trying every leftover backend
+        // can put the module into an inactive manager and still report success.
+        boolean ksu = info.isKsu() && !info.ksudPath.isEmpty();
+        boolean apatch = info.isApatch() && !info.apdPath.isEmpty();
+        boolean magisk = info.isMagisk() && !info.magiskPath.isEmpty();
+        int active = (ksu ? 1 : 0) + (apatch ? 1 : 0) + (magisk ? 1 : 0);
+        if (active != 1) {
+            return new InstallResult(false,
+                    "无法唯一确认当前 su 属于哪个 Root 后端（KernelSU / APatch / Magisk），"
+                            + "拒绝跨后端安装以免装进非活动后端。", "");
+        }
+        if (ksu) {
             addIfAbsent(attempts, "KernelSU", Shell.quote(info.ksudPath) + " module install " + z);
-        if (info.isApatch() && !info.apdPath.isEmpty())
+            addIfAbsent(attempts, "KernelSU", "ksud module install " + z);
+        } else if (apatch) {
             addIfAbsent(attempts, "APatch", Shell.quote(info.apdPath) + " module install " + z);
-        if (info.isMagisk() && !info.magiskPath.isEmpty())
+            addIfAbsent(attempts, "APatch", "apd module install " + z);
+        } else {
             addIfAbsent(attempts, "Magisk", Shell.quote(info.magiskPath) + " --install-module " + z);
-        if (!info.magiskPath.isEmpty())
-            addIfAbsent(attempts, "Magisk", Shell.quote(info.magiskPath) + " --install-module " + z);
-        if (!info.ksudPath.isEmpty())
-            addIfAbsent(attempts, "KernelSU", Shell.quote(info.ksudPath) + " module install " + z);
-        if (!info.apdPath.isEmpty())
-            addIfAbsent(attempts, "APatch", Shell.quote(info.apdPath) + " module install " + z);
-        addIfAbsent(attempts, "Magisk", "magisk --install-module " + z);
-        addIfAbsent(attempts, "KernelSU", "ksud module install " + z);
-        addIfAbsent(attempts, "APatch", "apd module install " + z);
+            addIfAbsent(attempts, "Magisk", "magisk --install-module " + z);
+        }
 
         for (String[] attempt : attempts) {
             String label = attempt[0];
@@ -376,10 +394,12 @@ final class ModuleManager {
                 + "  [ -f \"$d/sepolicy.rule\" ] && F=\"${F}S\"\n"
                 + "  [ -f \"$d/system.prop\" ] && F=\"${F}P\"\n"
                 + "  echo \"FLAGS=$F\"\n"
-                + "  echo '@@PROP_BEGIN'\n"
+                + "  T=\"@@QC_PROP_$$_END\"\n"
+                + "  echo \"@@PROP_TOKEN=$T\"\n"
                 + "  cat \"$d/module.prop\" 2>/dev/null\n"
-                + "  echo '@@PROP_END'\n"
+                + "  echo \"$T\"\n"
                 + "  echo '@@END'\n"
-                + "done\n";
+                + "done\n"
+                + "echo '@@SCAN_END'\n";
     }
 }

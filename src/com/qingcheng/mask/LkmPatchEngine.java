@@ -238,7 +238,7 @@ final class LkmPatchEngine {
             }
             if (n < 8) return false;
             String magic = new String(m, 0, n, "US-ASCII");
-            return magic.startsWith("ANDROID!") || magic.startsWith("VENDORBOOT");
+            return magic.startsWith("ANDROID!") || magic.startsWith("VNDRBOOT");
         } catch (Exception e) {
             return false;
         } finally {

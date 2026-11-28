@@ -4,6 +4,8 @@ import android.content.Context;
 import android.os.Build;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Port of the "temporary root hide" route from the original Qingcheng one-tap-hide app.
@@ -58,6 +60,7 @@ final class TempRootManager {
         log.append("[恢复] 在原生 Root 管理器删除这三个模块即可恢复。\n\n");
 
         File[] files = new File[FILES.length];
+        List<String> installed = new ArrayList<>();
         try {
             for (int i = 0; i < FILES.length; i++) {
                 final String name = NAMES[i];
@@ -87,6 +90,9 @@ final class TempRootManager {
                 if (!zip.warning.isEmpty()) {
                     log.append("  提示：").append(zip.warning).append('\n');
                 }
+                if (zip.blocking) {
+                    throw new IllegalStateException(name + " 与当前内核不兼容，已阻断：" + zip.warning);
+                }
 
                 step(progress, "哼，正在刷入 " + name + "…");
                 ModuleManager.InstallResult r = ModuleManager.install(c, info, files[index]);
@@ -94,14 +100,17 @@ final class TempRootManager {
                 if (!log.toString().endsWith("\n")) log.append('\n');
                 if (!r.ok) {
                     log.append("\n临时隐藏在 ").append(name).append(" 失败，后续模块未刷入。\n");
+                    rollback(installed, log);
                     return new Result(false, log.toString());
                 }
+                if (zip.id != null && !zip.id.isEmpty()) installed.add(zip.id);
                 log.append("[完成] ").append(name).append(" 已交给 ").append(r.backend).append("。\n\n");
             }
             log.append("三个模块均已提交，重启后生效。可在 Root 管理器删除它们恢复。\n");
             return new Result(true, log.toString());
         } catch (Exception e) {
             log.append("\n错误：").append(e.getMessage() == null ? e.toString() : e.getMessage()).append('\n');
+            rollback(installed, log);
             return new Result(false, log.toString());
         } finally {
             for (File f : files) {
@@ -110,6 +119,15 @@ final class TempRootManager {
                     f.deleteOnExit();
                 }
             }
+        }
+    }
+
+    private static void rollback(List<String> installed, StringBuilder log) {
+        for (String id : installed) {
+            boolean ok = ModuleManager.markRemoveById(id);
+            log.append("[回滚] ").append(id)
+                    .append(ok ? " 已标记 remove，重启后卸载" : " 标记失败，请在 Root 管理器手动删除")
+                    .append('\n');
         }
     }
 

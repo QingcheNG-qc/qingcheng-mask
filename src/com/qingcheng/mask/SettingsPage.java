@@ -562,7 +562,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 16）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 17）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"
@@ -600,7 +600,7 @@ final class SettingsPage implements MainActivity.Page {
         String current = CloudManager.base(a);
         AlertDialog outer = new AlertDialog.Builder(a, R.style.QcDialog)
                 .setTitle("云端仓库地址")
-                .setMessage("必须以 https:// 开头并以 / 结尾（模块脚本会以 Root 执行，禁止明文传输）。当前：\n" + current)
+                .setMessage("只允许倾城官方 Gitee HTTPS 仓库（域名 gitee.com，路径以 /z20121226/ 开头，以 / 结尾）。模块脚本会以 Root 执行，其他来源一律拒绝。当前：\n" + current)
                 .setView(input)
                 .setNegativeButton("恢复默认", new DialogInterface.OnClickListener() {
                     @Override
@@ -626,7 +626,10 @@ final class SettingsPage implements MainActivity.Page {
     }
 
     private void saveCloudBase(String s) {
-        CloudManager.setBase(a, s);
+        if (!CloudManager.setBase(a, s)) {
+            a.toast("笨蛋，只允许倾城官方 Gitee HTTPS 仓库（/z20121226/）；模块脚本会以 Root 执行");
+            return;
+        }
         render();
         a.toast("哼，云端地址改好了，笨蛋。");
     }

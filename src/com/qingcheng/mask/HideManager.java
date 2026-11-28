@@ -414,8 +414,12 @@ final class HideManager {
                 + "if command -v magisk >/dev/null 2>&1 || [ -x /data/adb/magisk/magisk ]; then\n"
                 + "  MG=$(command -v magisk 2>/dev/null); [ -z \"$MG\" ] && MG=/data/adb/magisk/magisk\n"
                 + "  \"$MG\" --denylist enable 2>&1 || RC=1\n"
-                + "  for p in " + pkgs + "; do \"$MG\" --denylist add \"$p\" 2>&1 || true; done\n"
-                + "  echo 'Magisk DenyList 已加入检测应用'\n"
+                + "  OK=0; BAD=0\n"
+                 + "  for p in " + pkgs + "; do\n"
+                 + "    if \"$MG\" --denylist add \"$p\" 2>&1; then OK=$((OK+1)); else BAD=$((BAD+1)); fi\n"
+                 + "  done\n"
+                + "  echo \"Magisk DenyList：成功 $OK / 失败 $BAD\"\n"
+                 + "  [ \"$BAD\" -eq 0 ] || RC=1\n"
                 + "  DID=1\n"
                 + "fi\n"
                 + "if [ \"$DID\" -eq 0 ]; then echo '未找到可配置的内核级 Root 后端，已跳过'; exit 2; fi\n"
@@ -512,7 +516,11 @@ final class HideManager {
     }
 
     private static String hmaDirScript() {
-        return "DIR=$(ls -d /data/misc/hide_my_applist_* 2>/dev/null | head -n 1)\n";
+        // Pick the first directory that actually has config.json, not a stale empty leftover.
+        return "DIR=''\n"
+                + "for d in /data/misc/hide_my_applist_*; do\n"
+                + "  [ -f \"$d/config.json\" ] && DIR=\"$d\" && break\n"
+                + "done\n";
     }
 
     private static StringBuilder sep(StringBuilder sb) {
@@ -589,9 +597,10 @@ final class HideManager {
                 + "F=/data/user/0/io.github.xiaotong6666.fusehide/shared_prefs/hide_config.xml\n"
                 + "[ -f \"$F\" ] || F=/data/user_de/0/io.github.xiaotong6666.fusehide/shared_prefs/hide_config_snapshot.xml\n"
                 + "if [ -f \"$F\" ]; then sed -n 's/.*<string name=\"hidden_packages\">\\([^<]*\\)<\\/string>.*/\\1/p' \"$F\" | head -n1 | sed 's/&#10;/\\n/g' | grep -c .; else echo 0; fi\n"
-                + "echo '@@HMA_DIR'; ls -d /data/misc/hide_my_applist_* 2>/dev/null | head -n 1\n"
+                + "echo '@@HMA_DIR'; " + hmaDirScript() + "printf '%s\\n' \"$DIR\"\n"
                 + "echo '@@HMA_COUNT'\n"
-                + "D=$(ls -d /data/misc/hide_my_applist_* 2>/dev/null | head -n 1)\n"
+                + hmaDirScript()
+                + "D=\"$DIR\"\n"
                 + "if [ -n \"$D\" ] && [ -f \"$D/config.json\" ]; then\n"
                 + "  C=0\n"
                 + "  for p in " + DetectCatalog.packageListShell() + " " + DetectCatalog.hideManagerListShell() + "; do\n"

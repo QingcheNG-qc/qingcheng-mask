@@ -42,6 +42,9 @@ final class RebootManager {
     private static final String REBOOT_SENT = "__QC_REBOOT_SENT__";
     private static final String REBOOT_DONE = "__QC_REBOOT_DONE_";
     private static final long REBOOT_TIMEOUT_MS = 15000L;
+    private static final int REBOOT_FAILED = 0;
+    private static final int REBOOT_UNCERTAIN = 1;
+    private static final int REBOOT_DELIVERED = 2;
     private static final AtomicBoolean PENDING = new AtomicBoolean(false);
 
     private RebootManager() {
@@ -150,18 +153,32 @@ final class RebootManager {
     }
 
     /**
-     * A reboot is delivered when the sent marker exists, no ordinary completion/error marker
-     * follows, or when the emulated framework stop/start route completes successfully.
+     * Tri-state result: TIMEOUT after delivery is genuinely uncertain. A real reboot can kill
+     * the shell, but a stuck command with the sent marker can also time out without rebooting.
+     * Never upgrade that case to "delivered", and never auto-run a fallback after it either.
      */
-    private static boolean rebootDelivered(Shell.Result r, String cmd) {
-        if (r == null) return false;
+    private static int rebootState(Shell.Result r, String cmd) {
+        if (r == null) return REBOOT_FAILED;
         String out = r.out == null ? "" : r.out;
-        if (out.startsWith("EXEC_ERROR")) return false;
-        if (!out.contains(REBOOT_SENT)) return false;
+        if (out.startsWith("EXEC_ERROR")) return REBOOT_FAILED;
+        if (hasRebootError(out)) return REBOOT_FAILED;
+        // TIMEOUT is genuinely ambiguous with or without the sent marker: the shell may be
+        // rebooting, or it may be stuck at a su prompt. Never upgrade it to "delivered".
+        if (out.startsWith("TIMEOUT")) return REBOOT_UNCERTAIN;
+        if (!out.contains(REBOOT_SENT)) return REBOOT_FAILED;
         if (out.contains(REBOOT_DONE)) {
-            return emulatedSoftReboot(cmd) && "0".equals(exitCode(out)) && !hasRebootError(out);
+            return emulatedSoftReboot(cmd) && "0".equals(exitCode(out))
+                    ? REBOOT_DELIVERED : REBOOT_FAILED;
         }
-        return !hasRebootError(out);
+        return REBOOT_DELIVERED;
+    }
+
+    private static String uncertainDetail(Shell.Result r) {
+        String out = r == null ? "" : r.out;
+        if (out != null && out.startsWith("TIMEOUT")) {
+            return "命令超时，可能正在重启，也可能没有生效；请检查设备状态后再决定是否重试";
+        }
+        return "无法确认是否已经下发；请检查设备状态后再决定是否重试";
     }
 
     private static String failureDetail(Shell.Result r, String cmd) {
@@ -260,32 +277,38 @@ final class RebootManager {
                                     ? "已执行" : "跳过/失败"));
                         }
                         String cmd;
+                        Shell.Result r;
+                        int state;
                         if (option.soft) {
                             boolean useKsud = softUseKsud(a);
                             cmd = useKsud ? ksudSoftRebootCommand(a) : softRebootFallback(a);
-                            Shell.Result r = Shell.run(guarded(cmd), REBOOT_TIMEOUT_MS);
+                            r = Shell.run(guarded(cmd), REBOOT_TIMEOUT_MS);
                             logRebootOutput(a, "重启命令", r, cmd);
-                            if (useKsud && !rebootDelivered(r, cmd)) {
+                            state = rebootState(r, cmd);
+                            // Only a definite failure triggers the fallback. A timeout means the
+                            // shell may already be rebooting; sending another reboot could hurt.
+                            if (useKsud && state == REBOOT_FAILED) {
                                 String reason = failureDetail(r, cmd);
                                 LogStore.add(a, "软重启 ksud 未接管，改用通用回退 · " + reason);
                                 cmd = softRebootFallback(a);
                                 r = Shell.run(guarded(cmd), REBOOT_TIMEOUT_MS);
                                 logRebootOutput(a, "软重启回退", r, cmd);
-                            }
-                            if (!rebootDelivered(r, cmd)) {
-                                message = option.label + " 失败：" + failureDetail(r, cmd);
-                            } else {
-                                LogStore.add(a, "重启操作 " + option.label + "：已下发 · " + cmd);
+                                state = rebootState(r, cmd);
                             }
                         } else {
                             cmd = option.command;
-                            Shell.Result r = Shell.run(guarded(cmd), REBOOT_TIMEOUT_MS);
+                            r = Shell.run(guarded(cmd), REBOOT_TIMEOUT_MS);
                             logRebootOutput(a, "重启命令", r, cmd);
-                            if (!rebootDelivered(r, cmd)) {
-                                message = option.label + " 失败：" + failureDetail(r, cmd);
-                            } else {
-                                LogStore.add(a, "重启操作 " + option.label + "：已下发 · " + cmd);
-                            }
+                            state = rebootState(r, cmd);
+                        }
+                        if (state == REBOOT_UNCERTAIN) {
+                            message = option.label + " 结果不确定：" + uncertainDetail(r);
+                            LogStore.add(a, "重启操作 " + option.label + "：结果不确定 · " + cmd);
+                        } else if (state == REBOOT_FAILED) {
+                            message = option.label + " 失败：" + failureDetail(r, cmd);
+                            LogStore.add(a, "重启操作 " + option.label + "：失败 · " + cmd);
+                        } else {
+                            LogStore.add(a, "重启操作 " + option.label + "：已下发 · " + cmd);
                         }
                     }
                 } finally {

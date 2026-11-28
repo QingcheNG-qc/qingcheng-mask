@@ -7,6 +7,7 @@ import android.os.Build;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 
@@ -243,14 +244,32 @@ final class RootManager {
         String ksudVersion = firstLine(section(info.raw, "@@KSUD_VER"));
         String apdVersion = firstLine(section(info.raw, "@@APD_VER"));
 
-        // Only a working version probe or the actual su path counts as an active backend.
-        // Leftover files (/data/adb/magisk, ksud, apd) are clues only and must not steal a
-        // temporary Root granted by an unrelated escalation tool.
-        info.apatchActive = !apdVersion.isEmpty() || info.suPath.contains("apd")
-                || info.suPath.contains("apatch");
-        info.ksuActive = !ksudVersion.isEmpty() || info.suPath.contains("ksud")
-                || info.suPath.contains("kernelsu");
-        info.magiskActive = !magiskVersion.isEmpty() || info.suPath.contains("magisk");
+        // Arbitrate the backend that OWNS THIS su session; never OR three independent probes.
+        // A path hint outranks leftover files. With no path hint, one working version probe is
+        // conclusive; several probes are just leftovers, so stay "通用 su" instead of guessing
+        // APatch > KSU > Magisk and installing into an inactive backend.
+        String suEvidence = ((info.suExec == null ? "" : info.suExec) + " "
+                + (info.suPath == null ? "" : info.suPath)).toLowerCase(Locale.ROOT);
+        boolean pathApatch = suEvidence.contains("apd") || suEvidence.contains("apatch");
+        boolean pathKsu = suEvidence.contains("ksud") || suEvidence.contains("kernelsu")
+                || suEvidence.contains("ksu");
+        boolean pathMagisk = suEvidence.contains("magisk");
+        int pathHints = (pathApatch ? 1 : 0) + (pathKsu ? 1 : 0) + (pathMagisk ? 1 : 0);
+        int probes = (!apdVersion.isEmpty() ? 1 : 0) + (!ksudVersion.isEmpty() ? 1 : 0)
+                + (!magiskVersion.isEmpty() ? 1 : 0);
+        if (pathHints == 1) {
+            info.apatchActive = pathApatch;
+            info.ksuActive = pathKsu;
+            info.magiskActive = pathMagisk;
+        } else if (pathHints == 0 && probes == 1) {
+            info.apatchActive = !apdVersion.isEmpty();
+            info.ksuActive = !ksudVersion.isEmpty();
+            info.magiskActive = !magiskVersion.isEmpty();
+        } else {
+            info.apatchActive = false;
+            info.ksuActive = false;
+            info.magiskActive = false;
+        }
         // Our patched image exposes ksud but does not install a Manager app.
         info.ownKernelRoot = info.ksuActive;
 

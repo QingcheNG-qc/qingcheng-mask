@@ -72,8 +72,29 @@ final class CloudManager {
         return b;
     }
 
-    static void setBase(Context c, String base) {
-        StealthManager.prefs(c).edit().putString(PREF_CLOUD_BASE, base == null ? "" : base.trim()).apply();
+    /** Cloud ZIPs execute customize.sh as root: never accept an arbitrary HTTPS repository. */
+    static String validateBase(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return "云端地址不能为空";
+        try {
+            String s = raw.trim();
+            URL u = new URL(s.endsWith("/") ? s : s + "/");
+            if (!"https".equalsIgnoreCase(u.getProtocol())) return "云端地址必须使用 HTTPS";
+            if (u.getUserInfo() != null) return "云端地址不能包含用户名或密码";
+            if (u.getPort() != -1 && u.getPort() != 443) return "云端地址端口必须为 443";
+            String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+            if (!isGiteeHost(host)) return "云端仓库只允许 Gitee 官方域名";
+            if (!u.getPath().startsWith("/z20121226/")) return "云端仓库只允许倾城官方 Gitee 仓库";
+            return null;
+        } catch (Exception e) {
+            return "云端地址格式无效";
+        }
+    }
+
+    /** @return true when stored; the caller must surface a rejected address to the user. */
+    static boolean setBase(Context c, String base) {
+        if (validateBase(base) != null) return false;
+        StealthManager.prefs(c).edit().putString(PREF_CLOUD_BASE, base.trim()).apply();
+        return true;
     }
 
     static String url(Context c, String file) {
@@ -99,6 +120,8 @@ final class CloudManager {
         FileOutputStream fos = null;
         try {
             String target = url(c, def.file);
+            String baseError = validateBase(base(c));
+            if (baseError != null) throw new Exception("云端仓库不可信：" + baseError + "，已中止");
             URL u = new URL(target);
             if (!"https".equalsIgnoreCase(u.getProtocol())) {
                 throw new Exception("云端地址必须使用 HTTPS；模块脚本会以 Root 执行，禁止明文传输");
