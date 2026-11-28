@@ -2,35 +2,49 @@
 
 ## 产物
 
-- 本次发布 APK：`qingcheng-mask-v1.0.14.apk`（唯一可发布文件）
-- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.14`
+- 本次发布 APK：`qingcheng-mask-v1.0.15.apk`（唯一可发布文件）
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.15`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本次发布版本：`1.0.14`（versionCode 15），minSdk 24 / targetSdk 34
-- 本次发布 SHA-256：`9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`
+- 本次发布版本：`1.0.15`（versionCode 16），minSdk 24 / targetSdk 34
+- 本次发布 SHA-256：`de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`
 - 本次发布大小：`14,036,089` 字节
+- 上一版本：`1.0.14`（versionCode 15），SHA-256 `9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`，大小 `14,036,089` 字节
 - 旧 UI 验证包已改名为 `DO-NOT-PUBLISH-qingcheng-mask-v1.0.10-uiverify.apk`（SHA-256 `0d460c0f35a88a199b7558f11cc4fa10a415a93ff93b96ebd4842fecc4ed36af`，与正式候选不同，禁止发布）
-- 上一版本：`1.0.13`（versionCode 14），SHA-256 `f15b005e036cf28c84b7065a7d33bc34e23a66f9533b365c583bca08d6819669`，大小 `14,036,089` 字节
+- 更早版本：`1.0.13`（versionCode 14），SHA-256 `f15b005e036cf28c84b7065a7d33bc34e23a66f9533b365c583bca08d6819669`，大小 `14,036,089` 字节
 - 更早版本：`1.0.12`（versionCode 13），SHA-256 `58a73515c796fd43aec9825913d2587f0d39a8a1fb849ef9e086894889eabf25`，大小 `14,031,993` 字节
 - 更早版本：`1.0.11`（versionCode 12），SHA-256 `aa9bcb2dd11fc2811389200eb676cfc6b4ec1a7a31b835e651c3a285aeb68fe1`，大小 `14,031,993` 字节
 - `v1.0.9` commit/tag 保留但未发布 Release；原 APK 含 V3 签名块 `0xF05368C0`，不被 KernelSU-Next 内核承认，不要刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk`、`qingcheng-mask-v1.0.6-lkm-k40.apk`、`qingcheng-mask-v1.0.6-rootall.apk`、`qingcheng-mask-v1.0.6-hidetargets-verify.apk`、`qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 - 签名方案：V1 + V2 only；V3 已关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`，与 KernelSU-Next v3.4.2 的 `check_v2_signature()` 白名单一致
-- Gitee Release ID：`1379036`，附件 ID `3866009`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.14`
-- 发布说明 API 原始字节校验：正确 UTF-8、半角 `SHA-256: 9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`、无全角冒号、无 `\u` 双重转义；精确资产名存在；直链 HEAD `HTTP 200` / `Content-Length: 14036089`；重新下载 APK 的 SHA-256 与本地一致；`releases/latest` = `v1.0.14`
-- commit `b372683` 与 tag `v1.0.14` 已推送到 Gitee，不发布 GitHub
-- 上一版 Gitee Release ID：`1378749`，附件 ID `3865106`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.13`
-- 上一版发布说明 API 原始字节校验：正确 UTF-8、半角 `SHA-256: f15b005e036cf28c84b7065a7d33bc34e23a66f9533b365c583bca08d6819669`、无全角冒号、无 `\u` 双重转义；直链 HEAD `HTTP 200` / `Content-Length: 14036089`；重新下载 APK 的 SHA-256 与本地一致；`releases/latest` = `v1.0.13`
-- 上一版 commit `88087ef` 与 tag `v1.0.13` 已推送到 Gitee，不发布 GitHub
+- Gitee Release ID：`1379119`，附件 ID `3866262`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.15`
+- 发布说明 API 原始字节校验：正确 UTF-8、半角 `SHA-256: de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`、无全角冒号、无 `\u` 双重转义；精确资产名存在；直链 HEAD `HTTP 200` / `Content-Length: 14036089`；重新下载 APK 的 SHA-256 与本地一致；`releases/latest` = `v1.0.15`
+- commit `bebf00d` 与 tag `v1.0.15` 已推送到 Gitee，不发布 GitHub
+- 上一版 Gitee Release ID：`1379036`，附件 ID `3866009`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.14`
+- 上一版发布说明 API 原始字节校验：正确 UTF-8、半角 `SHA-256: 9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`、无全角冒号、无 `\u` 双重转义；直链 HEAD `HTTP 200` / `Content-Length: 14036089`；重新下载 APK 的 SHA-256 与本地一致；当时 `releases/latest` = `v1.0.14`
+- 上一版 commit `b372683` 与 tag `v1.0.14` 已推送到 Gitee，不发布 GitHub
+- 更早版 Gitee Release ID：`1378749`，附件 ID `3865106`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.13`
+- 更早版发布说明 API 原始字节校验：正确 UTF-8、半角 `SHA-256: f15b005e036cf28c84b7065a7d33bc34e23a66f9533b365c583bca08d6819669`、无全角冒号、无 `\u` 双重转义；直链 HEAD `HTTP 200` / `Content-Length: 14036089`；重新下载 APK 的 SHA-256 与本地一致
+- 更早版 commit `88087ef` 与 tag `v1.0.13` 已推送到 Gitee，不发布 GitHub
 - 更早版 Gitee Release ID：`1378543`，附件 ID `3864180`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.12`
 - 更早版发布说明 API 原始字节校验：正确 UTF-8、半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义；直链 HEAD `HTTP 200` / `Content-Length: 14031993`；重新下载 APK 的 SHA-256 与本地一致
 - 更早版 commit `7bd10f3` 与 tag `v1.0.12` 已推送到 Gitee，不发布 GitHub；更早版本 Release ID `1378515`（v1.0.11）
 
 ---
 
-## v1.0.14 变更（本次发布）
+## v1.0.15 变更（本次发布）
 
-1. **云端下载重定向误报**：Gitee Release 资源会 302 到官方 CDN `foruda.gitee.com`；旧代码要求重定向前后主机完全一致，导致所有云端模块报「下载链接被重定向」。现在原始地址为 `gitee.com` / `*.gitee.com` 时，允许落地在任意 Gitee 子域（仍强制 HTTPS）；自定义云端地址仍要求同主机落地。
+1. **重启授权识别修正**：`RebootManager` 的 `id -u` 复检改用 `Shell.uidOk()` 逐行扫描，兼容外部 su 在 uid 前打印 banner / 警告的实际情况；此前会把 DF / GhostLock / GhostKey / `/data/local/tmp/su` 等会话误判成授权失效，导致全部重启选项静默无操作。
+2. **越狱软重启修复**：越狱模式与非 KSU 后端不再调用会因 KernelSU UAPI 不匹配而退出 0 却只写 logcat 的 `libksud.so soft-reboot`，改用 `svc power reboot userspace`；旧设备回退 `setprop + stop + start`，确认框明确提示只重启 Framework。KSU 非越狱后端仍优先 ksud，但若未触发重启会用正向标记检测并自动回退。
+3. **重启下发判定收紧**：所有重启命令包裹发送 / 完成标记；命令正常结束但未触发重启、普通非零退出、Permission denied 等明确报错；真正重启杀掉 shell 造成的 TIMEOUT 不再误报失败。越狱模式对所有重启都提示临时 Root 会失效，Download / EDL 明确标注 App 无法验证最终模式。
+4. **面具页文案**：按用户确认改为傲娇小萝莉 + 大小姐语气；固定四页导航、模块双标签、模式自动检测、默认未安装与隐身字母密码策略不变。
+5. **版本与资产守卫**：versionCode 15 → 16 / versionName 1.0.14 → 1.0.15；APK SHA-256 守卫更新为 `de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`。签名仍为 V1 + V2 only、V3 关闭，签名块 pair 与证书 SHA-256 不变。
+
+---
+
+## v1.0.14 变更（已发布）
+
+1. **云端下载重定向误报**：Gitee Release 资源会 302 到官方 CDN `foruda.gitee.com`；旧代码要求重定向前后主机完全一致，导致所有云端模块报「下载链接被重定向」。现在原始地址为 `gitee.com` / `*.gitee.com` 时，允许落地在任意 Gitee 子域（仍强制 HTTPS）；非 Gitee 的自定义云端地址仍要求同主机落地。
 2. **边界不变**：默认云端地址仍禁止被改写为非 Gitee 主机；ZIP 魔数与 100 MB 上限不变；更新 APK 仍强制 Gitee HTTPS、精确资产名与半角 `SHA-256:` 校验。
 3. **既有修复保留**：v1.0.12 的背景、开关竞态与 `@@GET` 回读隔离；v1.0.13 的重复启动、伪装解锁、越狱识别与傲娇语气覆盖均不受影响。固定四页导航、两个模块标签、模式自动检测与隐身密码策略不变。
 4. **版本与资产守卫**：versionCode 14 → 15 / versionName 1.0.13 → 1.0.14；APK SHA-256 守卫更新为 `9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`。签名仍为 V1 + V2 only、V3 关闭，签名块 pair 与证书 SHA-256 不变。
@@ -81,7 +95,7 @@
 12. **提权信号改为事件驱动**：删除 4 秒前台轮询，改为 `RootSignalReceiver` + `RootSignalBus`：外部工具可发送 `com.qingcheng.mask.action.ROOT_GRANTED` 显式广播，另有 `USER_PRESENT` / `BOOT_COMPLETED` 兜底；收到信号立即刷新并跳转到面具页，未在前台时静默检测并缓存结果供下次启动使用。
 13. **越狱模式判定修正**：后端归属只认本次 su 会话的真实证据（`magisk -v` / `ksud -V` / `apd -V` 成功输出或 su 路径），不再因为设备上「安装了某个管理器」或残留文件就把临时 Root 误判为寄生模式；「工作中」还需要本应用刷入标记与 ksud 证据同时成立。
 14. **不可手动切换模式**：面具页模式卡片只读；首页大字状态随自动检测结果变化，不再硬编码「未安装」。
-15. **KSU 风格重启菜单**：面具页右上角 ⋮ 打开软重启（libksud.so）/ 重启 / 用户空间重启（设备支持时显示）/ Recovery / Bootloader / Download / EDL，与 KSU 当前菜单一致、无 Fastboot 条目；每项二次确认、执行前复检 su、带防抖与执行中保护，越狱模式普通重启附 KSU 同款失根警告。
+15. **KSU 风格重启菜单**：面具页右上角 ⋮ 打开软重启（libksud.so）/ 重启 / 用户空间重启（设备支持时显示）/ Recovery / Bootloader / Download / EDL，与 KSU 当前菜单一致、无 Fastboot 条目；每项二次确认、执行前复检 su、带防抖与执行中保护；越狱模式所有重启都会提示临时 Root 可能失效。
 16. **更新加固**：版本提升到 `1.0.2`（versionCode 3）；Gitee Release 说明写入新 APK 哈希；更新下载强制校验 SHA-256，并拦截 HTTPS 被降级重定向。v1.0.10 起发布说明必须包含**半角** `SHA-256:`，全角冒号不再被接受。
 17. **文案与一致性修正**：模块页「超级用户」改为「内核级」；设置页关于版本随版本更新；构建脚本增加版本与 V1/V2/V3 断言；更新说明文件不再把临时 Root 描述成仅限三大管理器。
 18. **独立提权工具 Root 识别修复（1.0.3）**：`Shell.run()` 不再盲目执行 PATH 里的 `su`，而是先探测实际可用的 su 路径（`/data/local/tmp/su`、`/data/adb/su`、`/system/bin/su` 等）并用 `id -u` 验证；兼容不支持 `-c`、改从 stdin 读命令的极简 su；探测结果写入 Root 检测日志。此前独立工具推入的非 PATH su 会因 `EXEC_ERROR` 导致整个脚本不执行，界面永远停在「未安装」，现在可正确进入越狱模式。

@@ -3,8 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本次发布版本：`1.0.14`（versionCode 15，修复云端模块下载被误判为「重定向到不可信来源」）
-- 上一版本：`1.0.13`（versionCode 14）
+- 本次发布版本：`1.0.15`（versionCode 16，面具页傲娇语气 + 越狱模式软重启修复）
+- 上一版本：`1.0.14`（versionCode 15）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -30,7 +30,7 @@
    2. 直接安装
    3. 安装到其他槽位
 
-   右上角 ⋮ 是 KSU 风格重启菜单：软重启（libksud.so）、重启、用户空间重启（设备支持时显示）、重启到 Recovery / Bootloader / Download / EDL；每项二次确认，通过已授权的 su 执行，不提供 Fastboot 条目（与 KSU 当前菜单一致）。
+   右上角 ⋮ 是 KSU 风格重启菜单：软重启（KSU 后端优先 libksud.so，越狱 / 非 KSU 自动回退通用重启）、重启、用户空间重启（设备支持时显示）、重启到 Recovery / Bootloader / Download / EDL；每项二次确认，通过已授权的 su 执行，不提供 Fastboot 条目（与 KSU 当前菜单一致）。
 
    卡片下方展示机型 / Android / 内核 / KMI / Root 后端 / 槽位等信息，并显示**自动检测**的模式（不可手动切换）：
 
@@ -90,7 +90,7 @@
 
 - 启动 App 时后台静默查询 Gitee 发布页（`releases/latest`），仅在发现更高版本时弹窗；同一版本 24 小时内不重复提醒，离线时不影响正常使用。
 - 设置页底部也有「检查更新」按钮，可手动查询并立即下载安装。
-- 下载只接受 `gitee.com` / `*.gitee.com` 的 HTTPS 地址（含重定向后的最终地址），限制 200 MB 上限，只接受与 tag 对应的 `qingcheng-mask-v<版本>.apk`，校验 APK 魔数并与发布说明中**半角** `SHA-256:` 行的哈希比对（发布新版本时务必同步更新该哈希）；安装使用应用内 `content://` Provider，兼容 Android 7+。Android 8+ 需先授权「安装未知应用」。
+- 下载只接受 `gitee.com` / `*.gitee.com` 的 HTTPS 地址（含重定向后的最终地址），限制 100 MB 上限，只接受与 tag 对应的 `qingcheng-mask-v<版本>.apk`，校验 APK 魔数并与发布说明中**半角** `SHA-256:` 行的哈希比对（发布新版本时务必同步更新该哈希）；安装使用应用内 `content://` Provider，兼容 Android 7+。Android 8+ 需先授权「安装未知应用」。
 - 升级安装时系统仍会校验签名，证书 SHA-256 必须一致，否则无法覆盖安装。
 
 ### v1.0.5 外部提权工具协议兼容
@@ -127,15 +127,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-已发布产物：`qingcheng-mask-v1.0.14.apk`
+本次发布产物：`qingcheng-mask-v1.0.15.apk`
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.15`
+- SHA-256：`de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`
+- 大小：`14,036,089` 字节（约 13.39 MiB）
+- 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+
+上一版已发布产物：`qingcheng-mask-v1.0.14.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.14`
 - SHA-256：`9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`
 - 大小：`14,036,089` 字节（约 13.39 MiB）
 - 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
-- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 
-上一版已发布产物：`qingcheng-mask-v1.0.13.apk`
+更早版本已发布产物：`qingcheng-mask-v1.0.13.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.13`
 - SHA-256：`f15b005e036cf28c84b7065a7d33bc34e23a66f9533b365c583bca08d6819669`
@@ -163,9 +170,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
-### v1.0.14 变更（本次发布）
+### v1.0.15 变更（本次发布）
 
-1. **云端下载重定向修复**：Gitee Release 资源会 302 到 CDN 主机 `foruda.gitee.com`，旧代码要求重定向前后主机完全一致，导致所有云端模块都报「下载链接被重定向」。现在当原始主机是 `gitee.com` 或其子域时，允许落地在任意 Gitee 子域（仍强制 HTTPS）；自定义主机仍要求同主机落地。
+1. **越狱软重启修复**：所有重启的 `id -u` 复检改为逐行识别带 banner 的外部 su 输出，不再因横幅误报「su 授权已失效」而阻断全部重启。越狱 / 非 KSU 后端不再调用会静默跳过的 `libksud.so soft-reboot`，改用通用用户空间重启；旧设备回退到 Framework `stop/start`，并在确认框说明限制。
+2. **重启下发判定收紧**：每条重启命令带上发送 / 完成标记；命令正常结束但没有触发重启、普通非零退出、Permission denied 等会明确报错，真正重启杀掉 shell 导致的 TIMEOUT 不再误报失败。
+3. **越狱提醒与边界**：所有重启都提示临时 Root 可能失效；Download / EDL 明确标记为设备相关且 App 无法验证最终模式；Debug 日志保留实际命令与清理后的输出。
+4. **面具页文案**：按用户确认改为傲娇小萝莉 + 大小姐语气；固定四页导航、模块双标签、模式自动检测、默认未安装与隐身密码策略不变。
+
+### v1.0.14 变更（已发布）
+
+1. **云端下载重定向修复**：Gitee Release 资源会 302 到 CDN 主机 `foruda.gitee.com`，旧代码要求重定向前后主机完全一致，导致所有云端模块都报「下载链接被重定向」。现在当原始主机是 `gitee.com` 或其子域时，允许落地在任意 Gitee 子域（仍强制 HTTPS）；非 Gitee 的自定义主机仍要求同主机落地。
 2. **更新 APK 不受影响**：应用更新下载已使用 Gitee 主机族校验，继续强制 HTTPS、精确资产名与半角 `SHA-256:` 校验。
 
 ### v1.0.13 变更（已发布）
