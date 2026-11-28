@@ -58,6 +58,7 @@
 12. **自动配置写入安全收口**：config 不再整文件覆盖，改为按 key 删除后追加，保留 `tls_insecure` / `mode` / 超时等其他配置；备份 `readlink -f` 得到的真文件而非软链本身，旧普通文件先迁到真路径再建软链；relay 地址强制 https，token 原样写入不 trim；写完自动刷新状态页，去掉成功后自动复制 token（改为主动点『复制三项』）。设置页 / 隐藏页 / 第 7 步文案统一为「App 不内置地址 / token、不联网；自动配置只写你填的值」。此为独立用户主动入口，不改变一键隐藏第 7 步只读校验语义。
 13. **开机后台自启**：设置页诊断区新增「开机后台自启」开关（默认开）和「安装自启模块」。安装后由当前 Root 后端在开机动画阶段执行 `service.sh`，等 Android 就绪后发本地 `BOOT_ROOT_READY`；App 后台等 root 就绪后复查待生效隐藏项，不弹界面、不发通知、不拉 Activity。脚本只调 `getprop` / `sleep` / `am broadcast`，不刷 boot、不改 cmdline/bootconfig、不动 AVC / maps / 挂载 / kprobe / 内核模块；伪装模式或开关关闭时跳过。
 14. **打开即有 root 模式**：开机后台真实 su 探测确认的模式写成本地短期种子（12 小时）；每次打开先显示该有 root 模式再重新检测校正，不闪「未安装」；连续两次失败才清除种子。种子仅是显示提示，不是隐藏状态绿勾；首次未探测与伪装模式仍默认「未安装」。
+15. **隐身模式更新口径写清**：隐身下不主动检查更新、不弹普通弹窗 / Toast、不拉起 APK 安装；切隐身 dismiss `progressDialogs` + `overlayDialogs` 并 `updateCancelToken++` 作废在飞更新回调。已发出的 `check` / `download` 不做 socket 级硬取消，APK 只落 `update/` 目录不安装，`pendingUpdate` 关掉隐身后才续；唯一保留窗口是伪装页密码解锁框。
 
 ## v1.0.16 变更（已发布）
 

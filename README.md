@@ -42,6 +42,8 @@
 
    两种状态不再混用：越狱模式是真实 Root 状态；「应用未安装」伪装页是设置页里的独立开关。模式判定只认本次 su 会话的实证（版本探测 / su 路径），不会因为设备上安装了管理器就把临时 Root 误判成寄生模式。
 
+    隐身（伪装页）规则：隐身下不主动检查更新、不弹普通弹窗 / Toast、不拉起 APK 安装；切到隐身会 dismiss 已跟踪的进度框与普通弹窗，并把在飞更新的回调 token 作废，后台结果不会再弹窗或安装。已发出的网络检查 / 下载请求不做 socket 级硬取消，下载完的 APK 只会落到 `update/` 目录且不会被安装；唯一刻意保留的窗口是伪装页的密码解锁框。
+
    兼容 DF / GhostLock 直接提权到倾城：在提权工具的 SU Manager 卡片选择倾城面具（`com.qingcheng.mask`），内核模块已信任倾城证书，Root 直接授予本应用，不要求另装 KSU / Magisk / APatch 管理器。若外部工具只把 Root 留在 shell（如月虹 `late-load --allow-shell`），则走标准 Shizuku / Stellar Binder 回退，借用该已提权 shell 并验证 `id -u = 0` 后进入越狱模式。**不制造漏洞、不刷入攻击、不绕过 BL/FRP/企业锁。** 首次使用 Binder 回退需在月虹/Shizuku 管理器中给倾城授权一次 API 权限。
 
    提权信号改为事件驱动：外部工具可发送 `com.qingcheng.mask.action.ROOT_GRANTED` 显式广播（另有 `USER_PRESENT` / `BOOT_COMPLETED` 兜底），应用收到后立即刷新并跳回面具页；不在前台时静默检测并缓存结果。
@@ -207,6 +209,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 14. **自动配置写入安全收口**：不再整文件覆盖 config，改为按 key 删除后追加，保留 `tls_insecure` / `mode` / 超时等其他配置；备份 `readlink -f` 得到的真文件而非软链本身，旧普通文件先迁到真路径再建软链；relay 地址强制 https，token 原样写入不 trim；写完自动刷新状态页，去掉成功后自动复制 token 到剪切板（改为主动点『复制三项』）。设置页 / 隐藏页 / 第 7 步文案统一为「App 不内置地址 / token、不联网；自动配置只写你填的值」。
 15. **开机后台自启（root 侧开机脚本）**：设置页诊断区新增「开机后台自启」开关（默认开）和「安装自启模块」按钮。安装后由当前 Root 后端（Magisk / KernelSU / APatch）在开机动画阶段执行 `service.sh`，等 Android 能收广播时发本地 `BOOT_ROOT_READY`；App 后台等 root 就绪后自动复查待生效的隐藏项，**不弹界面、不发通知、不拉 Activity**。脚本只调 `getprop` / `sleep` / `am broadcast`，不刷 boot 镜像、不改 cmdline / bootconfig、不动 AVC / maps / 挂载 / kprobe / 内核模块。伪装模式或开关关闭时全部跳过；root 迟迟拿不到只写日志，不假绿。
 16. **打开面具即显示有 root 模式**：开机后台真实 su 探测确认后，把模式写成本地短期种子（12 小时内有效）；每次打开面具先显示这个已知的有 root 模式，再立刻重新检测校正，不会先闪一下「未安装」。连续两次探测失败才清除种子，单次 su 抖动不会让模式来回跳。种子只是显示提示，不是隐藏状态的绿勾；伪装模式与首次未探测场景仍保持「未安装」默认。
+17. **隐身模式更新口径写清**：隐身下不主动检查更新、不弹普通弹窗 / Toast、不拉起 APK 安装；切到隐身会 dismiss `progressDialogs` + `overlayDialogs`，并 `updateCancelToken++` 作废在飞更新回调，后台结果不会再弹窗或安装。已发出的 `check` / `download` 不做 socket 级硬取消，下载完的 APK 只落在 `update/` 目录且不安装；`pendingUpdate` 在关闭隐身后回到应用才续上。唯一刻意保留的窗口是伪装页密码解锁框。
 
 ### v1.0.16 变更（已发布）
 
