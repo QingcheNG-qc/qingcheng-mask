@@ -177,9 +177,9 @@ final class CheckPage implements MainActivity.Page {
         if (items.isEmpty()) {
             LinearLayout card = AppUi.card(a);
             card.setGravity(Gravity.CENTER);
-            card.addView(AppUi.text(a, "点击上方按钮开始检查", 13f, AppUi.TEXT, true));
-            card.addView(AppUi.text(a, "会读取 Root 后端、内核 KMI、模块目录与隐藏配置。\n"
-                    + "不会修改任何系统文件。", 10f, AppUi.MUTED, false),
+            card.addView(AppUi.sassyText(a, "哼，还没检查过呢，笨蛋。", 15f, AppUi.TEXT));
+            card.addView(AppUi.text(a, "点击上方按钮开始检查；只会读取 Root 后端、内核 KMI、模块目录"
+                    + "与隐藏配置，不会修改任何系统文件。", 10f, AppUi.MUTED, false),
                     AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                             LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
             AppUi.add(col, card, 8);

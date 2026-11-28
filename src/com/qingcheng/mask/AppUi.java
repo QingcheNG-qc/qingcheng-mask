@@ -4,8 +4,14 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Shader;
+import android.graphics.ColorFilter;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -55,6 +61,8 @@ final class AppUi {
     private static boolean fontTried;
     private static Typeface cuteRegular;
     private static Typeface cuteBold;
+    private static boolean sassyTried;
+    private static Typeface sassy;
 
     private AppUi() {
     }
@@ -79,20 +87,65 @@ final class AppUi {
         w.getDecorView().setSystemUiVisibility(flags);
     }
 
-    /** Stretch the bundled cat wallpaper behind a root view without adding another ImageView. */
+    /**
+     * Center-crop the bundled wallpaper behind a root view. BitmapDrawable's CLAMP tile mode draws
+     * the bitmap at its intrinsic pixel size pinned to the top-left, which is exactly the tearing
+     * / stretching artifact reported on tall screens; never use it for a full-screen background.
+     */
     static void background(View v) {
         Resources res = v.getResources();
-        Drawable d = res.getDrawable(R.drawable.mask_page_bg, null);
-        if (d instanceof BitmapDrawable) {
-            BitmapDrawable bd = (BitmapDrawable) d;
-            bd.setGravity(Gravity.FILL);
-            bd.setTileModeX(Shader.TileMode.CLAMP);
-            bd.setTileModeY(Shader.TileMode.CLAMP);
-        }
+        Drawable src = res.getDrawable(R.drawable.mask_page_bg, null);
+        Bitmap bm = src instanceof BitmapDrawable ? ((BitmapDrawable) src).getBitmap() : null;
+        Drawable wallpaper = bm != null ? new CenterCropDrawable(bm) : src;
         // A soft white scrim keeps the dark light-theme text readable on every page.
         GradientDrawable veil = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x33FFFFFF, 0x23FFFFFF, 0x3DFFFFFF});
-        v.setBackground(new LayerDrawable(new Drawable[]{d, veil}));
+        v.setBackground(new LayerDrawable(new Drawable[]{wallpaper, veil}));
+    }
+
+    /** Cover the whole view, preserve aspect ratio, crop the overflow around the centre. */
+    private static final class CenterCropDrawable extends Drawable {
+        private final Bitmap bitmap;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Matrix matrix = new Matrix();
+
+        CenterCropDrawable(Bitmap b) {
+            bitmap = b;
+            paint.setFilterBitmap(true);
+        }
+
+        @Override
+        public void onBoundsChange(Rect bounds) {
+            super.onBoundsChange(bounds);
+            int w = Math.max(1, bounds.width());
+            int h = Math.max(1, bounds.height());
+            float scale = Math.max((float) w / bitmap.getWidth(), (float) h / bitmap.getHeight());
+            matrix.setScale(scale, scale);
+            matrix.postTranslate((w - bitmap.getWidth() * scale) / 2f,
+                    (h - bitmap.getHeight() * scale) / 2f);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            canvas.save();
+            canvas.concat(matrix);
+            canvas.drawBitmap(bitmap, 0f, 0f, paint);
+            canvas.restore();
+        }
+
+        @Override public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+            invalidateSelf();
+        }
+
+        @Override public void setColorFilter(ColorFilter cf) {
+            paint.setColorFilter(cf);
+            invalidateSelf();
+        }
+
+        @Override public int getOpacity() {
+            return PixelFormat.OPAQUE;
+        }
     }
 
     static GradientDrawable solid(Context c, int color, float radius, int border) {
@@ -141,6 +194,29 @@ final class AppUi {
         return bold ? cuteBold : cuteRegular;
     }
 
+    /**
+     * Handwritten "傲娇" face for titles, badges and buttons. Body copy keeps the rounded font so
+     * long technical descriptions stay readable; the attitude lives in the short labels and tone.
+     */
+    static Typeface sassy(Context c) {
+        if (!sassyTried) {
+            sassyTried = true;
+            try {
+                sassy = Typeface.createFromAsset(c.getAssets(), "fonts/qc_tsundere.ttf");
+            } catch (Exception ignored) {
+                sassy = null;
+            }
+            if (sassy == null) sassy = cuteRegular != null ? cuteRegular : Typeface.DEFAULT;
+        }
+        return sassy;
+    }
+
+    static TextView sassyText(Context c, CharSequence s, float size, int color) {
+        TextView t = text(c, s, size, color, false);
+        t.setTypeface(sassy(c));
+        return t;
+    }
+
     static TextView text(Context c, CharSequence s, float size, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setText(s);
@@ -153,14 +229,14 @@ final class AppUi {
     }
 
     static TextView title(Context c, CharSequence s) {
-        TextView t = text(c, s, 25f, TEXT, true);
+        TextView t = sassyText(c, s, 26f, TEXT);
         t.setLetterSpacing(0.01f);
         return t;
     }
 
     static TextView section(Context c, CharSequence s) {
-        TextView t = text(c, s, 12.5f, ACCENT_DEEP, true);
-        t.setLetterSpacing(0.06f);
+        TextView t = sassyText(c, s, 14f, ACCENT_DEEP);
+        t.setLetterSpacing(0.04f);
         return t;
     }
 
@@ -169,7 +245,7 @@ final class AppUi {
     }
 
     static TextView pill(Context c, CharSequence s, int fg, int bg) {
-        TextView t = text(c, s, 10.5f, fg, true);
+        TextView t = sassyText(c, s, 12f, fg);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 10), dp(c, 4), dp(c, 10), dp(c, 4));
         t.setBackground(pillBg(c, bg, 20));
@@ -177,7 +253,7 @@ final class AppUi {
     }
 
     static TextView action(Context c, CharSequence s, boolean primary) {
-        TextView t = text(c, s, 13.5f, primary ? Color.WHITE : TEXT, true);
+        TextView t = sassyText(c, s, 15f, primary ? Color.WHITE : TEXT);
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(c, 44));
         t.setPadding(dp(c, 16), dp(c, 5), dp(c, 16), dp(c, 5));
@@ -192,7 +268,7 @@ final class AppUi {
     static TextView smallAction(Context c, CharSequence s, int color) {
         // Keep small text on glass above 4.5:1; ACCENT is reserved for tinted fills/icons.
         int fg = color == ACCENT ? ACCENT_DEEP : color;
-        TextView t = text(c, s, 12.5f, fg, true);
+        TextView t = sassyText(c, s, 14f, fg);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 11), dp(c, 6), dp(c, 11), dp(c, 6));
         t.setBackground(ripple(c, SURFACE_SOFT, 12, LINE, RIPPLE));
@@ -202,7 +278,7 @@ final class AppUi {
     }
 
     static TextView ghost(Context c, CharSequence s) {
-        TextView t = text(c, s, 12.5f, ACCENT_DEEP, true);
+        TextView t = sassyText(c, s, 14f, ACCENT_DEEP);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(dp(c, 2), dp(c, 7), dp(c, 2), dp(c, 7));
         t.setClickable(true);

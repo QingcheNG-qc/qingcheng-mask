@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.10.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.11.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.10.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.11.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,22 +34,22 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="11"') {
-    throw 'AndroidManifest.xml versionCode must be 11 for this release'
+if ($manifest -notmatch 'android:versionCode="12"') {
+    throw 'AndroidManifest.xml versionCode must be 12 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.10"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.10 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.11"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.11 for this release'
 }
-if ($Out -ne 'qingcheng-mask-v1.0.10.apk') {
-    throw 'output APK name must be exactly qingcheng-mask-v1.0.10.apk for this release'
+if ($Out -ne 'qingcheng-mask-v1.0.11.apk') {
+    throw 'output APK name must be exactly qingcheng-mask-v1.0.11.apk for this release'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Encoding UTF8 -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.10"') {
-    throw 'UpdateManager.VERSION must be 1.0.10'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.11"') {
+    throw 'UpdateManager.VERSION must be 1.0.11'
 }
 $settingsSrc = Get-Content "$root\src\com\qingcheng\mask\SettingsPage.java" -Encoding UTF8 -Raw
-if ($settingsSrc -notmatch 'versionCode 11') {
-    throw 'SettingsPage about text must say versionCode 11'
+if ($settingsSrc -notmatch 'versionCode 12') {
+    throw 'SettingsPage about text must say versionCode 12'
 }
 if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
     throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'
@@ -77,6 +77,8 @@ $requiredPatchAssets = @(
     'patch/kpimg.version',
     'fonts/qc_cute.ttf',
     'fonts/OFL.txt',
+    'fonts/qc_tsundere.ttf',
+    'fonts/OFL-tsundere.txt',
     'patch/kernelsu/aarch64_android12-5.10_kernelsu.ko',
     'patch/kernelsu/aarch64_android13-5.10_kernelsu.ko',
     'patch/kernelsu/aarch64_android13-5.15_kernelsu.ko',
@@ -100,6 +102,8 @@ $expectedAssetHashes = @{
     'patch/kpimg.version' = '6f526d896102934f3e682b8f1f8713a8544dc2427b723981bdafcf524ed877d6'
     'fonts/OFL.txt' = '538078469839b4a2e7ad22bef4ebe41681a4e53749bb2a072144024f1d6d703d'
     'fonts/qc_cute.ttf' = '812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d'
+    'fonts/OFL-tsundere.txt' = 'd7bdb1cee215b689e23c2f95672a6084c790542170648267a55114103d756a08'
+    'fonts/qc_tsundere.ttf' = '6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb'
     'patch/kernelsu/aarch64_android12-5.10_kernelsu.ko' = 'bbc984b3a1be99dc21d2acc024bcb1eb2c1fb437fe70bc15e7d8364cd77ed397'
     'patch/kernelsu/aarch64_android13-5.10_kernelsu.ko' = '9177f08b610af064199d8df7add047132755baffc6189d0e52c40f57db5f7635'
     'patch/kernelsu/aarch64_android13-5.15_kernelsu.ko' = '0ca105224e6d5204fbe21ea4e065436d8fcb9b0eb6c74d262c4885a44160fb83'
@@ -323,7 +327,7 @@ if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unex
 
 # The published Release body must carry this exact digest. Rebuilding with changed sources must
 # update this guard, README.md, DELIVERY.md and the Release body together before publishing.
-$expectedApkHash = 'cefde87de66e1c777373e9a89491ddbdeb7cfbe3b75ce91069698f6879a3dfe1'
+$expectedApkHash = 'aa9bcb2dd11fc2811389200eb676cfc6b4ec1a7a31b835e651c3a285aeb68fe1'
 $actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
 if ($actualApkHash -ne $expectedApkHash) {
     throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"

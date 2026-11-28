@@ -96,6 +96,9 @@ final class MaskPage implements MainActivity.Page {
         titles.addView(AppUi.text(a, "KERNEL ROOT MANAGER", 9f, AppUi.ACCENT_DEEP, true),
                 AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 12), AppUi.dp(a, 2), 0, 0));
+        titles.addView(AppUi.text(a, "才不是一直在等你回来。", 10f, AppUi.MUTED, false),
+                AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 12), AppUi.dp(a, 3), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, modeName(mode), AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));

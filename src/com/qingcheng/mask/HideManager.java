@@ -6,6 +6,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** One-tap environment hiding: kernel features + Zygisk modules + key attestation. */
 final class HideManager {
@@ -135,20 +138,22 @@ final class HideManager {
 
         // @@SELHIDE can carry both "ksud=..." and "apatch=1"; read them independently so the
         // KSU toggle and the APatch marker toggle never light up from each other's state.
+        // ksud's `feature get` prints several lines (Feature:/Description:/Value:/Status:),
+        // so the whole response is flattened into one line before it reaches this parser.
         String ksudSel = "";
-        String apatchSel = "";
         for (String line : sel.split("\n")) {
             String t = line.trim();
-            if (t.startsWith("ksud=")) ksudSel = t.substring(5).trim();
-            if (t.startsWith("apatch=")) apatchSel = t.substring(7).trim();
+            if (t.startsWith("ksud=")) {
+                ksudSel = t.substring(5).trim();
+                break;
+            }
         }
-        s.selinuxHide = !ksudSel.isEmpty() && (ksudSel.contains("=1") || ksudSel.equals("1"))
-                && !ksudSel.contains("unsupported") && !ksudSel.contains("managed");
+        int selState = featureState(ksudSel);
+        s.selinuxHide = selState == 1;
         s.selinuxHideDetail = ksudSel.isEmpty() ? "未读取到 KernelSU selinux_hide 状态（当前可能不是 KSU 后端）"
-                : (ksudSel.contains("unsupported") ? "当前内核不支持 selinux_hide"
-                : (ksudSel.contains("managed") ? "selinux_hide 由模块托管"
+                : (selState < 0 ? "当前后端不支持或由模块托管 selinux_hide\n后端返回：" + ksudSel
                 : (s.selinuxHide ? "已开启（内核后端会向检测应用报告原始 SELinux 状态）"
-                : "未开启\n后端返回：ksud=" + ksudSel)));
+                : "未开启\n后端返回：ksud=" + ksudSel));
         s.apatchHide = "1".equals(apHide.trim());
         s.apatchHideDetail = s.apatchHide
                 ? "已写入 /data/adb/ap/selinux_hide"
@@ -181,22 +186,19 @@ final class HideManager {
         // SukiSU / KernelSU-Next feature: hide suspicious mounts from non-root processes.
         // Only meaningful when the running kernel actually exposes mount_hide; otherwise the
         // backend reports "unsupported" and we must not claim it is configured.
-        String mh = mount.contains("=1") || mount.trim().equals("1") ? "1" : "0";
-        s.mountHide = "1".equals(mh) && !mount.isEmpty()
-                && !mount.contains("unsupported") && !mount.contains("managed");
+        int mountState = featureState(mount);
+        s.mountHide = mountState == 1;
         s.mountHideDetail = mount.isEmpty() ? "未读取到后端开关状态"
-                : (mount.contains("unsupported") ? "当前内核不支持 mount_hide"
-                : (mount.contains("managed") ? "mount_hide 由模块托管"
+                : (mountState < 0 ? "当前后端不支持或由模块托管 mount_hide\n后端返回：" + mount
                 : (s.mountHide ? "已开启（内核向非 Root 进程隐藏可疑挂载）"
-                : "未开启\n后端返回：" + mount.replace("\n", " · "))));
+                : "未开启\n后端返回：" + mount.replace("\n", " · ")));
 
-        s.kernelUmount = umount.contains("=1") || umount.trim().equals("1");
-        s.kernelUmount = s.kernelUmount && !umount.contains("unsupported") && !umount.contains("managed");
+        int umountState = featureState(umount);
+        s.kernelUmount = umountState == 1;
         s.kernelUmountDetail = umount.isEmpty() ? "未读取到后端开关状态"
-                : (umount.contains("unsupported") ? "当前内核不支持 kernel_umount"
-                : (umount.contains("managed") ? "kernel_umount 由模块托管"
+                : (umountState < 0 ? "当前后端不支持或由模块托管 kernel_umount\n后端返回：" + umount
                 : (s.kernelUmount ? "已开启（非 Root 进程的模块挂载会被卸载）"
-                : "未开启\n后端返回：" + umount.replace("\n", " · "))));
+                : "未开启\n后端返回：" + umount.replace("\n", " · ")));
 
         int denyN = parseCount(deny);
         s.denyList = denyN > 0;
@@ -525,6 +527,29 @@ final class HideManager {
         }
     }
 
+    /**
+     * Interpret a ksud `feature get` response. KernelSU-Next prints a multi-line report such as
+     * "Feature: selinux_hide (3) / Description: ... / Value: 1 / Status: enabled"; older builds
+     * print a bare 0/1. Return 1 = on, 0 = off, -1 = unreadable/unsupported.
+     */
+    static int featureState(String out) {
+        String s = out == null ? "" : out.toLowerCase(Locale.ROOT);
+        if (s.isEmpty()) return -1;
+        if (s.contains("unsupported") || s.contains("not supported") || s.contains("managed")
+                || s.contains("unknown feature") || s.contains("failed to get")) return -1;
+        Matcher value = Pattern.compile("value\\s*[:=]\\s*([0-9]+)").matcher(s);
+        if (value.find()) return Integer.parseInt(value.group(1)) != 0 ? 1 : 0;
+        Matcher status = Pattern.compile("status\\s*[:=]\\s*(enabled|disabled|enable|disable|on|off)")
+                .matcher(s);
+        if (status.find()) {
+            String v = status.group(1);
+            return "enabled".equals(v) || "enable".equals(v) || "on".equals(v) ? 1 : 0;
+        }
+        Matcher eq = Pattern.compile("(?:^|[^a-z0-9])([01])\\s*$", Pattern.MULTILINE).matcher(s);
+        if (eq.find()) return "1".equals(eq.group(1)) ? 1 : 0;
+        return -1;
+    }
+
     private static String clean(String s) {
         if (s == null) return "";
         return s.replaceAll("\u001B\\[[;\\d]*[ -/]*[@-~]", "").trim();
@@ -580,7 +605,7 @@ final class HideManager {
                 + "echo '@@SELHIDE'\n"
                 + "KSUD=''; for p in /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/sevenk/ksud /data/adb/sevenk/bin/ksud; do [ -x \"$p\" ] && KSUD=\"$p\" && break; done\n"
                 + "[ -z \"$KSUD\" ] && KSUD=$(command -v ksud 2>/dev/null)\n"
-                + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get selinux_hide 2>/dev/null | head -n 1)\"; fi\n"
+                + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get selinux_hide 2>/dev/null | tr '\\n' ' ')\"; fi\n"
                 + "echo '@@AP_SELHIDE'; [ -f /data/adb/ap/selinux_hide ] && echo 1 || echo 0\n"
                 + "echo '@@FP_BACKEND'\n"
                 + "APD=''; for x in /data/adb/apd /data/adb/ap/bin/apd /data/adb/kpatch; do [ -x \"$x\" ] && APD=\"$x\" && break; done\n"
@@ -599,9 +624,9 @@ final class HideManager {
                 + "[ -f \"$U\" ] || U=/data/adb/fp/pathhide/uids\n"
                 + "echo \"paths=$(grep -c . \"$P\" 2>/dev/null || true) uids=$(grep -c . \"$U\" 2>/dev/null || true) uid_mode=$([ -f /data/adb/ap/pathhide/uid_mode ] || [ -f /data/adb/fp/pathhide/uid_mode ] && echo 1 || echo 0)\"\n"
                 + "echo '@@KUMOUNT'\n"
-                + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get kernel_umount 2>/dev/null | head -n 1)\"; fi\n"
+                + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get kernel_umount 2>/dev/null | tr '\\n' ' ')\"; fi\n"
                 + "echo '@@MOUNTHIDE'\n"
-                + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get mount_hide 2>/dev/null | head -n 1)\"; fi\n"
+                + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get mount_hide 2>/dev/null | tr '\\n' ' ')\"; fi\n"
                 + "echo '@@DENYLIST'\n"
                 + "MG=$(command -v magisk 2>/dev/null); [ -z \"$MG\" ] && [ -x /data/adb/magisk/magisk ] && MG=/data/adb/magisk/magisk\n"
                 + "if [ -n \"$MG\" ]; then \"$MG\" --denylist ls 2>/dev/null | grep -c .; else echo 0; fi\n"

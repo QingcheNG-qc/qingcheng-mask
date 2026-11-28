@@ -114,6 +114,9 @@ final class SettingsPage implements MainActivity.Page {
         sub.setLetterSpacing(0.08f);
         titles.addView(sub, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
+        titles.addView(AppUi.text(a, "哼，才不是特意给你整理的…", 10f, AppUi.MUTED, false),
+                AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 3), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, "v" + UpdateManager.VERSION, AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
@@ -125,7 +128,7 @@ final class SettingsPage implements MainActivity.Page {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "功能地图 · 按内核代际", 15f, AppUi.TEXT, true));
         card.addView(AppUi.text(a, "「解 BL」= 需要刷入修补镜像；「免解 BL」= 已有 Root / 外部提权后即可配置。"
-                        + "免解 BL 不代表 App 能凭空提权。",
+                        + "免解 BL 不代表 App 能凭空提权。看仔细点，笨蛋。",
                 10.5f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
@@ -231,7 +234,8 @@ final class SettingsPage implements MainActivity.Page {
         card.addView(top);
         card.addView(AppUi.text(a, "全部隐藏能力统一为开关，均标注「免解 BL」：KSU 系走 ksud feature；"
                         + "KernelPatch / APatch / FolkPatch 走各自标记文件；Magisk 走 DenyList。"
-                        + "\n后端缺失或内核不支持时自动跳过，不会强行刷写。标记类开关重启后完整生效。",
+                        + "\n后端缺失或内核不支持时自动跳过，不会强行刷写。标记类开关重启后完整生效。"
+                        + "哼，才不是怕你弄错才标得这么清楚。",
                 10.5f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
@@ -296,7 +300,7 @@ final class SettingsPage implements MainActivity.Page {
                     public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
                         if (suppressSwitch) return;
                         if (a.root() == null || !a.root().granted) {
-                            a.toast("请先授予 Root 权限");
+                            a.toast("请先授予 Root 权限，笨蛋。");
                             revertSwitch(button, !checked);
                             return;
                         }
@@ -307,21 +311,30 @@ final class SettingsPage implements MainActivity.Page {
                         // Optimistic cache update keeps the switch stable if another render happens
                         // while the command is in flight; failures reload the authoritative state.
                         writeHideState(kind, feature, want);
-                        Runnable finish = new Runnable() {
+                        final Runnable finish = new Runnable() {
                             @Override public void run() {
                                 pendingToggles--;
                                 if (!a.alive()) return;
-                                if (Long.valueOf(seq).equals(latestToggleSeq.get(feature))) {
-                                    writeHideState(kind, feature, want);
-                                }
                                 if (pendingToggles == 0) {
                                     render();
                                     loadHideStatus();
                                 }
                             }
                         };
-                        Runnable ok = finish;
-                        Runnable no = finish;
+                        // Only a confirmed write keeps the optimistic position; a failed or
+                        // unverifiable command rolls the cached value back before the redraw.
+                        Runnable ok = new Runnable() {
+                            @Override public void run() {
+                                writeHideState(kind, feature, want);
+                                finish.run();
+                            }
+                        };
+                        Runnable no = new Runnable() {
+                            @Override public void run() {
+                                writeHideState(kind, feature, !want);
+                                finish.run();
+                            }
+                        };
                         if (kind == 1) setMarker(feature, want, ok, no);
                         else if (kind == 2) setMagiskDeny(want, ok, no);
                         else setKsuFeature(feature, want ? 1 : 0, ok, no);
@@ -532,7 +545,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 11）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 12）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"
@@ -548,6 +561,9 @@ final class SettingsPage implements MainActivity.Page {
                         + "均依赖真实安装的模块；缺失会明确提示。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        card.addView(AppUi.text(a, "哼，别误会，只是刚好什么都会一点。才没有很厉害。",
+                10.5f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
         TextView pwd = AppUi.text(a, "恢复方式：伪装页连点 7 次后输入密码（默认密码请见发布说明）",
                 11f, AppUi.ACCENT_DEEP, true);
         pwd.setGravity(Gravity.CENTER);
@@ -650,14 +666,19 @@ final class SettingsPage implements MainActivity.Page {
                 String out = r.out == null ? "" : r.out;
                 boolean skipped = out.contains("unsupported") || out.contains("managed")
                         || out.contains("不受当前内核支持") || out.contains("已跳过");
+                int actual = HideManager.featureState(out);
+                boolean applied = value == 1 ? actual == 1 : actual == 0;
                 LogStore.add(a, "设置内核特性 " + name + "=" + value
-                        + " → " + (skipped ? "已跳过" : r.ok() ? "成功" : "失败(exit " + r.code + ")"));
+                        + " → " + (skipped ? "已跳过" : applied && r.ok() ? "成功"
+                        : "失败(exit " + r.code + "，回读=" + actual + ")"));
                 if (skipped) {
-                    a.toast("当前内核不支持或已由模块托管，已跳过");
+                    a.toast("当前内核不支持或已由模块托管，已跳过。哼，才不想乱动你的内核。");
                     if (onNotApplied != null) onNotApplied.run();
-                } else if (r.ok()) {
+                } else if (r.ok() && applied) {
                     if (onSuccess != null) onSuccess.run();
                 } else if (onNotApplied != null) {
+                    a.toast(actual < 0 ? "哼，回读失败，去看日志啦。"
+                            : "结果与请求不一致，已帮你把开关恢复，别乱猜。");
                     onNotApplied.run();
                 }
             }
@@ -816,7 +837,7 @@ final class SettingsPage implements MainActivity.Page {
 
     private void runShell(String title, final String cmd, final ShellCallback cb) {
         if (a.root() == null || !a.root().granted) {
-            a.toast("请先授予 Root 权限");
+            a.toast("请先授予 Root 权限，笨蛋。");
             if (cb != null) cb.onResult(new Shell.Result(-1, "无 Root 授权"));
             return;
         }
