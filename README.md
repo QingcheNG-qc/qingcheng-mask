@@ -86,7 +86,7 @@
 ### 隐身与密码
 
 - **拨号盘密令已删除**，没有 `*#*#9527#*#*` / `*#*#70707#*#*` 入口。
-- 默认解锁密码：`qingcheng`，可在设置页修改。
+- 默认解锁密码：`qingcheng`，可在设置页修改；留空保存表示「不修改」，不会偷偷恢复默认；默认密码可用但会提示建议更换，5 次错误后锁 30 秒且重启进程不重置。
 - 设置页的「伪装模式（应用未安装）」独立于越狱模式；开启后再次进入应用只显示伪装页，在伪装页连点 7 次后输入密码恢复。
 - 隐身模式不检查更新、不弹窗、不安装 APK；切换到隐身会作废在飞下载并清理弹窗。
 
@@ -113,7 +113,7 @@
 
 - HMA 配置以 `DetectCatalog.APPS`（20 个检测 App）+ `DetectCatalog.HIDE_MANAGERS`（20 个面具/管理器/隐藏工具）为目标源，`configVersion` 从内置配置读取，写入后回读校验 40/40；scope 固定覆盖 20 个检测 App，并开启安装来源伪装。
 - 「规则完整性」与「本机已安装 n/20」分开显示；隐藏状态明确区分已生效 / 未生效 / 需重启 / 未安装 / 不支持 / 由模块托管。
-- 伪装密码强制 A-Z / a-z 字母，默认 `qingcheng`；UI 输入过滤 + 存储层双层校验。
+- 伪装密码强制 A-Z / a-z 字母，默认 `qingcheng`；UI 输入过滤 + 存储层双层校验，留空不修改，失败锁持久化。
 
 ---
 
@@ -133,11 +133,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 已发布产物：`qingcheng-mask-v1.0.18.apk`
 
-- SHA-256：`77d5eaa7af012d3cddc93b32e8752219c7137edd9010433761e866e4f9fb41e2`
+- SHA-256：`3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793`
 - 大小：`14,068,857` 字节（约 13.42 MiB）
 - 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
-- 已推送 Gitee `origin/master`，已创建 Release `v1.0.18` 并上传该 APK；未碰 GitHub
+- 已推送 Gitee `origin/master`，已创建 Release `v1.0.18` 并上传该 APK；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对
 
 上一版已发布产物：`qingcheng-mask-v1.0.17.apk`
 
@@ -201,11 +201,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 1. **UmountPATH 写入修正（严重）**：`DetectCatalog.umountPathScript()` 外层目标改存 `TARGET`、内层模块扫描改用 `mp`，不再用内层 `for f` 覆盖目标路径。此前去重后的路径表会写进最后一个模块的 `module.prop`，真正的 `/data/adb/ap/UmountPATH` / `/data/adb/fp/UmountPATH` 从未更新；现在 v1.0.17 宣称的「每次下发从 mountinfo 动态重写」才真正成立，也不再破坏模块元数据。
 2. **Ommega 本地配置收口**：token 校验改用 `indexOf('\r'/'\\n')`，两个以上换行不再绕过；备份 `cp -a` 后对 `.bak.*` 也 `chmod 600`；手工放的「诱饵普通文件」只在真路径不存在时迁移，真路径已有配置时另存 `.decoy.bak.*`，绝不反向覆盖真配置；三元提醒加括号分组；状态脚本计数器不再与配置路径共用 `$C`。
-3. **Binder 通道验真**：`ShizukuProvider` 不再把可抢注的 normal 级 Shizuku API 权限当身份，改为「包名 + 签名证书 SHA-256」双白名单（官方 Shizuku `268b5590…`，月虹 Stellar `1a60ac1c…`）；stdin 回退分支必须在同一 su shell 里 `id -u = 0` 才采纳；`__QC_RC=` 只在 `__QC_END__` 之后解析，模块原文里的同名文本不能再把失败读成成功。
+3. **Binder 通道验真**：`ShizukuProvider` 不再把可抢注的 normal 级 Shizuku API 权限当身份，改为「包名 + 签名证书 SHA-256」双白名单（官方 Shizuku `268b5590…`，月虹 Stellar `1a60ac1c…`；两枚摘要已分别用官方 v13.6.0 APK 与月虹 v1.1 / v1.0.19 APK 经 `apksigner --print-certs` 实测核对，不会误拒合法管理器）；stdin 回退分支必须在同一 su shell 里 `id -u = 0` 才采纳；`__QC_RC=` 只在 `__QC_END__` 之后解析，模块原文里的同名文本不能再把失败读成成功。
 4. **更新链再收口**：发布说明里独立哈希与资产绑定哈希互相冲突时硬失败；MAX_APK 与文档统一为 100 MB；Gitee 初始 URL 与重定向落地都要求 443 端口；安装前由 Provider 再核验同一份 APK 的 SHA-256，并把 `content://` 读授权 pin 到系统安装器。
 5. **状态与日志不假死**：`LogStore.read()` 不再让历史写错误吞掉整页日志，改为把警告附在末尾；设置页清 pending 时只清已实证的开关位，不再误删 `one_click_hide`，重启复检用完整实证门判定一键隐藏；隐藏页 / 自查页后台回调补 `alive()` 与异常兜底，探测异常不再永久卡 loading。
 6. **主线程减负与广播来源**：图标读取/保存、ZIP 模块检查挪到后台线程，图标限制 2 MB；`ROOT_GRANTED` 在无法校验发送者的 API 33 及以下直接丢弃，`USER_PRESENT` 在 API 34+ 要求系统 uid 1000。
-7. **版本与资产守卫**：versionCode 18 → 19 / versionName 1.0.17 → 1.0.18，APK SHA-256 守卫更新为 `77d5eaa7af012d3cddc93b32e8752219c7137edd9010433761e866e4f9fb41e2`。签名方案与证书不变，四系隐藏边界、开机自启与隐身规则不变。
+7. **Ommega PIN 边界与升级出路**：`script3.sh` 的 SHA-256 PIN 仍是 TOFU：首次执行记录当前 hash，若首次前脚本已被替换，App 无法识别——安装可信模块后应立刻点一次一键隐藏把 PIN 钉住。模块合法升级导致 hash 变更时仍拒绝执行，但错误文案现在明确提示「确认来源可信后删除 `/data/adb/qc_keymint_script.sha256` 再试，首次执行重新记录」。PIN 只锁脚本本身，不锁脚本运行时远程下载的 TS；这是模块供应链边界，App 不内置 token / 不连 relay 的口径不变。
+8. **隐身 / 更新体验收口**：已验证更新的 APK 哈希在 `qingcheng_update` 中 `commit()` 持久化，进程重启后不再误删已下载包，仍逐次复算 SHA-256（fail-closed）；伪装密码留空不再偷偷恢复默认「qingcheng」，改成「不修改」，默认密码仍兼容但保存时会提示更换；5 次失败锁与 30 秒计时落盘，重启进程不能靠重启绕过；`USER_PRESENT` 在 API < 34 无发送者身份时直接丢弃；`CheckPage` 去掉未使用的 `fresh`，避免误导维护者以为它参与判据。
+9. **版本与资产守卫**：versionCode 18 → 19 / versionName 1.0.17 → 1.0.18，APK SHA-256 守卫更新为 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793`。签名方案与证书不变，四系隐藏边界、开机自启与隐身规则不变。
 
 ### v1.0.17 变更（已发布）
 

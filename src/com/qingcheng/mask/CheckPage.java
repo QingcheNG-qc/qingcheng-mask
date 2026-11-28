@@ -273,10 +273,8 @@ final class CheckPage implements MainActivity.Page {
                 final String text;
                 final long now;
                 try {
-                    RootManager.Info current = a.root();
                     // A self-check must not report a cached "granted" from minutes ago.
                     info = a.rootManager.detect();
-                    final boolean fresh = current == null || !current.granted;
                     result = evaluate(info);
                     text = buildReport(info, result);
                     now = System.currentTimeMillis();

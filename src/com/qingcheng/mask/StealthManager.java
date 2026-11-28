@@ -19,7 +19,11 @@ final class StealthManager {
     private static final String KEY_STEALTH = "stealth_enabled";
     private static final String KEY_PASSWORD = "stealth_password";
     private static final String KEY_KERNEL_INSTALLED = "kernel_root_installed";
+    private static final String KEY_FAILURES = "stealth_failures";
+    private static final String KEY_LOCK_UNTIL = "stealth_lock_until";
     private static final String DEFAULT_PASSWORD = "qingcheng";
+    private static final int MAX_FAILURES = 5;
+    private static final long LOCK_MS = 30_000L;
 
     private StealthManager() {
     }
@@ -38,7 +42,7 @@ final class StealthManager {
         prefs(c).edit().putBoolean(KEY_STEALTH, on).commit();
     }
 
-    /** Camouflage passwords are letters only; the default stays qingcheng. */
+    /** Camouflage passwords are letters only; the default stays qingcheng for compatibility. */
     static boolean validPassword(String p) {
         if (p == null || p.length() == 0) return false;
         for (int i = 0; i < p.length(); i++) {
@@ -49,19 +53,57 @@ final class StealthManager {
         return true;
     }
 
+    static boolean isDefaultPassword(Context c) {
+        return DEFAULT_PASSWORD.equals(password(c));
+    }
+
     static String password(Context c) {
         String p = prefs(c).getString(KEY_PASSWORD, DEFAULT_PASSWORD);
         return validPassword(p) ? p : DEFAULT_PASSWORD;
     }
 
+    /**
+     * Empty no longer silently resets to the well-known default: callers treat it as "no change".
+     * commit() keeps a password change on disk before the dialog can be dismissed.
+     */
     static boolean setPassword(Context c, String p) {
-        if (p == null || p.length() == 0) {
-            prefs(c).edit().remove(KEY_PASSWORD).apply();
+        if (!validPassword(p)) return false;
+        return prefs(c).edit().putString(KEY_PASSWORD, p).commit();
+    }
+
+    /** A failed unlock is persisted so restarting the process cannot reset the brute-force gate. */
+    static boolean locked(Context c) {
+        return c != null && System.currentTimeMillis() < prefs(c).getLong(KEY_LOCK_UNTIL, 0L);
+    }
+
+    /** @return true exactly when this failure trips the long lock. */
+    static boolean recordFailure(Context c) {
+        if (c == null) return false;
+        SharedPreferences prefs = prefs(c);
+        long until = prefs.getLong(KEY_LOCK_UNTIL, 0L);
+        long now = System.currentTimeMillis();
+        SharedPreferences.Editor e = prefs.edit();
+        if (until != 0L && now >= until) {
+            e.putInt(KEY_FAILURES, 0).putLong(KEY_LOCK_UNTIL, 0L);
+            until = 0L;
+        }
+        if (until != 0L) {
+            e.commit();
             return true;
         }
-        if (!validPassword(p)) return false;
-        prefs(c).edit().putString(KEY_PASSWORD, p).apply();
-        return true;
+        int failures = prefs.getInt(KEY_FAILURES, 0) + 1;
+        if (failures >= MAX_FAILURES) {
+            e.putInt(KEY_FAILURES, 0).putLong(KEY_LOCK_UNTIL, now + LOCK_MS);
+            e.commit();
+            return true;
+        }
+        e.putInt(KEY_FAILURES, failures).commit();
+        return false;
+    }
+
+    static void clearFailures(Context c) {
+        if (c == null) return;
+        prefs(c).edit().putInt(KEY_FAILURES, 0).putLong(KEY_LOCK_UNTIL, 0L).commit();
     }
 
     /**

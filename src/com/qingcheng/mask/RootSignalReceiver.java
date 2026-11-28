@@ -39,9 +39,11 @@ public final class RootSignalReceiver extends BroadcastReceiver {
                 int uid = getSentFromUid();
                 if (uid != 0 && uid != 2000 && uid != context.getApplicationInfo().uid) return;
             }
-        } else if (Intent.ACTION_USER_PRESENT.equals(action) && Build.VERSION.SDK_INT >= 34) {
-            // USER_PRESENT is a system broadcast; reject a same-named action from an app.
-            if (getSentFromUid() != 1000) return;
+        } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
+            // USER_PRESENT is a system broadcast. Below 34 we cannot prove the sender, so any app
+            // could poke this hint; drop it instead of letting a fake same-named action wake a
+            // Root probe. It is only a safety net; BOOT_COMPLETED still covers real unlock/boot.
+            if (Build.VERSION.SDK_INT < 34 || getSentFromUid() != 1000) return;
         }
         BootAutoCheck.onSignal(context.getApplicationContext(), action);
         RootSignalBus.onSignal(context.getApplicationContext(), action);

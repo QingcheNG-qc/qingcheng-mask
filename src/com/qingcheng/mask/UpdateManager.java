@@ -3,6 +3,7 @@ package com.qingcheng.mask;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.SharedPreferences;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -31,6 +32,9 @@ final class UpdateManager {
     private static final long MAX_APK = 100L * 1024 * 1024;
     /** Digests of files that passed the full download check, so install/provider can re-verify. */
     private static final Map<String, String> TRUSTED_APKS = new ConcurrentHashMap<String, String>();
+    /** Persist the same verdict across process restarts; fail-closed if absent. */
+    private static final String UPDATE_PREFS = "qingcheng_update";
+    private static final String TRUST_PREFIX = "apk_sha256_";
 
     static final class Info {
         String version;
@@ -280,7 +284,7 @@ final class UpdateManager {
                 if (out.exists() && !out.delete()) throw new Exception("无法覆盖旧更新包");
                 if (!part.renameTo(out)) throw new Exception("无法保存更新包");
             }
-            trust(out, info.sha256);
+            trust(c, out, info.sha256);
             if (progress != null) progress.onProgress("下载完成");
             return out;
         } finally {
@@ -298,16 +302,30 @@ final class UpdateManager {
     }
 
     /** Remember the digest of a fully verified APK so the provider can re-check what it serves. */
-    private static void trust(File f, String digest) {
-        if (f != null && digest != null && !digest.isEmpty()) {
-            TRUSTED_APKS.put(f.getName(), digest.toLowerCase(Locale.ROOT));
-        }
+    private static void trust(Context c, File f, String digest) {
+        if (c == null || f == null || digest == null || digest.isEmpty()) return;
+        String d = digest.toLowerCase(Locale.ROOT);
+        TRUSTED_APKS.put(f.getName(), d);
+        SharedPreferences prefs = c.getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putString(TRUST_PREFIX + f.getName(), d).commit();
     }
 
-    /** Re-hash at install time; an in-place swap after rename can no longer pass. */
-    static boolean trusted(File f) {
+    /**
+     * Re-hash at install time; an in-place swap after rename can no longer pass. The memory table
+     * is an optimization; the committed preference keeps an already-verified download installable
+     * after a process restart instead of deleting it and forcing a second download.
+     */
+    static boolean trusted(Context c, File f) {
         if (f == null || !f.isFile()) return false;
         String expected = TRUSTED_APKS.get(f.getName());
+        if (expected == null && c != null) {
+            String saved = c.getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
+                    .getString(TRUST_PREFIX + f.getName(), null);
+            if (saved != null) {
+                expected = saved.toLowerCase(Locale.ROOT);
+                TRUSTED_APKS.put(f.getName(), expected);
+            }
+        }
         if (expected == null) return false;
         try {
             return sha256(f).equalsIgnoreCase(expected);

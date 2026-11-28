@@ -92,8 +92,6 @@ public class MainActivity extends Activity {
     private boolean fakeGate;
     private int unlockTaps;
     private long lastUnlockTap;
-    private int passwordFailures;
-    private long passwordLockUntil;
 
     private static final InputFilter[] LETTERS_ONLY = new InputFilter[]{new InputFilter() {
         @Override
@@ -526,8 +524,6 @@ public class MainActivity extends Activity {
         nav = null;
         unlockTaps = 0;
         lastUnlockTap = 0L;
-        passwordFailures = 0;
-        passwordLockUntil = 0L;
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -586,8 +582,8 @@ public class MainActivity extends Activity {
     }
 
     private void askPassword() {
-        if (System.currentTimeMillis() < passwordLockUntil) {
-            gateToast("笨蛋，试太多次啦，稍后再说。");
+        if (StealthManager.locked(this)) {
+            gateToast("笨蛋，试太多次啦，30 秒后再说。");
             return;
         }
         LinearLayout box = new LinearLayout(this);
@@ -623,8 +619,7 @@ public class MainActivity extends Activity {
                     public void onClick(View v) {
                         String pwd = input.getText().toString();
                         if (pwd.equals(StealthManager.password(MainActivity.this))) {
-                            passwordFailures = 0;
-                            passwordLockUntil = 0L;
+                            StealthManager.clearFailures(MainActivity.this);
                             StealthManager.setStealth(MainActivity.this, false);
                             RootSignalBus.invalidate();
                             LogStore.add(MainActivity.this, "伪装模式已通过密码关闭");
@@ -632,16 +627,11 @@ public class MainActivity extends Activity {
                             gateToast("哼，伪装关掉了，快谢谢本小姐。");
                             showMain();
                             if (!rootLoading) reloadRoot();
+                        } else if (StealthManager.recordFailure(MainActivity.this)) {
+                            ad.dismiss();
+                            gateToast("笨蛋，错了太多次，30 秒后再来。");
                         } else {
-                            passwordFailures++;
-                            if (passwordFailures >= 5) {
-                                passwordFailures = 0;
-                                passwordLockUntil = System.currentTimeMillis() + 30_000L;
-                                ad.dismiss();
-                                gateToast("笨蛋，错了太多次，30 秒后再来。");
-                            } else {
-                                gateToast("哼，密码错啦，笨蛋。");
-                            }
+                            gateToast("哼，密码错啦，笨蛋。");
                         }
                     }
                 });
@@ -674,7 +664,7 @@ public class MainActivity extends Activity {
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setFilters(LETTERS_ONLY);
-        input.setHint("新密码（仅字母，留空恢复默认）");
+        input.setHint("新密码（仅字母，留空不修改）");
         input.setTextColor(AppUi.TEXT);
         input.setHintTextColor(AppUi.FAINT);
         input.setBackground(AppUi.solid(this, AppUi.SURFACE_SOFT, 12, AppUi.LINE));
@@ -688,11 +678,17 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         String p = input.getText().toString().trim();
+                        if (p.length() == 0) {
+                            toast("哼，没填新密码，旧密码不变。");
+                            return;
+                        }
                         if (!StealthManager.setPassword(MainActivity.this, p)) {
                             toast("笨蛋，伪装密码只能用 A-Z / a-z 字母");
                             return;
                         }
-                        toast(p.length() == 0 ? "哼，伪装密码恢复默认了。" : "哼，伪装密码改好了，笨蛋。");
+                        toast("qingcheng".equals(p)
+                                ? "哼，改好了；但默认密码太好猜，本小姐劝你换一个。"
+                                : "哼，伪装密码改好了，笨蛋。");
                     }
                 }).create();
         trackAndShow(d);
@@ -1473,7 +1469,7 @@ public class MainActivity extends Activity {
             toast("笨蛋，更新包不见了");
             return;
         }
-        if (!UpdateManager.trusted(apk)) {
+        if (!UpdateManager.trusted(this, apk)) {
             toast("笨蛋，更新包校验失败，已丢弃");
             if (!apk.delete()) { /* best effort; installer will not see it */ }
             return;

@@ -5,7 +5,7 @@
 - 发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`；未碰 GitHub）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
 - 本地候选版本：`1.0.18`（versionCode 19），minSdk 24 / targetSdk 34
-- 本地候选 SHA-256：`77d5eaa7af012d3cddc93b32e8752219c7137edd9010433761e866e4f9fb41e2`
+- 本地候选 SHA-256：`3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793`
 - 本地候选大小：`14,068,857` 字节
 - 上一版本：`1.0.17`（versionCode 18，已发布），SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`，Gitee Release ID `1379663` / 附件 ID `3868177`
 - 更早版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
@@ -45,11 +45,13 @@
 
 1. **UmountPATH 不再写错文件（严重）**：`DetectCatalog.umountPathScript()` 内层 `for f` 不再覆盖外层目标；外层存 `TARGET`，内层模块扫描用 `mp`。旧版实际把路径表写进最后一个 `module.prop`，真正的 `/data/adb/ap/UmountPATH` / `/data/adb/fp/UmountPATH` 从未更新，属于假绿且会破坏模块元数据；v1.0.17 文档中的动态重写到本版才真正生效。
 2. **Ommega 配置写入安全**：token 换行校验改 `indexOf('\r'/'\\n')`，两个以上换行无法绕过 `printf` 注入；备份 `.bak.*` 也 `chmod 600`；诱饵普通文件在真路径已存在时只另存 `.decoy.bak.*`，不再反向覆盖真配置；三元提醒加括号；状态脚本计数器与配置路径变量分离。
-3. **Binder 身份验真**：`ShizukuProvider` 以「包名 + 签名证书 SHA-256」白名单替代可抢注的 normal API 权限（Shizuku 官方 `268b5590…`，Stellar 月虹 `1a60ac1c…`）；stdin 回退必须同 shell `id -u = 0`；`__QC_RC=` 只取 `__QC_END__` 之后的 wrapper 行。
+3. **Binder 身份验真**：`ShizukuProvider` 以「包名 + 签名证书 SHA-256」白名单替代可抢注的 normal API 权限（Shizuku 官方 `268b5590…`，Stellar 月虹 `1a60ac1c…`；两枚摘要已用官方 v13.6.0 APK 与月虹 v1.1 / v1.0.19 APK 经 `apksigner --print-certs` 实测核对）；stdin 回退必须同 shell `id -u = 0`；`__QC_RC=` 只取 `__QC_END__` 之后的 wrapper 行。
 4. **更新链**：独立哈希 / 资产绑定哈希跨类冲突硬失败；100 MB 上限与文档一致；Gitee URL 与重定向落地均要求 443；安装前 Provider 复核 SHA-256，安装 Intent pin 到系统安装器。
 5. **状态不假死**：`LogStore.read()` 把历史写错警告附在日志末尾而不是吞掉整页；设置页清 pending 只清已实证开关位，保留 `one_click_hide`，重启复检用完整实证门判定；隐藏页 / 自查页后台回调补 `alive()` 与异常兜底。
 6. **主线程减负 / 广播来源**：图标读取保存、ZIP 模块检查移入 `runBg()`，图标上限 2 MB；`ROOT_GRANTED` 在 API ≤33 无法验发送者时直接丢弃，`USER_PRESENT` 在 API 34+ 要求系统 uid 1000。
-7. **版本与资产守卫**：versionCode 19 / versionName 1.0.18，APK SHA-256 `77d5eaa7af012d3cddc93b32e8752219c7137edd9010433761e866e4f9fb41e2`，大小 `14,068,857` 字节；签名 V1 + V2 only、V3/V4 false，证书 `fa2f94da…` 不变。四系隐藏边界、开机自启与隐身规则不变。未处理项：默认密码 `qingcheng` 策略与内存失败锁未改，避免影响既有解锁习惯。
+7. **Ommega PIN 边界与升级出路**：`script3.sh` PIN 保持 TOFU（首次执行记录当前 hash，首次前被替换无法在 App 侧识别）；安装可信模块后立刻点一次一键隐藏钉住 PIN。合法升级后 hash 变更仍拒绝执行，文案已补「确认来源可信后删除 `/data/adb/qc_keymint_script.sha256` 再试，首次执行重新记录」。PIN 只锁脚本，不锁脚本远程下载的 TS；属模块供应链边界，不改变 App 不内置 token / 不连 relay 的口径。
+8. **隐身 / 更新体验收口**：已验证 APK 哈希持久化到 `qingcheng_update`（commit），重启进程不再删除旧下载，加载时仍复算 SHA-256；密码留空不再恢复默认而是「不修改」，默认密码仍兼容但提示建议更换；失败 5 次锁 30 秒并落盘，重启不能绕过；API < 34 丢弃 `USER_PRESENT` 同名广播；`CheckPage` 删除死变量 `fresh`。
+9. **版本与资产守卫**：versionCode 19 / versionName 1.0.18，APK SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793`，大小 `14,068,857` 字节；签名 V1 + V2 only、V3/V4 false，证书 `fa2f94da…` 不变。四系隐藏边界、开机自启与隐身规则不变。
 
 ## v1.0.17 变更（已发布）
 
@@ -208,7 +210,7 @@
   - 启动属性：Checker / 落叶 / Chunqiu 等读取的 `ro.boot.flash.locked`、`ro.boot.verifiedbootstate`、`ro.secureboot.lockstate`、`ro.boot.vbmeta.device_state` 用 `resetprop` 伪装；不声称能改变 Key Attestation / Play Integrity / SafetyNet 服务端结果。
   - Magisk：DenyList 启用并加入 20 个包名。
 - **临时 root 隐藏（移植自原倾城一键隐藏）**：面具页「临时 root 隐藏」按钮依次下载并刷入 `temp_1_zygisk.zip`、`temp_2_hma.zip`、`temp_3_fusehide.zip`（Zygisk Next / HMA-OSS / FuseHide）；自动回退 Magisk / KernelSU / APatch 安装命令；要求 Android 10+ 和已授权 Root；完成后可选择重启，删除这三个模块即可恢复。该路线不创建 Root，只使用外部工具已经给出的临时 Root。
-- 伪装模式（应用未安装）：由设置页独立开关控制，显示「应用未安装」，模块/功能页不可见，桌面图标保持可见；**仅**在伪装页连点 7 次后输入密码恢复。默认密码 `qingcheng`，可修改。它与自动检测的「越狱模式」互不触发。
+- 伪装模式（应用未安装）：由设置页独立开关控制，显示「应用未安装」，模块/功能页不可见，桌面图标保持可见；**仅**在伪装页连点 7 次后输入密码恢复。默认密码 `qingcheng`，可修改；留空保存表示不修改，错误 5 次锁 30 秒且重启进程不重置。它与自动检测的「越狱模式」互不触发。
 - 隐身模式下不检查/不提示更新，不安装 APK；切换隐身会清理弹窗并作废在飞下载。
 
 ---

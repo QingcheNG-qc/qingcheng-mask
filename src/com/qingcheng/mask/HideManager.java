@@ -1090,7 +1090,8 @@ final class HideManager {
                 + "PIN=/data/adb/qc_keymint_script.sha256\n"
                 + "if [ -f \"$S\" ]; then\n"
                 // Supply-chain hardening: no sha256sum => refuse to run the module script.
-                // First run records the hash; later runs must match or we fail (module changed).
+                // TOFU: the first run records the current hash; a pre-first-run swap is out of
+                // scope for an App-side pin. A legit module upgrade must be re-pinned explicitly.
                 + "  command -v sha256sum >/dev/null 2>&1 || { echo '缺少 sha256sum，拒绝执行未校验脚本'; exit 1; }\n"
                 + "  SHA=$(sha256sum \"$S\" | cut -d' ' -f1)\n"
                 + "  [ -n \"$SHA\" ] || { echo '脚本哈希读取失败'; exit 1; }\n"
@@ -1099,7 +1100,7 @@ final class HideManager {
                 + "    echo \"首次记录脚本 SHA-256: $SHA\"\n"
                 + "  else\n"
                 + "    OLD=$(cat \"$PIN\")\n"
-                + "    [ \"$OLD\" = \"$SHA\" ] || { echo \"脚本指纹变更（供应链风险），拒绝执行：$OLD -> $SHA\"; exit 1; }\n"
+                + "    [ \"$OLD\" = \"$SHA\" ] || { echo \"脚本指纹变更（供应链风险），拒绝执行：$OLD -> $SHA。确认模块来源可信后删除 $PIN（/data/adb/qc_keymint_script.sha256）再试；首次执行会重新记录 hash\"; exit 1; }\n"
                 + "    echo \"脚本指纹校验通过: $SHA\"\n"
                 + "  fi\n"
                 + "  sh \"$S\" || { echo '隐藏 BL 远程下载 TS 执行失败'; exit 1; }\n"
