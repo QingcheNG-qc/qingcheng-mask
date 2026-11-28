@@ -14,13 +14,22 @@
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk`、`qingcheng-mask-v1.0.6-lkm-k40.apk`、`qingcheng-mask-v1.0.6-rootall.apk`、`qingcheng-mask-v1.0.6-hidetargets-verify.apk`、`qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 - 签名方案：V1 + V2 only；V3 已关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`，与 KernelSU-Next v3.4.2 的 `check_v2_signature()` 白名单一致
-- Gitee Release ID：`1378515`，附件 ID `3864087`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.11`
-- 发布说明 API 原始字节校验：正确 UTF-8、半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义；直链 HEAD `HTTP 200` / `Content-Length: 14031993`
-- commit `b463952` 与 tag `v1.0.11` 已推送到 Gitee，不发布 GitHub
+- Gitee Release ID：`1378543`，附件 ID `3864180`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.12`
+- 发布说明 API 原始字节校验：正确 UTF-8、半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义；直链 HEAD `HTTP 200` / `Content-Length: 14031993`；重新下载 APK 的 SHA-256 与本地一致
+- commit `7bd10f3` 与 tag `v1.0.12` 已推送到 Gitee，不发布 GitHub；上一版 Release ID `1378515`（v1.0.11）
 
 ---
 
-## v1.0.11 变更（本次发布）
+## v1.0.12 变更（本次发布）
+
+1. **背景图可见度**：卡片玻璃从 `0xE6FFFFFF`(90%) / `0xB8ECF5FF`(72%) 降到 `0x9EFFFFFF`(62%) / `0x7CD4F0FF`(49%)，全屏白色遮罩从 20/14/24% 降到 8/4/10%；文字颜色同步调深，背景图清晰可见。
+2. **开关竞态修复**：切换开关时 `invalidateStatusLoad()` 递增 `statusGeneration` 并释放加载标记，使在飞的旧检测失效；按开关的 `latestToggleSeq` 阻止较慢的旧回调覆盖新值；死 Activity 不再回写缓存。
+3. **回读解析隔离**：`setKsuFeature` 用 `echo '@@GET'` 分隔，只解析 `RootManager.section(out, "@@GET")` 的权威回读值。`CenterCropDrawable.getOpacity()` 按 alpha 返回 OPAQUE/TRANSLUCENT。
+4. **版本与资产守卫**：versionCode 12 → 13 / versionName 1.0.11 → 1.0.12；最终 APK 哈希守卫更新为 `58a73515c796fd43aec9825913d2587f0d39a8a1fb849ef9e086894889eabf25`。签名仍为 V1 + V2 only、V3 关闭，证书 SHA-256 不变。
+
+---
+
+## v1.0.11 变更（已发布）
 
 1. **背景图比例 / 撕裂修复**：`AppUi.background()` 去掉 `BitmapDrawable` 的 `CLAMP` tile 模式（该模式把原图按像素尺寸钉在左上角，正是比例不足 / 撕裂 / 拉伸的根因），改为 `CenterCropDrawable` 按 View 尺寸等比覆盖并居中裁剪；轻遮罩保留，面具页与伪装页同时生效。
 2. **隐藏开关状态回退修复**：`HideManager.statusScript()` 用 `tr '\n' ' '` 读取 `ksud feature get` 完整多行输出；新增 `featureState()` 解析 `Value:` / `Status:` / `enabled` / `0|1`，兼容旧版裸值。`SettingsPage` 写入后回读确认，仅确认成功保留开关位置，失败自动回滚并 toast 提示，解决「打开成功但开关显示关闭」。

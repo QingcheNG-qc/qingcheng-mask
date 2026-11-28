@@ -3,7 +3,7 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本次发布版本：`1.0.12`（versionCode 13，提高玻璃透明度以显示背景图）
+- 本次发布版本：`1.0.12`（versionCode 13，提高玻璃透明度以显示背景图 + 修复开关竞态）
 - 上一版本：`1.0.11`（versionCode 12）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
@@ -154,6 +154,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ### v1.0.12 变更（本次发布）
 
 1. **背景图可见度**：卡片玻璃从 `0xE6FFFFFF`(90%) / `0xB8ECF5FF`(72%) 降到 `0x9EFFFFFF`(62%) / `0x7CD4F0FF`(49%)，全屏白色遮罩从 20/14/24% 降到 8/4/10%；现在能清楚看到猫系背景图。`SURFACE` / `SURFACE_SOFT` 同步降到 56% / 65%，文字颜色调深以维持对比度。
+2. **开关竞态修复**：切换开关时立即递增 `statusGeneration` 并释放加载标记，作废旧的状态检测；按开关维护 `latestToggleSeq`，较慢的旧命令回调也不能覆盖新值。
+3. **回读解析隔离**：`setKsuFeature` 的回读只解析 `@@GET` 后的 `feature get` 段落，避免 check/set/save 输出中的裸数字造成误判回滚。`CenterCropDrawable.getOpacity()` 按 alpha 返回正确值。
 
 ### v1.0.11 变更（已发布）
 
