@@ -3,8 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本地候选版本：`1.0.17`（versionCode 18，隐藏效果验证 + 模式判定修正；尚未发布）
-- 已发布版本：`1.0.16`（versionCode 17，安全口径收紧 + vendor_boot 魔数修复）
+- 当前版本：`1.0.17`（versionCode 18，隐藏效果验证 + 开机后台自启 / 模式种子；已发布）
+- 上一版本：`1.0.16`（versionCode 17，安全口径收紧 + vendor_boot 魔数修复）
 - 上一版本：`1.0.15`（versionCode 16）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
@@ -128,13 +128,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-本地候选产物（未发布）：`qingcheng-mask-v1.0.17.apk`
+已发布产物：`qingcheng-mask-v1.0.17.apk`
 
 - SHA-256：`ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`
 - 大小：`14,064,761` 字节（约 13.41 MiB）
 - 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
-- 尚未创建 Gitee Release / tag，也未推送；不要对外分发
+- 已推送 Gitee `origin/master`，已创建 Release `v1.0.17` 并上传该 APK；未碰 GitHub
 
 **推荐用法（最强反检测 = 物理隔离）**：A/B 双槽，一个槽 stock、一个槽本方案修补镜像，重检测场景（春秋 / Maple / Play Integrity / 银行 / 游戏）用 `fastboot set_active` 切到 stock 拿真·未改环境，要 Root 再切回 patched 槽；代价是每次切换一次 fastboot + 重启。专机专用（强检测 App 放未改设备）成本最低。切到 stock 槽后 App 落「未安装 / 寄生」是预期行为，不假装「工作中」。详见 `DELIVERY.md`。
 
@@ -187,7 +187,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
-### v1.0.17 变更（本地候选，未发布）
+### v1.0.17 变更（已发布）
 
 1. **真实检测 UID 实测**：`fpd -hide` / `-umount` 失败置非零退出码；回读从 Root 视角与「已安装检测 App 的真实 UID（`pm list packages -U` → `su <uid>`）」双侧对比，不再用 shell UID 自嗨，覆盖 `/proc/mounts` 模块挂载、`getenforce`、`uname -r`、构建指纹 / 时间、su 路径与 HMA 管理器包可见数。未安装检测 App 时退回本 App UID 并明确标注，不把它当 UID 生效证据。
 2. **痕迹维度补齐 + 边界写清**：挂载隐藏必须 `/proc/mounts` 与 `/proc/self/mountinfo` 双侧都下降才算「已生效」——春秋类扫描读的是 mountinfo，只看 mounts 会假阳性。另只读对比 `/proc/self/cmdline`、`/proc/cmdline`、`/proc/bootconfig` 与 `/proc/self/maps` 命中数，写入自查报告；不改写内核启动参数、不 hook maps / AVC / Kprobe。自查报告明确分诊：**本次能救** DenyList 覆盖（含自定义目标）、可见启动属性、密钥证书链（target 命中时），并把假绿收紧成真红；**本次救不了** 春秋 MountScanProbeService / ZygoteProbeService / ReadFaultSourceService、Maple IsolatedRuntimeBaselineService 等 Native / 内核痕迹层，收紧判定只会把它们从假绿打成真红，不会变绿。

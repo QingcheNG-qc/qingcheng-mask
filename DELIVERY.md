@@ -2,7 +2,7 @@
 
 ## 产物
 
-- 本地候选 APK：`qingcheng-mask-v1.0.17.apk`（仅本地构建，未发布、未推送、未打 tag）
+- 发布 APK：`qingcheng-mask-v1.0.17.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.17`；未碰 GitHub）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
 - 本地候选版本：`1.0.17`（versionCode 18），minSdk 24 / targetSdk 34
 - 本地候选 SHA-256：`ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`
@@ -40,7 +40,7 @@
 
 ---
 
-## v1.0.17 变更（本地候选，未发布）
+## v1.0.17 变更（已发布）
 
 1. **真实 UID 而非 shell UID**：`HideManager` 通过 `pm list packages -U` 找到已安装检测 App 的 UID，用 `su <uid> -c` 跑同一份只读探测；Root 与检测 UID 双侧对比 `getenforce`、`uname -r`、构建指纹 / 时间、su 路径、模块挂载与 HMA 管理器包可见数。未安装目标时退回本 App UID 并标注，不冒充 UID 生效证据。
 2. **痕迹只读对比 + 精确分诊**：挂载隐藏必须 `/proc/mounts` 与 `/proc/self/mountinfo` 双侧都下降才判「已生效」（春秋类挂载扫描读 mountinfo，只看 mounts 是假阳性）；另追加 cmdline / bootconfig / maps 命中数只读对比。自查报告明确写出：本次能救 DenyList 覆盖（含自定义目标）、可见启动属性、密钥证书链（target 命中时）；本次救不了春秋 MountScanProbeService / ZygoteProbeService / ReadFaultSourceService、Maple IsolatedRuntimeBaselineService 等 Native / 内核痕迹层——收紧判定只会把假绿打成真红，不会变绿。不修改启动参数、不 hook maps / AVC / Kprobe，硬件 Key Attestation / Play Integrity 无法伪造。
