@@ -16,6 +16,7 @@ final class HidePage implements MainActivity.Page {
     private HideManager.Status status;
     private boolean loading;
     private boolean applying;
+    private int statusSeq;
 
     HidePage(MainActivity a) {
         this.a = a;
@@ -138,7 +139,8 @@ final class HidePage implements MainActivity.Page {
     private void renderSteps() {
         AppUi.add(col, AppUi.section(a, "隐藏链路"), 20);
         String[] names = {"1 · FuseHide", "2 · Zygisk Next", "3 · HMA-OSS",
-                "4 · 内核级隐藏", "5 · TrickyStore", "6 · 隐藏 BL"};
+                "4 · 内核级隐藏", "5 · TrickyStore", "6 · 隐藏 BL",
+                "7 · 远程 TEE 转发（本地校验）"};
         final boolean readFail = status != null && !status.available;
         if (readFail) {
             LinearLayout warn = AppUi.card(a);
@@ -146,7 +148,7 @@ final class HidePage implements MainActivity.Page {
                     11f, AppUi.DANGER, false));
             AppUi.add(col, warn, 12);
         }
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < names.length; i++) {
             final int index = i;
             HideManager.Step s = step(i);
             LinearLayout card = AppUi.card(a);
@@ -172,8 +174,19 @@ final class HidePage implements MainActivity.Page {
             card.addView(desc, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
 
+            if (index == 6) {
+                card.addView(AppUi.hint(a, "小白照着做：① 点『官方下载页』→ 链接会自动复制好（打不开就粘到浏览器）"
+                        + "→ GitHub 下最新 A 端模块 ZIP → 用 KernelSU / APatch / Magisk 安装 → 重启；"
+                        + "② 点『自动配置』→ 填你自己控制台的 "
+                        + "relay 地址 / token / 设备号 → 本小姐帮你写进正确位置；③ 点『校验状态』复查。"
+                        + "B 端得用你自己那台 BL 已锁、TEE 正常的机子；本 App 不下载、不内置 token、不连 relay。"),
+                        AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+            }
+
             LinearLayout actions = AppUi.row(a);
-            TextView config = AppUi.smallAction(a, s != null && s.configured ? "哼，重新配置" : "哼，配置",
+            TextView config = AppUi.smallAction(a, index == 6 ? "哼，校验状态"
+                    : (s != null && s.configured ? "哼，重新配置" : "哼，配置"),
                     AppUi.ACCENT);
             config.setEnabled(!applying); // no concurrent writes while 一键隐藏 is running
             config.setOnClickListener(new View.OnClickListener() {
@@ -183,7 +196,39 @@ final class HidePage implements MainActivity.Page {
                 }
             });
             actions.addView(config);
-            if (s != null && !s.modulePresent && index != 3) {
+            if (index == 6) {
+                TextView official = AppUi.smallAction(a, "哼，官方下载页", AppUi.ACCENT);
+                official.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        a.openOmmegaReleases();
+                    }
+                });
+                actions.addView(official, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+                TextView copyLink = AppUi.smallAction(a, "哼，复制链接", AppUi.MUTED);
+                copyLink.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        a.copy(MainActivity.OMMEGA_RELEASES);
+                    }
+                });
+                actions.addView(copyLink, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+                TextView auto = AppUi.smallAction(a, "哼，自动配置", AppUi.ACCENT_DEEP);
+                auto.setEnabled(!applying);
+                auto.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        a.configureOmmegaDialog();
+                    }
+                });
+                actions.addView(auto, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+            }
+            // Step 7 is local validation only: the module comes from official Releases, never the
+            // cloud repo. Do not offer a fake "install" action that would pull the wrong ZIP.
+            if (s != null && !s.modulePresent && index != 3 && index != 6) {
                 TextView install = AppUi.smallAction(a, "哼，安装模块", AppUi.MUTED);
                 install.setEnabled(!applying);
                 install.setOnClickListener(new View.OnClickListener() {
@@ -209,7 +254,9 @@ final class HidePage implements MainActivity.Page {
             case 2: return status.hma;
             case 3: return status.kernel;
             case 4: return status.tricky;
-            default: return status.keymint;
+            case 5: return status.keymint;
+            case 6: return status.ommega;
+            default: return null;
         }
     }
 
@@ -244,7 +291,8 @@ final class HidePage implements MainActivity.Page {
         top.addView(AppUi.pill(a, "20 个包名", AppUi.ACCENT_DEEP, 0x1AE58AB0));
         card.addView(top);
         card.addView(AppUi.text(a, "覆盖 AnyCheck、Momo、Holmes、Hunter、NativeCheck、Play Integrity、Ruru 等。"
-                        + "FuseHide 与 TrickyStore 都会写入完整名单。",
+                        + "FuseHide 与 TrickyStore 都会写入完整名单；Ommega 不用这份名单，"
+                        + "且与 TrickyStore 互斥。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
         TextView view = AppUi.smallAction(a, "哼，查看 / 启动检测应用", AppUi.ACCENT);
@@ -269,7 +317,11 @@ final class HidePage implements MainActivity.Page {
                 + "• FuseHide：对指定 UID 隐藏 /sdcard 路径\n"
                 + "• HMA-OSS：应用列表隔离\n"
                 + "• TrickyStore：A 模式与 target 列表，处理完整性\n"
-                + "• KeyMint / 隐藏 BL：启动状态与密钥状态伪装\n\n"
+                + "• KeyMint / 隐藏 BL：启动状态与可见属性伪装，本机 TEE 真值不可改\n"
+                + "• Ommega 远程 TEE 转发（可选）：从官方 Releases 自取，读 "
+                + "/data/adb/ommega/ommegadata/config（软链到 /data/misc/keystore/ommega）；"
+                + "本 App 只做本地校验、不连 relay；B 端需 BL locked + TEE 有效；"
+                + "与 TrickyStore / TEESimulator / oh_my_keymint 互斥\n\n"
                 + "所有隐藏都依赖设备上真实存在的内核后端与模块；倾城不伪造内核，也不内置漏洞利用。";
         card.addView(AppUi.text(a, text, 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
@@ -280,11 +332,13 @@ final class HidePage implements MainActivity.Page {
     private void loadStatus() {
         RootManager.Info info = a.root();
         if (info == null || !info.granted) {
+            statusSeq++; // invalidate any in-flight detection before it can paint stale state
             status = null;
             loading = false;
             return;
         }
         if (loading) return;
+        final int seq = ++statusSeq;
         loading = true;
         a.runBg(new Runnable() {
             @Override
@@ -293,6 +347,7 @@ final class HidePage implements MainActivity.Page {
                 a.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (seq != statusSeq) return;
                         status = s;
                         loading = false;
                         render();

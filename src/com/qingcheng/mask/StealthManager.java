@@ -76,8 +76,10 @@ final class StealthManager {
         // session came from the escalation tool, not from that manager. A real Stellar/Shizuku
         // root shell is equally definitive.
         if (info.externalBridge || info.externalEscalation) return MODE_JAILBREAK;
-        // "工作中" requires evidence that this app's patched image owns the active ksud and no
-        // third-party manager drove this su session.
+        // "工作中" needs all three at once: our patched image was flashed into the active slot,
+        // a live kernel Root version probe (ksud for 5/6 系, apd/kpimg for 4 系), and no known
+        // manager app driving this su session. Dropping any one of them lets an external root
+        // masquerade as our own kernel Root.
         if (kernelInstalled(c) && info.ownKernelRoot && !info.hasKnownManager()) return MODE_WORKING;
         // A hidden/renamed manager still drives an active backend; do not mislabel it as jailbreak
         // just because its package is not in our canonical list.
@@ -90,6 +92,7 @@ final class StealthManager {
     }
 
     static void setKernelInstalled(Context c, boolean installed) {
-        prefs(c).edit().putBoolean(KEY_KERNEL_INSTALLED, installed).apply();
+        // commit() so an immediate reboot after flashing cannot lose the installation marker.
+        prefs(c).edit().putBoolean(KEY_KERNEL_INSTALLED, installed).commit();
     }
 }

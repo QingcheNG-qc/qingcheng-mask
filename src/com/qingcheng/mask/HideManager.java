@@ -3,9 +3,12 @@ package com.qingcheng.mask;
 import android.content.Context;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -39,6 +42,12 @@ final class HideManager {
         Step kernel = new Step("内核级隐藏", "SELinux hide / Kernel umount / DenyList");
         Step tricky = new Step("TrickyStore", "A 模式 + 20 个检测包 target");
         Step keymint = new Step("隐藏 BL", "KeyMint / 启动状态伪装");
+        Step ommega = new Step("远程 TEE 转发", "Ommega 配置 / 在线 B 端 / 链根实证");
+        boolean ommegaPresent;
+        boolean ommegaConfigured;
+        boolean ommegaRelayOnline;
+        boolean ommegaConflict;
+        String ommegaDetail = "";
         boolean selinuxHide;
         String selinuxHideDetail = "";
         boolean apatchHide;
@@ -51,6 +60,16 @@ final class HideManager {
         String fpPathHideDetail = "";
         boolean fpSpoof;
         String fpSpoofDetail = "";
+        boolean selinuxHideEffective;
+        boolean mountHideEffective;
+        boolean kernelUmountEffective;
+        boolean apatchHideEffective;
+        boolean fpHideEffective;
+        boolean fpUmountEffective;
+        boolean fpPathHideEffective;
+        boolean fpSpoofEffective;
+        boolean hmaEffective;
+        String effectDetail = "";
         boolean mountHide;
         String mountHideDetail = "";
         boolean kernelUmount;
@@ -85,6 +104,18 @@ final class HideManager {
             return s;
         }
         Shell.Result sr = Shell.run(statusScript(), 30000L);
+        // "Marker exists" is not "hide works". Probe once as Root and once as an installed
+        // detector's real UID. Shell UID 2000 is NOT a detector UID and is UID-scope blind.
+        Shell.Result er = Shell.run(effectScript(), 25000L);
+        boolean effectReadable = er.ok() && er.out != null
+                && !er.out.trim().startsWith("TIMEOUT")
+                && !er.out.trim().startsWith("EXEC_ERROR");
+        String effectOut = effectReadable ? er.out : "";
+        String rootEffect = RootManager.section(effectOut, "@@ROOT_EFFECT");
+        String userEffect = RootManager.section(effectOut, "@@APP_EFFECT");
+        String allUids = RootManager.section(effectOut, "@@ALL_UIDS");
+        String targetUid = effectValue(effectOut, "target_uid");
+        String targetPkg = effectValue(effectOut, "target_pkg");
         if (sr.code == -1 || sr.out == null) {
             s.available = false;
             s.message = "读取隐藏状态失败：" + (sr.out == null ? "无输出" : sr.out)
@@ -92,8 +123,16 @@ final class HideManager {
             return s;
         }
         s.available = true;
+        if (!effectReadable) {
+            // A timed-out/aborted probe is a READ failure, not evidence that hiding is absent.
+            // Never let the caller render "未生效/待重启" from an empty effectOut.
+            s.effectDetail = "隐藏效果读取失败：" + (er.out == null ? "无输出" : er.out.trim())
+                    + "。已配置项不能据此判定未生效，请确认 Root 后重试。";
+        }
         String out = sr.out;
         String mods = RootManager.section(out, "@@MODS");
+        // module.prop id is authoritative; directory names are only a fallback for old modules.
+        String moduleIds = RootManager.section(out, "@@MODULE_IDS");
         String fuseApp = RootManager.section(out, "@@FUSE_APP").trim();
         String fuseCount = RootManager.firstLine(RootManager.section(out, "@@FUSE_COUNT"));
         String hmaDir = RootManager.firstLine(RootManager.section(out, "@@HMA_DIR"));
@@ -111,6 +150,133 @@ final class HideManager {
         String mount = RootManager.section(out, "@@MOUNTHIDE").trim();
         String deny = RootManager.firstLine(RootManager.section(out, "@@DENYLIST"));
         String key = RootManager.section(out, "@@KEYMINT").trim();
+        String om = RootManager.section(out, "@@OMMEGA").trim();
+        String rootAdb = effectValue(rootEffect, "adb");
+        String userAdb = effectValue(userEffect, "adb");
+        String rootMnt = effectValue(rootEffect, "mounts");
+        String userMnt = effectValue(userEffect, "mounts");
+        String rootMntInfo = effectValue(rootEffect, "mountinfo");
+        String userMntInfo = effectValue(userEffect, "mountinfo");
+        String rootSu = effectValue(rootEffect, "su");
+        String userSu = effectValue(userEffect, "su");
+        String rootEnf = effectValue(rootEffect, "enforce");
+        String userEnf = effectValue(userEffect, "enforce");
+        String rootUname = effectValue(rootEffect, "uname");
+        String userUname = effectValue(userEffect, "uname");
+        String rootRelease = effectValue(rootEffect, "release");
+        String userRelease = effectValue(userEffect, "release");
+        String rootFp = effectValue(rootEffect, "fingerprint");
+        String userFp = effectValue(userEffect, "fingerprint");
+        String rootDate = effectValue(rootEffect, "builddate");
+        String userDate = effectValue(userEffect, "builddate");
+        String rootHma = effectValue(rootEffect, "hma_visible");
+        String userHma = effectValue(userEffect, "hma_visible");
+        String rootMaps = effectValue(rootEffect, "maps");
+        String userMaps = effectValue(userEffect, "maps");
+        String rootSelfCmd = effectValue(rootEffect, "selfcmd");
+        String userSelfCmd = effectValue(userEffect, "selfcmd");
+        String rootBootCmd = effectValue(rootEffect, "bootcmd");
+        String userBootCmd = effectValue(userEffect, "bootcmd");
+        String rootBootCfg = effectValue(rootEffect, "bootconfig");
+        String userBootCfg = effectValue(userEffect, "bootconfig");
+        boolean selinuxEffective = !rootEnf.isEmpty() && !userEnf.isEmpty()
+                && !rootEnf.equalsIgnoreCase(userEnf);
+        // /data/adb is SELinux-restricted even on an unmodified device, so "app cannot stat it"
+        // proves nothing. Only a real module-mount drop in both views counts as evidence:
+        // /proc/mounts is the classic view, /proc/self/mountinfo is what Chunqiu/Native mount
+        // scanners read. A drop in only one of them is NOT enough to claim "已生效".
+        // `su <uid>` may fail (missing su, denied switch, timeout). Its `|| true` keeps the shell
+        // alive, so an empty detector output MUST NOT be parsed as "0 mounts = hidden".
+        boolean mountsEffective = numeric(rootMnt) && numeric(userMnt)
+                && parseCount(rootMnt) > 0 && parseCount(userMnt) < parseCount(rootMnt);
+        boolean mountinfoEffective = numeric(rootMntInfo) && numeric(userMntInfo)
+                && parseCount(rootMntInfo) > 0 && parseCount(userMntInfo) < parseCount(rootMntInfo);
+        // Worst case across ALL installed detector UIDs: any UID still seeing mounts, mountinfo
+        // or su invalidates the hide. A UID whose probe produced no numeric data is NOT counted
+        // as hidden — silence is an unknown, never evidence of success.
+        int checkedUids = 0;
+        int invalidUids = 0;
+        int leakedUids = 0;
+        int pathLeakedUids = 0;
+        int expectedUids = parseCount(effectValue(effectOut, "target_count"));
+        StringBuilder uidDetail = new StringBuilder();
+        for (String line : allUids.split("\\n")) {
+            if (!line.startsWith("uid=")) continue;
+            String u = tokenValue(line, "uid");
+            String m = tokenValue(line, "mnt");
+            String inf = tokenValue(line, "info");
+            String uSu = tokenValue(line, "su");
+            if (!numeric(m) || !numeric(inf) || uSu.isEmpty()) {
+                invalidUids++;
+                uidDetail.append("\n  UID ").append(u)
+                        .append(": 探测失败/无输出（不计入生效证据）");
+                continue;
+            }
+            checkedUids++;
+            boolean mountLeak = !numeric(rootMnt) || parseCount(m) >= parseCount(rootMnt);
+            boolean infoLeak = !numeric(rootMntInfo) || parseCount(inf) >= parseCount(rootMntInfo);
+            boolean suLeak = !"none".equals(uSu);
+            if (mountLeak || infoLeak) leakedUids++;
+            if (suLeak) pathLeakedUids++;
+            uidDetail.append("\n  UID ").append(u).append(": mounts=").append(m)
+                    .append(" mountinfo=").append(inf).append(" su=").append(uSu);
+        }
+        // Only trust the multi-UID verdict when every expected UID answered and none leaked.
+        // A `su <uid>` probe runs in the su domain, not the app's real SELinux domain, so this
+        // is evidence of mount/path visibility, NOT a guarantee for Maple's policy oracle.
+        boolean multiUidOk = checkedUids > 0 && invalidUids == 0 && leakedUids == 0
+                && (expectedUids <= 0 || checkedUids >= expectedUids);
+        boolean hideEffective = mountsEffective && mountinfoEffective && multiUidOk;
+        // UID-scoped path hide only counts when a real detector UID was resolved; our own UID
+        // fallback is not in the FolkPatch uid list and would be a false negative.
+        boolean pathEffective = !targetPkg.isEmpty() && !rootSu.isEmpty()
+                && !"none".equals(rootSu) && "none".equals(userSu)
+                && invalidUids == 0 && (checkedUids == 0 || pathLeakedUids == 0);
+        boolean spoofEffective = !rootUname.isEmpty() && !userUname.isEmpty()
+                && (!rootUname.equalsIgnoreCase(userUname)
+                    || !rootRelease.equalsIgnoreCase(userRelease)
+                    || !rootFp.equalsIgnoreCase(userFp)
+                    || !rootDate.equalsIgnoreCase(userDate));
+        s.apatchHideEffective = "1".equals(apHide.trim()) && selinuxEffective;
+        s.fpHideEffective = "1".equals(fpHideVal.trim()) && hideEffective;
+        s.fpUmountEffective = "1".equals(fpUmountVal.trim()) && hideEffective;
+        s.fpPathHideEffective = "1".equals(fpPathVal.trim()) && pathEffective;
+        s.fpSpoofEffective = "1".equals(fpSpoofVal.trim()) && spoofEffective;
+        s.hmaEffective = !rootHma.isEmpty() && !userHma.isEmpty()
+                && parseCount(userHma) < parseCount(rootHma);
+        String detector = effectValue(rootEffect, "detector");
+        s.effectDetail = "探测 UID：" + (checkedUids > 0 ? checkedUids + " 个已安装目标（首个 "
+                + (targetUid.isEmpty() ? "未知" : targetUid) + " / "
+                + (targetPkg.isEmpty() ? "?" : targetPkg) + "）"
+                : (targetUid.isEmpty() ? "未知" : targetUid)
+                    + "（" + (targetPkg.isEmpty() ? "未安装检测 App，退回本 App UID" : targetPkg) + "）")
+                + "\n全 UID 判定：" + (checkedUids == 0 ? "无有效探测" :
+                    (leakedUids == 0 && invalidUids == 0 ? "全部隐藏"
+                            : leakedUids + " 个仍可见 / " + invalidUids + " 个探测失败"))
+                + (expectedUids > checkedUids
+                        ? "（预期 " + expectedUids + " 个，仅 " + checkedUids + " 个有数据）" : "")
+                + (uidDetail.length() > 0 ? uidDetail.toString() : "")
+                + "\nRoot：su=" + rootSu + " mounts=" + rootMnt + " mountinfo=" + rootMntInfo
+                + " enforce=" + rootEnf + " kernel=" + rootUname + " 指纹=" + rootFp
+                + " 构建时间=" + rootDate
+                + "\n检测视角：su=" + userSu + " mounts=" + userMnt + " mountinfo=" + userMntInfo
+                + " enforce=" + userEnf + " kernel=" + userUname + " 指纹=" + userFp
+                + " 构建时间=" + userDate
+                + "\n挂载隐藏判定：/proc/mounts " + (mountsEffective ? "已隐藏" : "仍可见/无差异")
+                + " · /proc/self/mountinfo " + (mountinfoEffective ? "已隐藏" : "仍可见/无差异")
+                + "（两项都隐藏才算生效，春秋类扫描读 mountinfo）"
+                + "\nHMA 管理器包可见数：Root " + rootHma + " / 检测 UID " + userHma
+                + "\n痕迹对比（仅记录，不改写）：self cmdline "
+                + (rootSelfCmd.equalsIgnoreCase(userSelfCmd) ? "一致" : "不同")
+                + " · boot cmdline "
+                + (rootBootCmd.equalsIgnoreCase(userBootCmd) ? "一致" : "不同")
+                + " · bootconfig "
+                + (rootBootCfg.equalsIgnoreCase(userBootCfg) ? "一致" : "不同")
+                + " · maps 命中 Root " + rootMaps + " / 检测 UID " + userMaps
+                + "\n注：`su <uid>` 切到的是 su domain，非检测 App 真实 SELinux domain；"
+                + "本探测只证实挂载/路径可见性，不能替代 Maple SelinuxPolicyOracleService 实测。"
+                + "\n未改写内核启动参数 / maps / AVC / Kprobe；可见值伪装不等于硬件证明伪造"
+                + "\n本项只判定 mount / path 视角；密钥 / 证明类状态请看「远程 TEE 转发」项";
         s.detectTargets = DetectCatalog.installedCount(ctx);
 
         int targets = s.detectTargets;
@@ -129,7 +295,9 @@ final class HideManager {
                 ? "未检测到 HMA-OSS 配置"
                 : ("隐藏目标 " + hmaN + " / " + targetCount
                         + "（检测软件 + 面具/管理器）"
-                        + (s.hma.configured ? "，重启后生效" : "，请重新下发配置")
+                        + (s.hma.configured ? "，规则已下发" : "，请重新下发配置")
+                        + (s.hmaEffective ? "；检测 UID 视角管理器包更少（实测生效）"
+                        : "；未能在检测 UID 视角证实（未安装目标或待重启）")
                         + "\n配置目录：" + hmaDir);
 
         s.zygisk.modulePresent = mods.contains("zygisksu") || !zy.isEmpty();
@@ -150,34 +318,43 @@ final class HideManager {
         }
         int selState = featureState(ksudSel);
         s.selinuxHide = selState == 1;
+        s.selinuxHideEffective = s.selinuxHide && selinuxEffective;
         s.selinuxHideDetail = ksudSel.isEmpty() ? "未读取到 KernelSU selinux_hide 状态（当前可能不是 KSU 后端）"
                 : (selState < 0 ? "当前后端不支持或由模块托管 selinux_hide\n后端返回：" + ksudSel
-                : (s.selinuxHide ? "已开启（内核后端会向检测应用报告原始 SELinux 状态）"
+                : (s.selinuxHide ? (s.selinuxHideEffective
+                    ? "已开启，检测视角 getenforce 与 Root 不同（实测生效）"
+                    : "已开启，但检测视角未观察到 SELinux 差异（待重启或未生效）")
                 : "未开启\n后端返回：ksud=" + ksudSel));
         s.apatchHide = "1".equals(apHide.trim());
         s.apatchHideDetail = s.apatchHide
-                ? "已写入 /data/adb/ap/selinux_hide"
+                ? (s.apatchHideEffective
+                    ? "已写入标记，且检测视角 getenforce 与 Root 不同（实测生效）"
+                    : "已写入标记，但检测视角未观察到 SELinux 差异（待重启或未生效）")
                 : "未检测到 APatch/KernelPatch selinux_hide 标记";
 
         // KernelPatch branch (APatch / FolkPatch) uses marker files under /data/adb/ap.
         // Legacy FolkPatch paths under /data/adb are accepted as well.
         s.fpHide = "1".equals(fpHideVal.trim());
         s.fpHideDetail = s.fpHide
-                ? "已启用 Hide（基础属性隐藏）"
+                ? (s.fpHideEffective ? "已启用，检测视角看不到模块挂载 / 目录（实测生效）"
+                    : "已启用标记，但检测视角仍可见（待重启或未生效）")
                 : "未启用 FolkPatch Hide";
         s.fpUmount = "1".equals(fpUmountVal.trim());
         s.fpUmountDetail = s.fpUmount
-                ? "已启用 Umount 服务"
+                ? (s.fpUmountEffective ? "已启用，检测视角挂载表已缺少模块挂载（实测生效）"
+                    : "已启用标记，但检测视角仍可见挂载（待重启或未生效）")
                 : "未启用 FolkPatch Umount 服务";
         s.fpPathHide = "1".equals(fpPathVal.trim());
         String fpPathCount = RootManager.firstLine(RootManager.section(out, "@@FP_PATH_COUNT"));
         s.fpPathHideDetail = s.fpPathHide
-                ? "已启用路径隐藏（内核 VFS 层，按检测 UID 生效）"
+                ? (s.fpPathHideEffective ? "已按检测 UID 生效，检测视角看不到 su 路径（实测生效）"
+                    : "已启用标记，但检测视角仍可见 su（待重启或未生效）")
                 : "未启用 FolkPatch 路径隐藏";
         if (!fpPathCount.isEmpty()) s.fpPathHideDetail += "\n" + fpPathCount;
         s.fpSpoof = "1".equals(fpSpoofVal.trim());
         s.fpSpoofDetail = s.fpSpoof
-                ? "已启用内核伪装（UTS）"
+                ? (s.fpSpoofEffective ? "已启用，检测视角 uname 与 Root 不同（实测生效）"
+                    : "已启用标记，但检测视角 uname 未变化（待重启或未生效）")
                 : "未启用 FolkPatch 内核伪装";
         if (!fpBackend.isEmpty()) {
             s.fpHideDetail += "\n4 系后端：" + fpBackend.replace("\n", " · ");
@@ -188,16 +365,22 @@ final class HideManager {
         // backend reports "unsupported" and we must not claim it is configured.
         int mountState = featureState(mount);
         s.mountHide = mountState == 1;
+        s.mountHideEffective = s.mountHide && hideEffective;
         s.mountHideDetail = mount.isEmpty() ? "未读取到后端开关状态"
                 : (mountState < 0 ? "当前后端不支持或由模块托管 mount_hide\n后端返回：" + mount
-                : (s.mountHide ? "已开启（内核向非 Root 进程隐藏可疑挂载）"
+                : (s.mountHide ? (s.mountHideEffective
+                    ? "已开启，检测视角模块挂载条目更少（实测生效）"
+                    : "已开启，但检测视角仍能看到模块挂载（待重启或未生效）")
                 : "未开启\n后端返回：" + mount.replace("\n", " · ")));
 
         int umountState = featureState(umount);
         s.kernelUmount = umountState == 1;
+        s.kernelUmountEffective = s.kernelUmount && hideEffective;
         s.kernelUmountDetail = umount.isEmpty() ? "未读取到后端开关状态"
                 : (umountState < 0 ? "当前后端不支持或由模块托管 kernel_umount\n后端返回：" + umount
-                : (s.kernelUmount ? "已开启（非 Root 进程的模块挂载会被卸载）"
+                : (s.kernelUmount ? (s.kernelUmountEffective
+                    ? "已开启，检测视角模块挂载条目更少（实测生效）"
+                    : "已开启，但检测视角仍能看到模块挂载（待重启或未生效）")
                 : "未开启\n后端返回：" + umount.replace("\n", " · ")));
 
         int denyN = parseCount(deny);
@@ -220,16 +403,102 @@ final class HideManager {
         if (s.denyList) sep(kd).append("DenyList ").append(denyN).append(" 项");
         s.kernel.detail = s.kernel.configured ? kd.toString() : "未检测到内核隐藏开关";
 
-        int tsN = parseCount(tsCount);
-        s.tricky.modulePresent = mods.contains("t_store_c");
-        s.tricky.configured = targets > 0 && tsN > 0 && tsN >= targets;
-        s.tricky.detail = s.tricky.modulePresent
-                ? ("target " + tsN + " / " + targets + " 个已安装目标")
-                : "未检测到 TrickyStore";
+        // ---- Ommega / remote key attestation local status gate -----------------------------
+        // The App never talks to a relay. It only reads the module's local config/status; a
+        // missing online or chain field stays "unknown" and must never turn this gate green.
+        String modsLower = mods.toLowerCase(Locale.ROOT);
+        String idsLower = moduleIds.toLowerCase(Locale.ROOT);
+        boolean trickyId = idsLower.contains("t_store_c") || idsLower.contains("tricky_store")
+                || modsLower.contains("t_store_c");
+        boolean teesimPresent = idsLower.contains("teesimulator") || idsLower.contains("tee_sim")
+                || modsLower.contains("teesimulator") || modsLower.contains("tee_sim");
+        boolean keymintId = idsLower.contains("oh_my_keymint") || modsLower.contains("oh_my_keymint");
+        boolean ommegaId = idsLower.contains("ommega") || modsLower.contains("ommega");
+        // Single parse of the single status stream: status page, mutual exclusion and the
+        // one-click step all consume this exact OmState. No second "present" definition.
+        OmState omst = parseOm(om);
+        // Only a fully proven route (config + online B end + chain facts) takes over keystore2.
+        // A syntactic config with a dead B end leaves the local key modules in charge.
+        boolean omProven = omst.fullyConfigured();
+        s.ommegaPresent = omst.present;
+        s.ommegaRelayOnline = omst.online;
+        boolean ommegaRealOk = omst.realOk;
+        String ommegaRemote = omst.remote;
+        boolean ommegaUrlSet = omst.urlSet;
+        boolean ommegaTokenSet = omst.tokenSet;
+        boolean ommegaTlsInsecure = omst.tlsInsecure;
+        String ommegaDeviceId = omst.deviceId;
+        String ommegaOnline = effectValue(om, "online");
+        boolean chainProven = omst.chainProven();
+        // Config correctness is necessary but not sufficient: the B end must be online and the
+        // local status must actually expose securityLevel / Google root / CRL / challenge binding.
+        s.ommegaConfigured = omProven;
+        StringBuilder od = new StringBuilder();
+        if (!s.ommegaPresent) {
+            od.append(ommegaId
+                    ? "Ommega 模块已安装，但配置未生效：/data/adb/ommega/ommegadata/config "
+                            + "需为指向 /data/misc/keystore/ommega 的软链；写一个同名普通文件无效。"
+                    : "未检测到 Ommega；本 App 不连接 relay server");
+        } else {
+            od.append("配置软链 ").append(ommegaRealOk
+                    ? "已指向 /data/misc/keystore/ommega"
+                    : "未指向 /data/misc/keystore/ommega（/data/adb/ommega/config 同名文件无效）");
+            od.append("\nremote=").append(ommegaRemote.isEmpty() ? "未读到" : ommegaRemote)
+                    .append(" · url/token=")
+                    .append((ommegaUrlSet && ommegaTokenSet) ? "均已设置（token 不回显）" : "不完整")
+                    .append(" · device_id=")
+                    .append(ommegaDeviceId.isEmpty() ? "未读到" : ommegaDeviceId);
+            od.append("\nB 端在线=").append(ommegaOnline.isEmpty()
+                    ? "未知（App 不联网；请查自部署 server /status/ 或本地 status 文件）"
+                    : (s.ommegaRelayOnline ? "是" : "否"));
+            od.append("\n链实证=").append(chainProven
+                    ? "已读到 securityLevel=TrustedEnvironment/StrongBox、根 Google、无 revoked、challenge 绑定"
+                    : "未读到完整字段（securityLevel / 链根 / CRL / challenge），不能判硬件真值");
+            if (ommegaTlsInsecure) {
+                od.append("\ntls_insecure=true 仅适合自签自测；正式环境请上真 TLS");
+            }
+        }
+        s.ommegaDetail = od.toString();
+        // Ommega itself is a keystore hook. Running it together with TrickyStore / TEESimulator /
+        // oh_my_keymint causes conflicts, so those chains are reported as mutually excluded.
+        // Only a FULLY configured Ommega route actually hooks keystore2. A flashed module with a
+        // broken/missing config must not suppress the local key modules, or all three end up dead.
+        s.ommegaConflict = omProven && (trickyId || teesimPresent || keymintId);
+        if (s.ommegaConflict) {
+            s.ommegaDetail += "\n检测到互斥模块：TrickyStore / TEESimulator / oh_my_keymint 应禁用或卸载";
+        } else if (ommegaId && (trickyId || teesimPresent || keymintId)) {
+            s.ommegaDetail += "\nOmmega 未达到完整实证门（配置 / 在线 B 端 / 链字段）："
+                    + "本次不触发互斥跳过，TrickyStore / KeyMint 继续兜底";
+        }
+        s.ommega.configured = s.ommegaConfigured;
+        s.ommega.modulePresent = s.ommegaPresent || ommegaId;
+        s.ommega.detail = s.ommegaDetail;
 
-        s.keymint.modulePresent = mods.contains("oh_my_keymint");
-        s.keymint.configured = !key.isEmpty();
-        s.keymint.detail = s.keymint.modulePresent ? "隐藏 BL 模块已安装" : "未检测到隐藏 BL 模块";
+        int tsN = parseCount(tsCount);
+        s.tricky.modulePresent = trickyId || teesimPresent;
+        s.tricky.configured = !omProven && targets > 0 && tsN > 0 && tsN >= targets;
+        s.tricky.detail = omProven
+                ? "检测到已配置的 Ommega：TrickyStore / TEESimulator 互斥，按未启用处理"
+                : (s.tricky.modulePresent
+                    ? ("target " + tsN + " / " + targets + " 个已安装目标")
+                    : "未检测到 TrickyStore / TEESimulator");
+
+        s.keymint.modulePresent = keymintId || effectValue(key, "present").equals("1");
+        boolean bootPropsMasked = "1".equals(effectValue(key, "locked"))
+                && "green".equalsIgnoreCase(effectValue(key, "verified"))
+                && "locked".equalsIgnoreCase(effectValue(key, "vbmeta"));
+        // A module directory alone is not proof: the visible boot props must actually read back
+        // as masked. Hardware Key Attestation / TEE truth is never touched by resetprop.
+        s.keymint.configured = !omProven && s.keymint.modulePresent && bootPropsMasked;
+        s.keymint.detail = omProven
+                ? ("检测到已配置的 Ommega：oh_my_keymint 互斥，按未启用处理。"
+                        + "本机 TEE 未改，远程证明链由 B 端提供；可见属性仍只是 resetprop。"
+                        + "远程链实证以“远程 TEE 转发”项为准")
+                : (s.keymint.modulePresent
+                    ? ("隐藏 BL 模块已安装；可见启动属性回读 "
+                            + (bootPropsMasked ? "已伪装" : "未达标（locked/verified/vbmeta）")
+                            + "；本机 TEE 未改，硬件 Key Attestation 不由本机伪造")
+                    : "未检测到隐藏 BL 模块；resetprop 只改可见值，本机 TEE 真值不可伪造");
         return s;
     }
 
@@ -238,32 +507,57 @@ final class HideManager {
         int ok = 0;
         int skipped = 0;
         int failed = 0;
+        // Remote TEE forwarding is an OPTIONAL tactical path: the App only reads local state and
+        // never touches a relay. Its absence must not fail an otherwise complete base hide chain.
+        // Only a FULLY CONFIGURED Ommega route suppresses TrickyStore / oh_my_keymint: a flashed
+        // module with a broken config must leave the local key modules as the fallback.
+        ommegaRouteCache = null;
+        boolean ommegaRoute = ommegaRoute();
+        int requiredTotal = ommegaRoute ? 4 : 6; // steps 0-3, plus 4-5 only without Ommega
+        int requiredOk = 0;
         String[] names = {"FuseHide", "Zygisk Next", "HMA-OSS", "内核级隐藏",
-                "TrickyStore", "隐藏 BL"};
+                "TrickyStore", "隐藏 BL", "远程 TEE 转发（本地校验）"};
         for (int i = 0; i < names.length; i++) {
-            say(progress, log, "\n[" + (i + 1) + "/6] " + names[i] + " …");
+            boolean optional = i == 6 || (ommegaRoute && (i == 4 || i == 5));
+            say(progress, log, "\n[" + (i + 1) + "/7] " + names[i] + " …");
             StepResult r = applyStep(i);
             log.append(r.log).append('\n');
             if (r.skipped) {
                 skipped++;
-                say(progress, log, "— " + names[i] + " 跳过（未安装或不可用，不计入成功）");
+                say(progress, log, "— " + names[i] + " 跳过（"
+                        + (optional ? "可选/互斥路径，不影响基础隐藏" : "未安装或不可用，不计入成功") + "）");
             } else if (r.ok) {
                 ok++;
+                if (!optional) requiredOk++;
                 say(progress, log, "✔ " + names[i] + " 完成");
             } else {
                 failed++;
                 say(progress, log, "✘ " + names[i] + " 未完成");
             }
         }
-        String tail = "\n实际完成 " + ok + "/6 步；跳过 " + skipped + " 步；失败 " + failed
+        String tail = "\n实际完成 " + ok + "/7 步（必做 " + requiredOk + "/" + requiredTotal
+                + "）；跳过 " + skipped + " 步；失败 " + failed
                 + " 步。只有真正执行的步骤才计入成功。\n"
-                + "跳过通常表示对应模块未安装，请先安装后重试。隐藏配置通常需要重启一次才能完全接管。";
+                + "Ommega 是可选远程证明路径，只做本地校验、本 App 不连接 relay；未安装或 B 端未实证"
+                + "不影响基础隐藏，本地 TrickyStore / KeyMint 继续接管。\n"
+                + "注意：「必做 " + requiredOk + "/" + requiredTotal + "」只代表基础隐藏链执行完毕，"
+                + "不等于 RKA 已通；密钥类是否真生效请看状态页「远程 TEE 转发」。"
+                + "隐藏配置通常需要重启一次才能完全接管。";
         log.append(tail);
         say(progress, log, tail);
-        LogStore.add(ctx, "一键隐藏：" + ok + "/6 步完成，跳过 " + skipped + " 步");
-        // A skipped step means the corresponding module is not installed: the hide chain is
-        // incomplete. Only report full success when every step actually ran and none failed.
-        return new Result(failed == 0 && skipped == 0 && ok == 6, ok, log.toString());
+        LogStore.add(ctx, "一键隐藏：必做 " + requiredOk + "/" + requiredTotal
+                + " 完成，跳过 " + skipped + " 步");
+        // The one-click flow writes 4-series markers / kernel features that only take full effect
+        // after a reboot. Without a pending bit MainActivity never rechecks the detection view.
+        // Step 7 is read-only local validation. It must not alone schedule a reboot recheck;
+        // only real config writes (the required chain) justify a pending bit.
+        if (requiredOk > 0) {
+            addPendingFeature(ctx, "one_click_hide");
+            setPendingReboot(ctx, true);
+        }
+        // Only the required base chain gates success. Optional Ommega absence and the intentional
+        // TrickyStore / keymint mutual-exclusion skips are not failures; a genuine error still is.
+        return new Result(failed == 0 && requiredOk == requiredTotal, ok, log.toString());
     }
 
     StepResult applyStep(int index) {
@@ -278,9 +572,19 @@ final class HideManager {
                 case 3:
                     return applyKernelHide();
                 case 4:
-                    return applyTrickyStore();
+                    // Only a PROVEN Ommega route (config + online B end + chain facts) takes over
+                    // keystore2. A flashed module or a dead B end leaves the local chain in charge.
+                    return ommegaRoute()
+                            ? new StepResult(true, "跳过：Ommega 已读到在线 B 端与链实证，"
+                                    + "TrickyStore/TEESimulator 互斥未启用；切换前请先禁用对应模块", true)
+                            : applyTrickyStore();
                 case 5:
-                    return applyKeyMint();
+                    return ommegaRoute()
+                            ? new StepResult(true, "跳过：Ommega 已读到在线 B 端与链实证，"
+                                    + "oh_my_keymint 互斥未启用；切换前请先禁用对应模块", true)
+                            : applyKeyMint();
+                case 6:
+                    return applyOmmega();
                 default:
                     return new StepResult(false, "未知步骤");
             }
@@ -288,6 +592,175 @@ final class HideManager {
             String msg = e.getMessage();
             return new StepResult(false, "异常：" + (msg == null ? e.getClass().getSimpleName() : msg));
         }
+    }
+
+    /**
+     * One parsed view of the Ommega local gate. Status UI, mutual exclusion and one-click step 7
+     * all consume this exact struct from the exact same status script, so "present" can never mean
+     * "module.prop exists" in one place and "config file exists" in another.
+     */
+    private static final class OmState {
+        boolean present;
+        boolean realOk;
+        boolean remoteOn;
+        boolean urlSet;
+        boolean tokenSet;
+        boolean tlsInsecure;
+        String remote = "";
+        String deviceId = "";
+        boolean online;
+        boolean level;
+        boolean root;
+        boolean revokedOk;
+        boolean challenge;
+
+        /** Full local config gate. A flashed module alone is NOT enough to take over keystore2. */
+        boolean localGate() {
+            return present && realOk && remoteOn && urlSet && tokenSet && !deviceId.isEmpty();
+        }
+
+        boolean chainProven() {
+            return level && root && revokedOk && challenge;
+        }
+
+        boolean fullyConfigured() {
+            return localGate() && online && chainProven();
+        }
+    }
+
+    private static OmState parseOm(String out) {
+        OmState s = new OmState();
+        s.present = "1".equals(effectValue(out, "present"));
+        s.realOk = "1".equals(effectValue(out, "realok"));
+        s.remote = effectValue(out, "remote");
+        s.remoteOn = "on".equalsIgnoreCase(s.remote)
+                || "true".equalsIgnoreCase(s.remote) || "1".equals(s.remote);
+        s.urlSet = "1".equals(effectValue(out, "urlset"));
+        s.tokenSet = "1".equals(effectValue(out, "tokenset"));
+        s.tlsInsecure = "1".equals(effectValue(out, "tls_insecure"));
+        s.deviceId = effectValue(out, "device_id");
+        s.online = "1".equals(effectValue(out, "online"));
+        s.level = "1".equals(effectValue(out, "level"));
+        s.root = "1".equals(effectValue(out, "root"));
+        s.revokedOk = "1".equals(effectValue(out, "revokedok"));
+        s.challenge = "1".equals(effectValue(out, "challenge"));
+        return s;
+    }
+
+    private Boolean ommegaRouteCache;
+
+    /**
+     * Authoritative "Ommega route is live" gate: the FULL proof (local config + online B end +
+     * chain facts), not merely a flashed module and not merely a syntactically valid config.
+     * Otherwise a dropped B end would suppress TrickyStore / oh_my_keymint while step 7 only skips,
+     * leaving all three keystore chains inactive yet reporting "required 4/4 completed".
+     */
+    private boolean ommegaRoute() {
+        if (ommegaRouteCache == null) {
+            Shell.Result r = Shell.run(ommegaStatusScript(), 15000L);
+            ommegaRouteCache = Boolean.valueOf(r.ok() && parseOm(r.out).fullyConfigured());
+        }
+        return ommegaRouteCache.booleanValue();
+    }
+
+    /**
+     * Step 7 of one-click hide is local validation only: it never writes url/token/device_id and
+     * never calls the relay. A SEPARATE user-driven button may write those values, but only values
+     * the user typed in from their own console. One-click hide checks the symlink, required keys,
+     * and whether locally written status already proves B-end online + chain facts. Unknown
+     * online/chain state is reported as skipped, not success, so it cannot fake an RKA green light.
+     */
+    private StepResult applyOmmega() {
+        Shell.Result r = Shell.run(ommegaStatusScript(), 15000L);
+        if (!r.ok()) return new StepResult(false, "读取 Ommega 本地状态失败：" + clean(r.out));
+        // Same parser as detect()/applyAll: no second definition of "configured".
+        OmState st = parseOm(r.out);
+        if (!st.present) {
+            return new StepResult(true, "跳过：未检测到 Ommega 配置。远程 TEE 转发需从官方 Releases "
+                    + "自行安装并设置 config 软链，本 App 不下载、不自动写 token/url", true);
+        }
+        StringBuilder help = new StringBuilder();
+        help.append("本地配置校验：软链 ").append(st.realOk ? "正确" : "错误（/data/adb/ommega/config 无效）")
+                .append(" · remote=").append(st.remote.isEmpty() ? "未读到" : st.remote)
+                .append(" · url/token=").append((st.urlSet && st.tokenSet) ? "已设置" : "不完整")
+                .append(" · device_id=").append(st.deviceId.isEmpty() ? "未读到" : st.deviceId);
+        if (!st.localGate()) {
+            // Optional tactical path: an unusable config is a SKIP, never a hard failure. The
+            // required TrickyStore / KeyMint chain is still configured as the fallback in this case.
+            help.append("\n请检查 /data/adb/ommega/ommegadata/config（软链指向 "
+                    + "/data/misc/keystore/ommega）；关键项 url / token / device_id / remote: on。"
+                    + "device_id 必须是在线 B 端 ID，否则 relay 会派给别的设备。"
+                    + "\n本次按可选路径跳过；TrickyStore / KeyMint 继续兜底。");
+            return new StepResult(true, help.toString(), true);
+        }
+        if (!st.online || !st.chainProven()) {
+            help.append("\nB 端在线 / 链字段尚未在本地读到：App 不联网，请到自部署 server /status/ "
+                    + "确认在线，再用 Key Attestation 验证 securityLevel / 根 Google / 无 revoked / "
+                    + "challenge 绑定。此项不判成功。");
+            return new StepResult(true, help.toString(), true);
+        }
+        help.append("\n本地状态已读到在线 B 端与完整链字段；硬件证明真值仍以 vvb2060 Key "
+                + "Attestation / Play Integrity STRONG / Maple Ultra 实测为准。");
+        return new StepResult(true, help.toString());
+    }
+
+    /**
+     * User-driven local setup for the OPTIONAL RKA route. The App ships no relay URL, no token and
+     * no device id: all three come from the user's own self-deployed console via a dialog. This
+     * method only repairs the local config symlink and writes exactly those values to the real
+     * keystore config path. It never opens a network connection and never touches boot images.
+     */
+    StepResult configureOmmega(String url, String token, String deviceId) {
+        if (url == null || !url.matches("^https?://[^\\s]+")) {
+            return new StepResult(false, "relay 地址必须以 http:// 或 https:// 开头，且不能带空格。");
+        }
+        if (token == null || token.trim().isEmpty()) {
+            return new StepResult(false, "token 不能为空；请从你自己的 relay 控制台复制，App 不生成 token。");
+        }
+        if (deviceId == null || !deviceId.matches("[A-Za-z0-9._-]+")) {
+            return new StepResult(false, "设备号只能是字母、数字、点、下划线或短横线。");
+        }
+        String script = ""
+                + "M=''\n"
+                + "for f in /data/adb/modules/*/module.prop; do\n"
+                + "  [ -f \"$f\" ] || continue\n"
+                + "  grep -qi '^id=.*ommega' \"$f\" || continue\n"
+                + "  M=${f%/module.prop}\n"
+                + "  break\n"
+                + "done\n"
+                + "[ -n \"$M\" ] || { echo '未检测到 Ommega 模块；请先从官方 Releases 安装 A 端模块'; exit 2; }\n"
+                + "mkdir -p /data/adb/ommega/ommegadata /data/misc/keystore/ommega || exit 1\n"
+                + "C=/data/adb/ommega/ommegadata/config\n"
+                + "[ -d \"$C\" ] && { echo 'config 意外是目录，未覆盖，请人工检查'; exit 1; }\n"
+                + "R=$(readlink -f \"$C\" 2>/dev/null)\n"
+                + "case \"$R\" in\n"
+                + "  /data/misc/keystore/ommega/*) : ;;\n"
+                + "  *)\n"
+                + "    if [ -e \"$C\" ] || [ -L \"$C\" ]; then\n"
+                + "      mv -f \"$C\" \"$C.bak.$(date +%s)\" 2>/dev/null || exit 1\n"
+                + "    fi\n"
+                + "    ln -sfn /data/misc/keystore/ommega/config \"$C\" || exit 1\n"
+                + "    ;;\n"
+                + "esac\n"
+                + "printf 'remote: on\\nurl: %s\\ntoken: %s\\ndevice_id: %s\\n' "
+                + Shell.quote(url) + " " + Shell.quote(token) + " " + Shell.quote(deviceId)
+                + " > \"$C\" || exit 1\n"
+                + "chmod 600 \"$C\" 2>/dev/null || true\n"
+                + "echo \"已写入 $C（模块目录 $M）\"\n"
+                + "echo 'token 已写入但不在本页回显；本 App 没有联网。'\n";
+        Shell.Result r = Shell.run(script, 15000L);
+        if (!r.ok()) return new StepResult(false, clean(r.out));
+        // Re-read through the exact same parser the status page uses. No second definition of green.
+        Shell.Result chk = Shell.run(ommegaStatusScript(), 15000L);
+        OmState st = chk.ok() ? parseOm(chk.out) : new OmState();
+        StringBuilder msg = new StringBuilder(clean(r.out));
+        msg.append("\n本地复查：软链 ").append(st.realOk ? "正确" : "异常")
+                .append(" · 配置门 ").append(st.localGate() ? "齐全" : "未齐全")
+                .append(" · 远端实证 ").append(st.fullyConfigured() ? "已读到" : "未读到"
+                        + "（B 端在线/链字段请你自己去控制台与 Key Attestation 确认）")
+                .append("\n注意：本 App 不内置 token、不连 relay、不伪造 TEE；"
+                        + "STRONG 真值仍以 Key Attestation / Play Integrity 实测为准。");
+        return new StepResult(true, msg.toString());
     }
 
     private StepResult applyFuseHide() {
@@ -322,8 +795,21 @@ final class HideManager {
 
     private StepResult applyHma() {
         File raw = writeRaw(R.raw.hma_config, "hma_config_src.json");
-        String pkgs = DetectCatalog.packageListShell() + " " + DetectCatalog.hideManagerListShell();
-        int total = DetectCatalog.APPS.length + DetectCatalog.HIDE_MANAGERS.length;
+        // Built-in HMA JSON covers the baseline. Local custom detectors are merged as an extra
+        // blacklist entry plus a cloned scope entry so they are verified, not just claimed.
+        boolean merged = true;
+        try {
+            String json = readAll(raw);
+            String withCustom = mergeHmaConfig(json, DetectCatalog.customTargets(ctx));
+            if (!withCustom.equals(json)) writeAll(raw, withCustom);
+        } catch (Exception e) {
+            merged = false;
+        }
+        String detectors = merged ? DetectCatalog.packageListShell(ctx)
+                : DetectCatalog.packageListShell();
+        String pkgs = detectors + " " + DetectCatalog.hideManagerListShell();
+        int total = DetectCatalog.allPackages(ctx).size() + DetectCatalog.HIDE_MANAGERS.length;
+        if (!merged) total = DetectCatalog.APPS.length + DetectCatalog.HIDE_MANAGERS.length;
         String cmd = ""
                 + "set -e\n"
                 + "SRC=" + Shell.quote(raw.getAbsolutePath()) + "\n"
@@ -352,9 +838,79 @@ final class HideManager {
         return fromShell(r);
     }
 
+    private static String readAll(File f) throws IOException {
+        FileInputStream in = new FileInputStream(f);
+        try {
+            byte[] b = new byte[(int) f.length()];
+            int n = 0;
+            while (n < b.length) {
+                int r = in.read(b, n, b.length - n);
+                if (r < 0) break;
+                n += r;
+            }
+            return new String(b, 0, n, "UTF-8");
+        } finally {
+            in.close();
+        }
+    }
+
+    private static void writeAll(File f, String text) throws IOException {
+        FileOutputStream out = new FileOutputStream(f);
+        try {
+            byte[] b = text.getBytes("UTF-8");
+            out.write(b, 0, b.length);
+        } finally {
+            out.close();
+        }
+    }
+
+    private static int matchBrace(String s, int open) {
+        int depth = 0;
+        boolean quoted = false;
+        for (int i = open; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (quoted) {
+                if (ch == '\\') { i++; continue; }
+                if (ch == '"') quoted = false;
+                continue;
+            }
+            if (ch == '"') { quoted = true; continue; }
+            if (ch == '{') depth++;
+            else if (ch == '}') {
+                depth--;
+                if (depth == 0) return i;
+            }
+        }
+        return s.length() - 1;
+    }
+
+    private static String mergeHmaConfig(String json, List<String> custom) {
+        for (String p : custom) {
+            if (json.contains("\"" + p + "\"")) continue;
+            int appList = json.indexOf("\"appList\":[");
+            if (appList >= 0) {
+                int at = appList + "\"appList\":[".length();
+                json = json.substring(0, at) + "\"" + p + "\"," + json.substring(at);
+            }
+            int scope = json.indexOf("\"scope\":{");
+            if (scope >= 0) {
+                int open = scope + "\"scope\":".length();
+                int tpl = json.indexOf("\"com.anycheck.app\":{", open);
+                if (tpl >= 0) {
+                    int obj = tpl + "\"com.anycheck.app\"".length();
+                    int end = matchBrace(json, obj);
+                    String clone = json.substring(tpl, end + 1)
+                            .replace("\"com.anycheck.app\":", "\"" + p + "\":");
+                    json = json.substring(0, open + 1) + clone + "," + json.substring(open + 1);
+                }
+            }
+        }
+        return json;
+    }
+
     /** Kernel-level hiding: KSU features, 4-series markers, Magisk DenyList. */
     private StepResult applyKernelHide() {
-        String pkgs = DetectCatalog.packageListShell();
+        String pkgs = DetectCatalog.packageListShell(ctx);
         String cmd = ""
                 + "RC=0\n"
                 + "DID=0\n"
@@ -363,19 +919,30 @@ final class HideManager {
                 + "[ -z \"$KSUD\" ] && KSUD=$(command -v ksud 2>/dev/null)\n"
                 + "if [ -n \"$KSUD\" ]; then\n"
                 + "  echo \"内核后端: $KSUD\"\n"
+                + "  SET_FEATURES=''\n"
                 + "  for f in selinux_hide mount_hide kernel_umount; do\n"
                 + "    CHK=$(\"$KSUD\" feature check \"$f\" 2>&1)\n"
                 + "    echo \"$f check: $CHK\"\n"
+                + "    CHK=$(printf '%s' \"$CHK\" | tr 'A-Z' 'a-z')\n"
                 + "    case \"$CHK\" in\n"
-                + "      unsupported) echo \"$f 不受当前内核支持\"; continue ;;\n"
-                + "      managed) echo \"$f 由模块托管\"; continue ;;\n"
+                + "      *unsupported*|*not\\ supported*) echo \"$f 不受当前内核支持（内核 config 缺能力）\"; continue ;;\n"
+                + "      *managed*) echo \"$f 由模块托管\"; continue ;;\n"
                 + "    esac\n"
-                + "    \"$KSUD\" feature set \"$f\" 1 2>&1 || { echo \"$f 下发失败\"; RC=1; }\n"
+                + "    \"$KSUD\" feature set \"$f\" 1 2>&1 || { echo \"$f 下发失败\"; RC=1; continue; }\n"
+                + "    SET_FEATURES=\"$SET_FEATURES $f\"\n"
                 + "    DID=1\n"
                 + "  done\n"
-                + "  \"$KSUD\" feature save 2>&1 || true\n"
-                + "  \"$KSUD\" feature get selinux_hide 2>&1 || true\n"
-                + "  \"$KSUD\" feature get kernel_umount 2>&1 || true\n"
+                // feature save and get-back are mandatory: without persistence a reboot wipes it.
+                + "  if [ -n \"$SET_FEATURES\" ]; then\n"
+                + "    \"$KSUD\" feature save 2>&1 || { echo 'feature save 失败'; RC=1; }\n"
+                + "    for f in $SET_FEATURES; do\n"
+                + "      GET=$(\"$KSUD\" feature get \"$f\" 2>&1)\n"
+                + "      echo \"$f get: $GET\"\n"
+                + "      printf '%s' \"$GET\" | tr 'A-Z' 'a-z' "
+                + "| grep -Eq 'value[[:space:]]*[:=][[:space:]]*[1-9]' "
+                + "|| { echo \"$f 回读未生效（未落盘或内核不支持）\"; RC=1; }\n"
+                + "    done\n"
+                + "  fi\n"
                 + "fi\n"
                 + "APBACK=0\n"
                 + "for x in /data/adb/apd /data/adb/ap/bin/apd /data/adb/apatch/bin/apd \\\n"
@@ -385,7 +952,10 @@ final class HideManager {
                 + "done\n"
                 + "if [ \"$APBACK\" -eq 1 ]; then\n"
                 + "  mkdir -p /data/adb/ap /data/adb/ap/pathhide /data/adb/fp/pathhide\n"
-                + DetectCatalog.pathHideConfigScript()
+                + DetectCatalog.pathHideConfigScript(ctx)
+                // The umount marker alone is meaningless: rebuild UmountPATH here too, otherwise
+                // a one-click run leaves a stale/empty target table while the UI reports success.
+                + DetectCatalog.umountPathScript()
                 + "  for m in /data/adb/ap/selinux_hide \\\n"
                 + "           /data/adb/ap/hide_service /data/adb/.hide_service_enable \\\n"
                 + "           /data/adb/ap/umount_service /data/adb/.umount_service_enable; do\n"
@@ -405,8 +975,8 @@ final class HideManager {
                 + "  for x in /data/adb/ap/bin/fpd /data/adb/fp/bin/fpd; do [ -x \"$x\" ] && FPD=\"$x\" && break; done\n"
                 + "  [ -z \"$FPD\" ] && FPD=$(command -v fpd 2>/dev/null)\n"
                 + "  if [ -n \"$FPD\" ]; then\n"
-                + "    \"$FPD\" -hide 2>&1 || echo 'fpd -hide 立即执行失败，标记将在下次启动生效'\n"
-                + "    \"$FPD\" -umount 2>&1 || echo 'fpd -umount 立即执行失败，标记将在下次启动生效'\n"
+                + "    \"$FPD\" -hide 2>&1 || { echo 'fpd -hide 立即执行失败，不能算作隐藏生效'; RC=1; }\n"
+                + "    \"$FPD\" -umount 2>&1 || { echo 'fpd -umount 立即执行失败，不能算作隐藏生效'; RC=1; }\n"
                 + "  fi\n"
                 + "  echo 'KernelPatch/APatch/FolkPatch: 已写入隐藏标记（重启后完整生效）'\n"
                 + "  DID=1\n"
@@ -430,7 +1000,7 @@ final class HideManager {
     }
 
     private StepResult applyTrickyStore() {
-        String pkgs = DetectCatalog.packageListShell();
+        String pkgs = DetectCatalog.packageListShell(ctx);
         String cmd = ""
                 + "set -e\n"
                 + "if [ ! -d /data/adb/modules/t_store_c ]; then echo '未安装 TrickyStore（t_store_c），跳过'; exit 2; fi\n"
@@ -440,12 +1010,26 @@ final class HideManager {
                 + "for p in " + pkgs + "; do\n"
                 + "  pe=$(printf '%s' \"$p\" | sed 's/\\./\\\\./g')\n"
                 + "  sed -i \"/^${pe}\\([?!A~]*\\)\\$/d\" /data/adb/t_store_c/target.txt 2>/dev/null || true\n"
-                + "  printf '%sA\\n' \"$p\" >> /data/adb/t_store_c/target.txt\n"
+                // Maple v2.3.0 documents com.maple.detect! — '!' forces certificate generation.
+                // TrickyStore honours a per-target suffix override, so keep global mode A but give
+                // Maple its own '!' line. TEE-forging detection may still fire; this is a trial.
+                + "  case \"$p\" in\n"
+                + "    com.maple.detect) printf '%s!\\n' \"$p\" >> /data/adb/t_store_c/target.txt ;;\n"
+                + "    *) printf '%sA\\n' \"$p\" >> /data/adb/t_store_c/target.txt ;;\n"
+                + "  esac\n"
                 + "done\n"
                 + "grep -qx 'A' /data/adb/t_store_c/mode.txt || { echo 'TrickyStore 模式写入校验失败'; exit 1; }\n"
-                + "grep -qx 'com.anycheck.appA' /data/adb/t_store_c/target.txt || { echo 'TrickyStore target 写入校验失败'; exit 1; }\n"
+                + "BAD=0\n"
+                + "for p in " + pkgs + "; do\n"
+                + "  case \"$p\" in\n"
+                + "    com.maple.detect) Sfx='!' ;;\n"
+                + "    *) Sfx='A' ;;\n"
+                + "  esac\n"
+                + "  grep -qx \"${p}${Sfx}\" /data/adb/t_store_c/target.txt || { echo \"target 缺失: $p$Sfx\"; BAD=$((BAD+1)); }\n"
+                + "done\n"
+                + "[ \"$BAD\" -eq 0 ] || { echo \"TrickyStore target 写入校验失败：$BAD 个缺失\"; exit 1; }\n"
                 + "chmod 0644 /data/adb/t_store_c/mode.txt /data/adb/t_store_c/target.txt 2>/dev/null || true\n"
-                + "echo \"TrickyStore: A 模式，target $(wc -l < /data/adb/t_store_c/target.txt) 行\"\n";
+                + "echo \"TrickyStore: A 模式（maple=com.maple.detect!），target $(wc -l < /data/adb/t_store_c/target.txt) 行，全部命中\"\n";
         Shell.Result r = Shell.run(cmd, 45000L);
         return fromShell(r);
     }
@@ -472,10 +1056,20 @@ final class HideManager {
                 + "  DID=1\n"
                 + "fi\n"
                 + "S=/data/adb/modules/oh_my_keymint/webroot/script3.sh\n"
+                + "PIN=/data/adb/qc_keymint_script.sha256\n"
                 + "if [ -f \"$S\" ]; then\n"
-                + "  echo '注意：隐藏 BL 执行模块自带脚本，内容可能随模块更新变化'\n"
-                + "  if command -v sha256sum >/dev/null 2>&1; then\n"
-                + "    echo \"脚本 SHA-256: $(sha256sum \"$S\" | cut -d' ' -f1)\"\n"
+                // Supply-chain hardening: no sha256sum => refuse to run the module script.
+                // First run records the hash; later runs must match or we fail (module changed).
+                + "  command -v sha256sum >/dev/null 2>&1 || { echo '缺少 sha256sum，拒绝执行未校验脚本'; exit 1; }\n"
+                + "  SHA=$(sha256sum \"$S\" | cut -d' ' -f1)\n"
+                + "  [ -n \"$SHA\" ] || { echo '脚本哈希读取失败'; exit 1; }\n"
+                + "  if [ ! -s \"$PIN\" ]; then\n"
+                + "    printf '%s\\n' \"$SHA\" > \"$PIN\"\n"
+                + "    echo \"首次记录脚本 SHA-256: $SHA\"\n"
+                + "  else\n"
+                + "    OLD=$(cat \"$PIN\")\n"
+                + "    [ \"$OLD\" = \"$SHA\" ] || { echo \"脚本指纹变更（供应链风险），拒绝执行：$OLD -> $SHA\"; exit 1; }\n"
+                + "    echo \"脚本指纹校验通过: $SHA\"\n"
                 + "  fi\n"
                 + "  sh \"$S\" || { echo '隐藏 BL 远程下载 TS 执行失败'; exit 1; }\n"
                 + "  echo '隐藏 BL 模块脚本已执行'\n"
@@ -516,10 +1110,15 @@ final class HideManager {
     }
 
     private static String hmaDirScript() {
-        // Pick the first directory that actually has config.json, not a stale empty leftover.
+        // Several profiles can coexist. Choose the one with the highest configVersion instead of
+        // betting on the first directory, which may be an old or empty leftover.
         return "DIR=''\n"
+                + "BEST=-1\n"
                 + "for d in /data/misc/hide_my_applist_*; do\n"
-                + "  [ -f \"$d/config.json\" ] && DIR=\"$d\" && break\n"
+                + "  [ -f \"$d/config.json\" ] || continue\n"
+                + "  V=$(sed -n 's/.*\"configVersion\":\\([0-9][0-9]*\\).*/\\1/p' \"$d/config.json\" | head -n1)\n"
+                + "  [ -n \"$V\" ] || V=0\n"
+                + "  if [ \"$V\" -gt \"$BEST\" ]; then BEST=\"$V\"; DIR=\"$d\"; fi\n"
                 + "done\n";
     }
 
@@ -533,6 +1132,11 @@ final class HideManager {
         } catch (Exception e) {
             return 0;
         }
+    }
+
+    /** Only a numeric probe result is evidence; empty/garbage means "unknown", never zero. */
+    private static boolean numeric(String s) {
+        return s != null && s.trim().matches("\\d+");
     }
 
     /**
@@ -589,9 +1193,106 @@ final class HideManager {
         return f;
     }
 
-    private static String statusScript() {
+    /**
+     * One root shell probes twice: once as Root, once as a REAL installed detector UID via
+     * `su <uid>`. Shell UID (2000) is not a detector UID: KSU mount_hide and FolkPatch pathhide
+     * are UID-scoped, so a shell probe can be a false positive or a false negative.
+     */
+    private String effectScript() {
+        // One SU list for the Root view, the detector UID view and the multi-UID loop. A shorter
+        // list in any one of them reports `none` for a real /vendor/bin/su and fakes path hiding.
+        String suProbe = "for x in /system/bin/su /system/xbin/su /sbin/su /vendor/bin/su "
+                + "/odm/bin/su /product/bin/su /apex/com.android.virt/bin/su /debug_ramdisk/su "
+                + "/data/local/tmp/su /data/adb/su /data/adb/magisk/su /data/adb/ksu/bin/su "
+                + "/data/adb/ap/bin/su /data/adb/apatch/bin/su /data/adb/kernelpatch/su "
+                + "/data/local/tmp/ksu/bin/su /data/local/tmp/kernelpatch/su "
+                + "/data/local/tmp/magisk/su /data/local/tmp/apatch/su "
+                + "/data/local/tmp/yuehong/su /data/adb/yuehong/su "
+                + "/data/local/tmp/cve98260-app/su /data/local/tmp/ghostlock-app/su /su /system/su; do "
+                + "[ -x \"$x\" ] && echo hit && break; done";
+        String body = ""
+                + "echo \"uid=$(id -u)\"\n"
+                + "echo \"adb=$([ -d /data/adb/modules ] && echo 1 || echo 0)\"\n"
+                + "echo \"mounts=$(grep -Ec '^/data/adb/(modules|ap|fp|ksu|magisk)' /proc/mounts 2>/dev/null)\"\n"
+                + "echo \"mountinfo=$(grep -Ec '/data/adb/(modules|ap|fp|ksu|magisk)' /proc/self/mountinfo 2>/dev/null)\"\n"
+                + "echo \"enforce=$(getenforce 2>/dev/null)\"\n"
+                + "echo \"uname=$(uname -r 2>/dev/null)\"\n"
+                + "echo \"release=$(getprop ro.build.version.release 2>/dev/null)\"\n"
+                + "echo \"incremental=$(getprop ro.build.version.incremental 2>/dev/null)\"\n"
+                + "echo \"fingerprint=$(getprop ro.build.fingerprint 2>/dev/null)\"\n"
+                + "echo \"builddate=$(getprop ro.build.date 2>/dev/null)\"\n"
+                + "SU=$(" + suProbe + ")\n"
+                + "echo \"su=${SU:-none}\"\n"
+                + "echo \"selfcmd=$(tr '\\0' ' ' < /proc/self/cmdline 2>/dev/null | cut -c1-160)\"\n"
+                + "echo \"bootcmd=$(tr '\\0' ' ' < /proc/cmdline 2>/dev/null | cut -c1-240)\"\n"
+                + "echo \"bootconfig=$(cat /proc/bootconfig 2>/dev/null | tr '\\n' ' ' | cut -c1-200)\"\n"
+                + "echo \"maps=$(grep -Ec 'kpimg|kernelsu|hma_oss|/data/adb/modules|magisk' /proc/self/maps 2>/dev/null)\"\n"
+                + "echo \"hma_visible=$(pm list packages 2>/dev/null | grep -Ec '"
+                + DetectCatalog.hideManagerGrep() + "' 2>/dev/null)\"\n"
+                + "Q=''\n"
+                + "for p in " + DetectCatalog.packageListShell(ctx) + "; do\n"
+                + "  R=$(pm path \"$p\" 2>/dev/null | head -n1)\n"
+                + "  if [ -n \"$R\" ]; then Q=\"$R\"; break; fi\n"
+                + "done\n"
+                + "echo \"detector=${Q:-none}\"\n";
+        String inner = "sh -c " + Shell.quote(body);
+        // Compact per-UID probe: one line per installed detector. The full body is expensive, so
+        // each extra UID only re-checks the hide-critical metrics. Worst case across all UIDs is
+        // used by status() so a single unhidden detector cannot be masked by the first one.
+        String perUid = ""
+
+                + "echo \"uid=$(id -u)\"\n"
+                + "echo \"mnt=$(grep -Ec '^/data/adb/(modules|ap|fp|ksu|magisk)' /proc/mounts 2>/dev/null)\"\n"
+                + "echo \"info=$(grep -Ec '/data/adb/(modules|ap|fp|ksu|magisk)' /proc/self/mountinfo 2>/dev/null)\"\n"
+                + "echo \"domain=$(getprop ro.boot.selinux 2>/dev/null)\"\n";
+        String perUidCmd = "sh -c " + Shell.quote(perUid);
+        // `suProbe` is declared once at the top of this method: Root view, detector UID view and
+        // the multi-UID loop must use the exact same candidate list or path hiding fakes green.
+        StringBuilder multi = new StringBuilder();
+        multi.append("echo '@@ALL_UIDS'\n")
+                .append("for u in $DET_UIDS; do\n")
+                .append("  R=$(su \"$u\" -c ").append(Shell.quote(perUidCmd))
+                .append(" 2>/dev/null)\n")
+                .append("  M=$(printf '%s\\n' \"$R\" | sed -n 's/^mnt=//p' | head -n1)\n")
+                .append("  I=$(printf '%s\\n' \"$R\" | sed -n 's/^info=//p' | head -n1)\n")
+                .append("  SU=$(su \"$u\" -c ").append(Shell.quote(suProbe))
+                .append(" 2>/dev/null)\n")
+                .append("  echo \"uid=$u mnt=$M info=$I su=${SU:-none}\"\n")
+                .append("done\n");
+        return ""
+                + DetectCatalog.detectorUidScript(ctx)
+                + "[ -n \"$DET_UID\" ] || DET_UID=" + ctx.getApplicationInfo().uid + "\n"
+                + "echo \"target_uid=$DET_UID target_pkg=$DET_PKG target_count=$DET_COUNT\"\n"
+                + "echo '@@ROOT_EFFECT'\n"
+                + body
+                + "echo '@@APP_EFFECT'\n"
+                + "su \"$DET_UID\" -c " + Shell.quote(inner) + " 2>/dev/null || true\n"
+                + multi;
+    }
+
+    private static String effectValue(String text, String key) {
+        if (text == null || text.isEmpty()) return "";
+        for (String line : text.split("\\n")) {
+            if (line.startsWith(key + "=")) return line.substring(key.length() + 1).trim();
+        }
+        return "";
+    }
+
+    /** Extract `key=value` from a single space-separated token line. */
+    private static String tokenValue(String line, String key) {
+        if (line == null) return "";
+        String[] parts = line.trim().split("\\s+");
+        for (String p : parts) {
+            if (p.startsWith(key + "=")) return p.substring(key.length() + 1).trim();
+        }
+        return "";
+    }
+
+    private String statusScript() {
         return ""
                 + "echo '@@MODS'; ls -1 /data/adb/modules 2>/dev/null\n"
+                + "echo '@@MODULE_IDS'\n"
+                + "for f in /data/adb/modules/*/module.prop; do [ -f \"$f\" ] && sed -n 's/^id=//p' \"$f\" | head -n1; done\n"
                 + "echo '@@FUSE_APP'; [ -d /data/user/0/io.github.xiaotong6666.fusehide ] && echo 1 || echo 0\n"
                 + "echo '@@FUSE_COUNT'\n"
                 + "F=/data/user/0/io.github.xiaotong6666.fusehide/shared_prefs/hide_config.xml\n"
@@ -603,12 +1304,20 @@ final class HideManager {
                 + "D=\"$DIR\"\n"
                 + "if [ -n \"$D\" ] && [ -f \"$D/config.json\" ]; then\n"
                 + "  C=0\n"
-                + "  for p in " + DetectCatalog.packageListShell() + " " + DetectCatalog.hideManagerListShell() + "; do\n"
+                + "  for p in " + DetectCatalog.packageListShell(ctx) + " " + DetectCatalog.hideManagerListShell() + "; do\n"
                 + "    grep -q \"\\\"$p\\\"\" \"$D/config.json\" && C=$((C+1))\n"
                 + "  done\n"
                 + "  echo \"$C\"\n"
                 + "else echo 0; fi\n"
-                + "echo '@@TS_COUNT'; if [ -f /data/adb/t_store_c/target.txt ]; then grep -c 'A$' /data/adb/t_store_c/target.txt 2>/dev/null || true; else echo 0; fi\n"
+                + "echo '@@TS_COUNT'\n"
+                + "if [ -f /data/adb/t_store_c/target.txt ]; then\n"
+                + "  C=0\n"
+                + "  for p in " + DetectCatalog.packageListShell(ctx) + "; do\n"
+                + "    case \"$p\" in com.maple.detect) Sfx='!' ;; *) Sfx='A' ;; esac\n"
+                + "    grep -qx \"${p}${Sfx}\" /data/adb/t_store_c/target.txt && C=$((C+1))\n"
+                + "  done\n"
+                + "  echo \"$C\"\n"
+                + "else echo 0; fi\n"
                 + "echo '@@ZYGISK'\n"
                 + "for p in /data/adb/modules/zygisksu/bin/zygiskd /data/adb/ksu/bin/znctl /data/adb/apatch/bin/znctl; do [ -x \"$p\" ] && echo \"$p\" && break; done\n"
                 + "echo '@@SELHIDE'\n"
@@ -639,6 +1348,182 @@ final class HideManager {
                 + "echo '@@DENYLIST'\n"
                 + "MG=$(command -v magisk 2>/dev/null); [ -z \"$MG\" ] && [ -x /data/adb/magisk/magisk ] && MG=/data/adb/magisk/magisk\n"
                 + "if [ -n \"$MG\" ]; then \"$MG\" --denylist ls 2>/dev/null | grep -c .; else echo 0; fi\n"
-                + "echo '@@KEYMINT'; [ -d /data/adb/modules/oh_my_keymint ] && echo 1\n";
+                + "echo '@@KEYMINT'\n"
+                + "[ -d /data/adb/modules/oh_my_keymint ] && echo present=1\n"
+                // Directory presence is not proof: read back the props applyKeymint() writes.
+                + "echo \"locked=$(getprop ro.boot.flash.locked 2>/dev/null)\"\n"
+                + "echo \"verified=$(getprop ro.boot.verifiedbootstate 2>/dev/null)\"\n"
+                + "echo \"vbmeta=$(getprop ro.boot.vbmeta.device_state 2>/dev/null)\"\n"
+                // Ommega/RKA local status gate. App never contacts the relay: online state and
+                // attestation facts must already be written locally by the module; otherwise
+                // they stay unknown instead of turning green.
+                + "echo '@@OMMEGA'\n"
+                + ommegaStatusScript();
+    }
+
+    /**
+     * Single source for the Ommega local gate. Used by both statusScript() (UI/CheckPage) and
+     * applyOmmega() (one-click validation), so the two can never drift apart. No token value is
+     * ever emitted; the App never contacts the relay.
+     */
+    private String ommegaStatusScript() {
+        return ""
+                + "C=/data/adb/ommega/ommegadata/config\n"
+                + "REAL=$(readlink -f \"$C\" 2>/dev/null)\n"
+                + "echo \"path=$C\"\n"
+                + "echo \"real=$REAL\"\n"
+                + "if [ -f \"$C\" ]; then\n"
+                + "  echo present=1\n"
+                // The ommegadata symlink must resolve into /data/misc/keystore/ommega; the same
+                // filename directly under /data/adb/ommega/config is deliberately ignored.
+                + "  case \"$REAL\" in /data/misc/keystore/ommega/*) echo realok=1 ;; *) echo realok=0 ;; esac\n"
+                + "  echo \"remote=$(sed -n 's/^[[:space:]]*remote[[:space:]]*[:=][[:space:]]*\\([A-Za-z0-9]*\\).*/\\1/p' \"$C\" | head -n1)\"\n"
+                + "  echo \"device_id=$(sed -n 's/^[[:space:]]*device_id[[:space:]]*[:=][[:space:]]*\\([A-Za-z0-9._-][A-Za-z0-9._-]*\\).*/\\1/p' \"$C\" | head -n1)\"\n"
+                + "  grep -Eq '^[[:space:]]*url[[:space:]]*[:=][[:space:]]*[^[:space:]#]' \"$C\" && echo urlset=1 || echo urlset=0\n"
+                // Never print the token itself, only whether it is present.
+                + "  grep -Eq '^[[:space:]]*token[[:space:]]*[:=][[:space:]]*[^[:space:]#]' \"$C\" && echo tokenset=1 || echo tokenset=0\n"
+                + "  grep -Eqi '^[[:space:]]*tls_insecure[[:space:]]*[:=][[:space:]]*(true|1|on)' \"$C\" && echo tls_insecure=1 || echo tls_insecure=0\n"
+                // Read the freshest status file. An old file earlier in the list must not win and
+                // feed stale chain facts into a green verdict.
+                + "  S=''\n"
+                + "  for s in /data/adb/ommega/status /data/adb/ommega/ommegadata/status /data/misc/keystore/ommega/status; do\n"
+                + "    [ -f \"$s\" ] || continue\n"
+                + "    [ -n \"$S\" ] && [ ! \"$s\" -nt \"$S\" ] && continue\n"
+                + "    S=\"$s\"\n"
+                + "  done\n"
+                + "  if [ -n \"$S\" ]; then\n"
+                + "    echo \"status=$S\"\n"
+                // Line-start anchors: `last_online=1` or a comment saying "root Google" must not
+                // be mistaken for a live B end / Google root. `challenge=not_bound` is rejected too.
+                + "    if grep -Eqi '^[[:space:]]*online[[:space:]]*[:=][[:space:]]*(1|true|yes)' \"$S\"; then echo online=1; else echo online=0; fi\n"
+                + "    if grep -Eqi '^[[:space:]]*[^#]*securityLevel.*(TrustedEnvironment|StrongBox)' \"$S\"; then echo level=1; fi\n"
+                + "    if grep -Eqi '^[[:space:]]*root[[:space:]]*[:=][[:space:]]*Google' \"$S\"; then echo root=1; fi\n"
+                + "    if grep -Eqi '^[[:space:]]*revoked[[:space:]]*[:=][[:space:]]*(0|false|no|none)[[:space:]]*(#.*)?$' \"$S\"; then echo revokedok=1; fi\n"
+                + "    if grep -Eqi '^[[:space:]]*challenge[[:space:]]*[:=][[:space:]]*(bound|match|ok|verified|1|true)' \"$S\" "
+                + "&& ! grep -Eqi '^[[:space:]]*challenge.*(not_|unbound|false|mismatch)' \"$S\"; then echo challenge=1; fi\n"
+                + "  fi\n"
+                + "else\n"
+                + "  echo present=0\n"
+                + "fi\n";
+    }
+
+    private static final String HIDE_PREFS = "qingcheng_hide";
+    private static final String PENDING_REBOOT = "hide_pending_reboot";
+    private static final String PENDING_FEATURES = "hide_pending_features";
+    private static final String FEATURE_EFFECT_DELIMITER = ",";
+
+    /** Set only after a successful write; a failed toggle must not promise a reboot will fix it. */
+    static boolean pendingReboot(Context c) {
+        if (c == null) return false;
+        return c.getSharedPreferences(HIDE_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PENDING_REBOOT, false)
+                || !pendingFeatures(c).isEmpty();
+    }
+
+    /** Per-feature pending bits: one feature becoming effective must not clear the others. */
+    static java.util.Set<String> pendingFeatures(Context c) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<String>();
+        if (c == null) return out;
+        String raw = c.getSharedPreferences(HIDE_PREFS, Context.MODE_PRIVATE)
+                .getString(PENDING_FEATURES, "");
+        if (raw == null || raw.isEmpty()) return out;
+        for (String part : raw.split(FEATURE_EFFECT_DELIMITER)) {
+            if (!part.isEmpty()) out.add(part);
+        }
+        return out;
+    }
+
+    static void addPendingFeature(Context c, String feature) {
+        if (c == null || feature == null || feature.isEmpty()) return;
+        java.util.Set<String> features = pendingFeatures(c);
+        features.add(feature);
+        savePendingFeatures(c, features);
+    }
+
+    static void removePendingFeature(Context c, String feature) {
+        if (c == null || feature == null || feature.isEmpty()) return;
+        java.util.Set<String> features = pendingFeatures(c);
+        features.remove(feature);
+        savePendingFeatures(c, features);
+    }
+
+    private static void savePendingFeatures(Context c, java.util.Set<String> features) {
+        StringBuilder raw = new StringBuilder();
+        for (String f : features) {
+            if (raw.length() > 0) raw.append(FEATURE_EFFECT_DELIMITER);
+            raw.append(f);
+        }
+        c.getSharedPreferences(HIDE_PREFS, Context.MODE_PRIVATE).edit()
+                .putString(PENDING_FEATURES, raw.toString())
+                .putBoolean(PENDING_REBOOT, !features.isEmpty()).commit();
+    }
+
+    static void setPendingReboot(Context c, boolean pending) {
+        if (c == null) return;
+        c.getSharedPreferences(HIDE_PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(PENDING_REBOOT, pending).commit();
+        if (!pending) savePendingFeatures(c, new java.util.LinkedHashSet<String>());
+    }
+
+    /**
+     * At least one hide feature must be configured, and every configured feature must have real
+     * detection-view evidence. An empty configuration must not render a green check.
+     */
+    static boolean allEffective(Status s) {
+        if (s == null || !s.available) return false;
+        boolean anyConfigured = s.selinuxHide || s.mountHide || s.kernelUmount || s.apatchHide
+                || s.fpHide || s.fpUmount || s.fpPathHide || s.fpSpoof || s.hmaEffective;
+        if (!anyConfigured) return false;
+        if (s.selinuxHide && !s.selinuxHideEffective) return false;
+        if (s.mountHide && !s.mountHideEffective) return false;
+        if (s.kernelUmount && !s.kernelUmountEffective) return false;
+        if (s.apatchHide && !s.apatchHideEffective) return false;
+        if (s.fpHide && !s.fpHideEffective) return false;
+        if (s.fpUmount && !s.fpUmountEffective) return false;
+        if (s.fpPathHide && !s.fpPathHideEffective) return false;
+        return true;
+    }
+
+    /**
+     * Shared pending verdict: an enabled feature without detection-view evidence keeps the
+     * pending-reboot state alive. Used by both SettingsPage (in-memory toggles) and MainActivity
+     * (persisted per-feature bits after a reboot recheck).
+     */
+    static boolean stillPendingReboot(java.util.Map<String, Boolean> effectState,
+                                      java.util.Set<String> enabledFeatures) {
+        if (enabledFeatures == null || effectState == null) return false;
+        for (String f : enabledFeatures) {
+            if (!Boolean.TRUE.equals(effectState.get(f))) return true;
+        }
+        return false;
+    }
+
+    /** @return the effective field key for a config feature, or null when it has no probe. */
+    static String effectKeyForFeature(String feature) {
+        if (feature == null) return null;
+        if ("fp_spoof".equals(feature)) return "fpSpoofEffective";
+        if ("selinux_hide".equals(feature)) return "selinuxHideEffective";
+        if ("mount_hide".equals(feature)) return "mountHideEffective";
+        if ("kernel_umount".equals(feature)) return "kernelUmountEffective";
+        if ("apatch_hide".equals(feature)) return "apatchHideEffective";
+        if ("fp_hide".equals(feature)) return "fpHideEffective";
+        if ("fp_umount".equals(feature)) return "fpUmountEffective";
+        if ("fp_pathhide".equals(feature)) return "fpPathHideEffective";
+        return null;
+    }
+
+    static boolean featureEffective(Status s, String feature) {
+        if (s == null || !s.available) return false;
+        String key = effectKeyForFeature(feature);
+        if (key == null) return false;
+        if ("fpSpoofEffective".equals(key)) return s.fpSpoofEffective;
+        if ("selinuxHideEffective".equals(key)) return s.selinuxHideEffective;
+        if ("mountHideEffective".equals(key)) return s.mountHideEffective;
+        if ("kernelUmountEffective".equals(key)) return s.kernelUmountEffective;
+        if ("apatchHideEffective".equals(key)) return s.apatchHideEffective;
+        if ("fpHideEffective".equals(key)) return s.fpHideEffective;
+        if ("fpUmountEffective".equals(key)) return s.fpUmountEffective;
+        if ("fpPathHideEffective".equals(key)) return s.fpPathHideEffective;
+        return false;
     }
 }

@@ -39,6 +39,9 @@ public class MainActivity extends Activity {
     private static final int REQ_ICON = 4102;
     private static final int REQ_BOOT = 4103;
 
+    /** Official Ommega Releases page. Never bundled in the cloud repo or fetched by the App. */
+    static final String OMMEGA_RELEASES = "https://github.com/jiyin004-jpg/ommega/releases";
+
     interface Page {
         View build();
 
@@ -83,6 +86,7 @@ public class MainActivity extends Activity {
     private BootCallback bootCallback;
     private ImageCallback imageCallback;
     private boolean installingCloud;
+    private UpdateManager.Info pendingUpdate;
     private boolean fakeGate;
     private int unlockTaps;
     private long lastUnlockTap;
@@ -109,6 +113,10 @@ public class MainActivity extends Activity {
     private long detectGeneration;
     /** A confirmed jailbreak needs two consecutive failures before it drops to "未安装". */
     private int consecutiveLostRoot;
+    /** Pending-reboot rechecks are bounded: late mounts need a retry, but never a toast storm. */
+    private boolean hideRecheckDone;
+    private int hideRecheckAttempts;
+    private long lastHideRecheckAt;
 
     private static final String[] NAV_ICONS = new String[]{"◆", "▤", "◈", "⚙"};
     private static final String[] NAV_LABELS = new String[]{"面具", "模块", "功能", "设置"};
@@ -132,6 +140,7 @@ public class MainActivity extends Activity {
             reloadRoot();
             scheduleEarlyRecheck(); // alias hand-off may grant Root a moment after launch
             autoCheckUpdate(); // silent background check; only prompts when a newer release exists
+            recheckPendingHide(); // verify the previous marker write against the detection view
         }
     }
 
@@ -156,6 +165,17 @@ public class MainActivity extends Activity {
         // safety net for tools that grant Root without emitting any signal.
         if (!stealth && (rootInfo == null || !rootInfo.granted
                 || System.currentTimeMillis() - lastRootDetectAt > 60_000L)) reloadRoot();
+        // Returning from the install-permission screen must resume the pending download;
+        // otherwise granting permission leaves the update stuck at the dialog.
+        if (!stealth && !hideRecheckDone && HideManager.pendingReboot(this)
+                && rootInfo != null && rootInfo.granted) recheckPendingHide();
+        if (!stealth && pendingUpdate != null
+                && (android.os.Build.VERSION.SDK_INT < 26
+                    || getPackageManager().canRequestPackageInstalls())) {
+            UpdateManager.Info pending = pendingUpdate;
+            pendingUpdate = null;
+            startUpdateDownload(pending);
+        }
     }
 
     @Override
@@ -369,6 +389,11 @@ public class MainActivity extends Activity {
                         }
                         applyDetectedMode(info);
                         refreshVisible();
+                        // Root may arrive after onResume (stealth unlock, escalation broadcast).
+                        // Re-arm the pending-hide recheck here so the stealth gate can't swallow it.
+                        if (info.granted && HideManager.pendingReboot(MainActivity.this)) {
+                            recheckPendingHide();
+                        }
                         if (rootPending) {
                             rootPending = false;
                             reloadRoot(); // a signal arrived while the previous su was running
@@ -1007,6 +1032,135 @@ public class MainActivity extends Activity {
         trackAndShow(d);
     }
 
+    /**
+     * Opens the official Ommega Releases page in the browser. The App itself never downloads,
+     * installs, writes tokens or talks to a relay: the button is only a shortcut to the vendor's
+     * own download page so a first-time user does not have to hunt for the URL.
+     */
+    void openOmmegaReleases() {
+        final String url = OMMEGA_RELEASES;
+        copy(url); // always copy, so a failed browser jump still leaves a pasteable link
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            showText("哼，打不开浏览器", "自己复制这个地址到浏览器：\n" + url);
+        }
+    }
+
+    /**
+     * User-driven Ommega setup. The App ships NO url/token/device id — the user copies all three
+     * from their own self-deployed console. We only repair the local symlink, write those exact
+     * values, and re-read status through HideManager's single parser. No network, no boot edits.
+     */
+    void configureOmmegaDialog() {
+        if (!alive() || fakeGate || StealthManager.isStealth(this)) return;
+        if (root() == null || !root().granted) {
+            toast("哼，先给本小姐 Root 权限啊，笨蛋。");
+            return;
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(AppUi.dp(this, 18), AppUi.dp(this, 12),
+                AppUi.dp(this, 18), AppUi.dp(this, 8));
+        box.addView(AppUi.hint(this, "这三样都从你自己的 relay 控制台拿。可以先点『从剪切板填入』"
+                + "把控制台复制的三行导进来。App 不内置地址、不内置 token、不联网；点确定后本小姐只修软链、"
+                + "把值写进正确位置，再复查一遍。成功后会自动拷一份到剪切板当备份——token 会留在剪切板，"
+                + "用完记得清掉。"));
+
+        final EditText fUrl = new EditText(this);
+        fUrl.setSingleLine(true);
+        fUrl.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        fUrl.setHint("relay 地址  https://你的服务器");
+        box.addView(fUrl);
+
+        final EditText fToken = new EditText(this);
+        fToken.setSingleLine(true);
+        fToken.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        fToken.setHint("token（自己控制台生成，本页不回显）");
+        box.addView(fToken, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 6), 0, 0));
+
+        final EditText fDevice = new EditText(this);
+        fDevice.setSingleLine(true);
+        fDevice.setInputType(InputType.TYPE_CLASS_TEXT);
+        fDevice.setHint("设备号 device_id（B 端在线的那台）");
+        box.addView(fDevice, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 6), 0, 0));
+
+        LinearLayout clipRow = AppUi.row(this);
+        TextView paste = AppUi.smallAction(this, "哼，从剪切板填入", AppUi.ACCENT);
+        paste.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String text = clipboardText(MainActivity.this);
+                if (text.trim().isEmpty()) {
+                    toast("剪切板是空的，笨蛋。");
+                    return;
+                }
+                for (String line : text.split("\\r?\\n")) {
+                    String s = line.trim();
+                    if (s.regionMatches(true, 0, "url", 0, 3)) fUrl.setText(afterSep(s));
+                    else if (s.regionMatches(true, 0, "token", 0, 5)) fToken.setText(afterSep(s));
+                    else if (s.regionMatches(true, 0, "device_id", 0, 9)) fDevice.setText(afterSep(s));
+                    else if (s.regionMatches(true, 0, "device", 0, 6)) fDevice.setText(afterSep(s));
+                    else if (s.regionMatches(true, 0, "https://", 0, 8)
+                            || s.regionMatches(true, 0, "http://", 0, 7)) fUrl.setText(s);
+                }
+                toast("哼，能认出来的都帮你填好了。");
+            }
+        });
+        clipRow.addView(paste);
+        TextView cp = AppUi.smallAction(this, "哼，复制三项", AppUi.MUTED);
+        cp.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                copy("url: " + fUrl.getText().toString().trim()
+                        + "\ntoken: " + fToken.getText().toString().trim()
+                        + "\ndevice_id: " + fDevice.getText().toString().trim());
+            }
+        });
+        clipRow.addView(cp, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(this, 8), 0, 0, 0));
+        box.addView(clipRow, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(this, 8), 0, 0));
+
+        AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
+                .setTitle("哼，自动配置 Ommega（本地）")
+                .setView(new ScrollView(this) {{
+                    addView(box);
+                }})
+                .setNegativeButton("哼，算了", null)
+                .setPositiveButton("哼，写入并复查", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        final String u = fUrl.getText().toString().trim();
+                        final String t = fToken.getText().toString().trim();
+                        final String v = fDevice.getText().toString().trim();
+                        runBg(new Runnable() {
+                            @Override
+                            public void run() {
+                                final HideManager.StepResult r =
+                                        new HideManager(MainActivity.this).configureOmmega(u, t, v);
+                                post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (r.ok) {
+                                            copy("url: " + u + "\ntoken: " + t
+                                                    + "\ndevice_id: " + v);
+                                        }
+                                        showText(r.ok ? "哼，配置写好啦" : "哼，没配上，笨蛋", r.log);
+                                    }
+                                });
+                            }
+                        });
+                    }
+                }).create();
+        trackDialog(d);
+        d.show();
+    }
+
     void showDetectTargets() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -1117,6 +1271,56 @@ public class MainActivity extends Activity {
     // Update check (Gitee releases)
     // ------------------------------------------------------------------
 
+    /**
+     * After a reboot, re-run the hide self-check once and tell the truth: a marker on disk is not
+     * proof that the detector's view changed. No Root yet means we simply try again on resume.
+     */
+    private void recheckPendingHide() {
+        if (!HideManager.pendingReboot(this)) return;
+        // Bound retries: a late-mounting module may need one more pass, but do not nag forever.
+        if (hideRecheckAttempts >= 3
+                || System.currentTimeMillis() - lastHideRecheckAt < 30 * 60 * 1000L) {
+            hideRecheckDone = true;
+            return;
+        }
+        final RootManager.Info info = rootInfo;
+        if (info == null || !info.granted) return;
+        final java.util.Set<String> pending = HideManager.pendingFeatures(this);
+        hideRecheckDone = true;
+        hideRecheckAttempts++;
+        lastHideRecheckAt = System.currentTimeMillis();
+        runBg(new Runnable() {
+            @Override public void run() {
+                final HideManager.Status status = new HideManager(MainActivity.this).detect(info);
+                // Clear only features that now have real detection-view evidence. One feature
+                // becoming effective must not erase another feature's pending-reboot state.
+                java.util.Map<String, Boolean> effect = new java.util.HashMap<String, Boolean>();
+                java.util.Set<String> done = new java.util.LinkedHashSet<String>();
+                for (String feature : pending) {
+                    boolean ok = HideManager.featureEffective(status, feature);
+                    effect.put(feature, ok);
+                    if (ok) done.add(feature);
+                }
+                for (String feature : done) HideManager.removePendingFeature(MainActivity.this, feature);
+                // Reuse the same verdict as SettingsPage: still pending only when an enabled
+                // feature lacks detection-view evidence. Never clear on "any one went green".
+                final boolean stillPending = HideManager.stillPendingReboot(effect, pending);
+                if (!stillPending) HideManager.setPendingReboot(MainActivity.this, false);
+                post(new Runnable() {
+                    @Override public void run() {
+                        if (!alive()) return;
+                        // If a capability is still pending, allow a later resume to re-check once
+                        // more (bounded by hideRecheckAttempts / 30-minute interval).
+                        if (stillPending) hideRecheckDone = false;
+                        toast(stillPending
+                                ? "哼，上次隐藏配置还没全部生效，去设置页看看状态吧。"
+                                : "哼，上次隐藏配置这次真的生效了，笨蛋。");
+                    }
+                });
+            }
+        });
+    }
+
     /** Called once per launch; network work is off the UI thread and failures are silent. */
     void autoCheckUpdate() {
         runBg(new Runnable() {
@@ -1125,14 +1329,16 @@ public class MainActivity extends Activity {
                 try {
                     final UpdateManager.Info info = UpdateManager.check();
                     if (!UpdateManager.newer(info.version)) return;
-                    SharedPreferences sp = getSharedPreferences("qingcheng_update", MODE_PRIVATE);
+                    final SharedPreferences sp = getSharedPreferences("qingcheng_update", MODE_PRIVATE);
                     long last = sp.getLong(info.version, 0L);
                     if (System.currentTimeMillis() - last < 24L * 60 * 60 * 1000) return;
-                    sp.edit().putLong(info.version, System.currentTimeMillis()).apply();
                     post(new Runnable() {
                         @Override
                         public void run() {
                             if (alive() && !StealthManager.isStealth(MainActivity.this)) {
+                                // Only consume the 24h marker once the prompt is actually shown;
+                                // a stealth/ending session must not silently burn the reminder.
+                                sp.edit().putLong(info.version, System.currentTimeMillis()).apply();
                                 UpdateManager.prompt(MainActivity.this, info);
                             }
                         }
@@ -1147,10 +1353,16 @@ public class MainActivity extends Activity {
     void startUpdateDownload(final UpdateManager.Info info) {
         if (downloadingUpdate || StealthManager.isStealth(this)) return;
         if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            pendingUpdate = info; // resume automatically once the user returns with permission
             AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
                     .setTitle("哼，需要安装未知应用权限")
                     .setMessage("笨蛋，Android 8 及以上需要允许本应用安装 APK。请在设置里开启“允许安装未知应用”后重试。")
-                    .setNegativeButton("哼，算了", null)
+                    .setNegativeButton("哼，算了", new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, int which) {
+                            pendingUpdate = null;
+                        }
+                    })
                     .setPositiveButton("哼，去设置", new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface dialog, int which) {
@@ -1160,6 +1372,7 @@ public class MainActivity extends Activity {
                                 startActivity(i);
                             } catch (Exception e) {
                                 toast("笨蛋，打不开安装权限设置");
+                                pendingUpdate = null;
                             }
                         }
                     }).create();
@@ -1167,6 +1380,7 @@ public class MainActivity extends Activity {
             d.show();
             return;
         }
+        pendingUpdate = null;
         downloadingUpdate = true;
         final int token = updateCancelToken;
         final ProgressHandle ph = showUpdateProgress("下载更新", "正在连接 Gitee 发布页…");
@@ -1399,6 +1613,24 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             toast("笨蛋，复制失败了。");
         }
+    }
+
+    private static String clipboardText(Context c) {
+        try {
+            ClipboardManager cm = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipData cd = cm.getPrimaryClip();
+            if (cd == null || cd.getItemCount() == 0) return "";
+            return String.valueOf(cd.getItemAt(0).coerceToText(c));
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Accepts `key: value`, `key=value` or a bare value from a console copy/paste. */
+    private static String afterSep(String line) {
+        int p = line.indexOf(':');
+        if (p < 0) p = line.indexOf('=');
+        return p < 0 ? line.trim() : line.substring(p + 1).trim();
     }
 
     void openManager() {

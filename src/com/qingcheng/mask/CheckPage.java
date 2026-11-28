@@ -269,8 +269,9 @@ final class CheckPage implements MainActivity.Page {
             @Override
             public void run() {
                 RootManager.Info current = a.root();
+                // A self-check must not report a cached "granted" from minutes ago.
+                final RootManager.Info info = a.rootManager.detect();
                 final boolean fresh = current == null || !current.granted;
-                final RootManager.Info info = fresh ? a.rootManager.detect() : current;
                 final List<Item> result = evaluate(info);
                 final String text = buildReport(info, result);
                 final long now = System.currentTimeMillis();
@@ -284,7 +285,7 @@ final class CheckPage implements MainActivity.Page {
                         checking = false;
                         // A fresh detect here must feed the canonical mode state; otherwise the
                         // report can say "Root connected" while the mask still shows "未安装".
-                        if (fresh && info.granted) a.reloadRoot();
+                        if (info.granted) a.reloadRoot();
                         LogStore.add(a, "环境自查完成：" + count(result, OK) + " 正常 / "
                                 + count(result, WARN) + " 注意 / " + count(result, FAIL) + " 缺失");
                         render();
@@ -292,6 +293,11 @@ final class CheckPage implements MainActivity.Page {
                 });
             }
         });
+    }
+
+    private static int level(boolean configured, boolean effective) {
+        if (!configured) return WARN;
+        return effective ? OK : WARN;
     }
 
     private static int count(List<Item> list, int level) {
@@ -350,13 +356,18 @@ final class CheckPage implements MainActivity.Page {
                 boot.isEmpty() ? "未能读取启动属性"
                         : "locked=" + (locked.isEmpty() ? "?" : locked)
                         + " · verified=" + (verified.isEmpty() ? "?" : verified)
-                        + (unlocked ? "；建议配合 TrickyStore / KeyMint 隐藏" : "")));
+                        + (unlocked ? "；建议配合 TrickyStore / KeyMint 隐藏" : "")
+                        + "\n启动状态只伪装可见属性，硬件 Key Attestation / Play Integrity 无法伪造"));
 
         out.add(new Item("后端路径", info == null ? FAIL : (info.granted ? OK : WARN),
                 info == null ? "无" : "SU " + (info.suPath.isEmpty() ? "—" : info.suPath)
                         + "\nKSU " + (info.ksudPath.isEmpty() ? "—" : info.ksudPath)
                         + "\nAPatch " + (info.apdPath.isEmpty() ? "—" : info.apdPath)
-                        + "\nMagisk " + (info.magiskPath.isEmpty() ? "—" : info.magiskPath)));
+                        + "\nMagisk " + (info.magiskPath.isEmpty() ? "—" : info.magiskPath)
+                        + "\n自有内核 Root 探针：" + (info.ownKernelRoot ? "命中（ksud / apd）"
+                        : "未命中（ksud / apd 版本探针均未跑通）")
+                        + "\n管理器驱动本次 su：" + (info.hasKnownManager() ? "是"
+                        : "否" + (StealthManager.kernelInstalled(a) ? "；镜像标记已装" : ""))));
 
         int modules = info == null ? 0 : info.moduleCount;
         out.add(new Item("已安装模块", modules > 0 ? OK : WARN,
@@ -371,19 +382,49 @@ final class CheckPage implements MainActivity.Page {
                             : (hs.fuse.modulePresent ? WARN : FAIL), hs.fuse.detail));
             out.add(new Item("Zygisk Next", hs.zygisk.configured ? OK
                             : (hs.zygisk.modulePresent ? WARN : FAIL), hs.zygisk.detail));
-            out.add(new Item("HMA-OSS", hs.hma.configured ? OK
-                            : (hs.hma.modulePresent ? WARN : FAIL), hs.hma.detail));
+            out.add(new Item("HMA-OSS", !hs.hma.configured ? (hs.hma.modulePresent ? WARN : FAIL)
+                            : (hs.hmaEffective ? OK : WARN), hs.hma.detail));
             out.add(new Item("内核级隐藏", hs.kernel.configured ? OK : WARN, hs.kernel.detail));
-            out.add(new Item("KSU SELinux 隐藏", hs.selinuxHide ? OK : WARN, hs.selinuxHideDetail));
-            out.add(new Item("APatch/KP selinux_hide", hs.apatchHide ? OK : WARN, hs.apatchHideDetail));
-            out.add(new Item("FolkPatch Hide", hs.fpHide ? OK : WARN, hs.fpHideDetail));
-            out.add(new Item("FolkPatch Umount", hs.fpUmount ? OK : WARN, hs.fpUmountDetail));
-            out.add(new Item("路径隐藏", hs.fpPathHide ? OK : WARN, hs.fpPathHideDetail));
-            out.add(new Item("内核伪装", hs.fpSpoof ? OK : WARN, hs.fpSpoofDetail));
-            out.add(new Item("TrickyStore", hs.tricky.configured ? OK
-                            : (hs.tricky.modulePresent ? WARN : FAIL), hs.tricky.detail));
-            out.add(new Item("隐藏 BL", hs.keymint.configured ? OK
-                            : (hs.keymint.modulePresent ? WARN : FAIL), hs.keymint.detail));
+            out.add(new Item("KSU SELinux 隐藏", level(hs.selinuxHide, hs.selinuxHideEffective),
+                    hs.selinuxHideDetail));
+            out.add(new Item("KSU mount_hide", level(hs.mountHide, hs.mountHideEffective),
+                    hs.mountHideDetail));
+            out.add(new Item("KSU kernel_umount", level(hs.kernelUmount, hs.kernelUmountEffective),
+                    hs.kernelUmountDetail));
+            out.add(new Item("APatch/KP selinux_hide", level(hs.apatchHide, hs.apatchHideEffective),
+                    hs.apatchHideDetail));
+            out.add(new Item("FolkPatch Hide", level(hs.fpHide, hs.fpHideEffective), hs.fpHideDetail));
+            out.add(new Item("FolkPatch Umount", level(hs.fpUmount, hs.fpUmountEffective),
+                    hs.fpUmountDetail));
+            out.add(new Item("路径隐藏", level(hs.fpPathHide, hs.fpPathHideEffective),
+                    hs.fpPathHideDetail));
+            out.add(new Item("内核伪装", level(hs.fpSpoof, hs.fpSpoofEffective), hs.fpSpoofDetail));
+            // Never render a green verdict from a single lucky feature while others are still
+            // written-but-unverified. Every configured feature needs detection-view evidence.
+            out.add(new Item("检测视角对比", HideManager.allEffective(hs) ? OK : WARN,
+                    hs.effectDetail));
+            // Two keystore2 hooks running together is a hard conflict, not a yellow note. Put the
+            // reason in front of every affected row so the user cannot read a stale green.
+            String conflict = hs.ommegaConflict
+                    ? "【互斥告警】Ommega 与 TrickyStore / TEESimulator / oh_my_keymint 同开，"
+                    : "";
+            // On a proven RKA route the local key modules are intentionally absent; that is not a
+            // failure. Without proof, absence still means no keystore chain and stays a hard FAIL.
+            boolean rkaProven = hs.ommegaConfigured;
+            String rkaNote = rkaProven ? "本路线不需要（RKA 已实证） · " : "";
+            out.add(new Item("TrickyStore", hs.ommegaConflict ? FAIL
+                            : (hs.tricky.configured ? OK
+                            : (hs.tricky.modulePresent ? WARN : (rkaProven ? WARN : FAIL))),
+                    conflict + rkaNote + hs.tricky.detail));
+            out.add(new Item("隐藏 BL", hs.ommegaConflict ? FAIL
+                            : (hs.keymint.configured ? OK
+                            : (hs.keymint.modulePresent ? WARN : (rkaProven ? WARN : FAIL))),
+                    conflict + rkaNote + hs.keymint.detail));
+            // Optional tactical path: absence is not a failure, but an incomplete/present-but-
+            // unverified Ommega setup must never read as green.
+            out.add(new Item("远程 TEE 转发", hs.ommegaConflict ? FAIL
+                            : (hs.ommega.configured ? OK : WARN),
+                    conflict + hs.ommega.detail));
         }
 
         int targets = DetectCatalog.installedCount(a);
@@ -418,7 +459,21 @@ final class CheckPage implements MainActivity.Page {
         }
         sb.append("\n说明：倾城不内置提权漏洞；4 系使用 kpimg/kptools 通用内核注入，"
                 + "5/6 系使用 KSU 类 KMI 精确 LKM；DF / GhostLock 直接把 Root 交给倾城，"
-                + "本地 KSU / Magisk / APatch 场景由对应后端授权。\n");
+                + "本地 KSU / Magisk / APatch 场景由对应后端授权。\n"
+                + "本次改动能救：DenyList 覆盖（含自定义目标）、可见启动属性、"
+                + "密钥证书链（target 命中时）；并把「已生效」判定收紧为 Root 与真实检测 UID"
+                + " 双侧 /proc/mounts + /proc/self/mountinfo 都隐藏，避免假绿。\n"
+                + "本次改动救不了（仍是红）：春秋 MountScanProbeService / ZygoteProbeService /"
+                + " ReadFaultSourceService、Maple IsolatedRuntimeBaselineService 等"
+                + " Native / 内核痕迹层；maps、SUS mount、AVC、Kprobe hook、zygote 探针未移植，"
+                + "硬件 Key Attestation / Play Integrity 无法伪造。收紧判定只会把这些项从"
+                + "假绿打成真红，不会把它们变绿。\n"
+                + "5/6 系边界：mount_hide / selinux_hide 是内核态，对春秋 mountinfo / Maple policy"
+                + " oracle 有机会改善，但 feature check 返回 unsupported 会静默跳过（看内核 config）；"
+                + "SUSFS 未打包、KSU 自带 mount hide 不等于 SUSFS；KSU 管理器 APK 必须装且被 HMA 藏，"
+                + "会与「工作中」要求的「无已知管理器」冲突，状态可能停在寄生/越狱；"
+                + "KMI 不匹配回退 Boot 注入（日志标明回退）；zygote / read fault / isolated baseline /"
+                + " Play Integrity 两代都不解决。\n");
         return sb.toString();
     }
 

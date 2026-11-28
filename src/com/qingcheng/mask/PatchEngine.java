@@ -40,13 +40,20 @@ final class PatchEngine {
         }
     }
 
-    /** Result of the fail-closed "is this image already patched?" check. */
+    /**
+     * Result of the "is this image already patched?" pre-check.
+     * blocked = clear evidence of an existing patch (or a genuine read failure): stop.
+     * unknown = the checker cannot interpret this format: do NOT stop; the authoritative
+     *           injector (kptools -p / ksud) and output validation decide the outcome.
+     */
     static final class PatchCheck {
         final boolean blocked;
+        final boolean unknown;
         final String detail;
 
-        PatchCheck(boolean blocked, String detail) {
+        PatchCheck(boolean blocked, boolean unknown, String detail) {
             this.blocked = blocked;
+            this.unknown = unknown;
             this.detail = detail == null ? "" : detail;
         }
     }
@@ -105,70 +112,77 @@ final class PatchEngine {
     }
 
     /**
-     * Fail-closed check for an already-patched image. kptools unpack expands the compressed
-     * ramdisk, then both entry names and file contents are scanned. Any unpack error, missing
-     * ramdisk or IO exception blocks the patch instead of allowing a second injection.
+     * Three-outcome pre-check. Only CLEAR evidence stops the patch: exact markers, or kptools'
+     * authoritative patched=true. "The checker cannot read this format" is UNKNOWN and must not
+     * be disguised as "already patched" — that mistake blocked every stock image.
+     * The 4.x kptools route uses the same query as assets/patch/boot_patch.sh:62
+     * (kptools -i kernel -l); the KSU/ksud route never consults kptools here.
      */
-    static PatchCheck checkPatched(Context c, File image) {
+    static PatchCheck checkPatched(Context c, File image, String partition, boolean kptoolsRoute) {
+        if (image == null || !image.isFile()) return block("镜像不存在，无法确认是否已被修补");
+
+        // Exact contiguous byte markers only. Never substitute non-printable bytes with spaces:
+        // that made every large binary randomly contain "init.real" and blocked stock images.
+        String rawHit;
+        try {
+            rawHit = fileMark(image, "原始镜像");
+        } catch (IOException e) {
+            return block("读取镜像失败：" + e.getMessage());
+        }
+        if (rawHit != null) return patched(rawHit);
+
+        String magic = bootMagic(image);
+        if (!kptoolsRoute || "vendor_boot".equals(partition) || magic.startsWith("VNDRBOOT")) {
+            return new PatchCheck(false, true,
+                    "VNDRBOOT / KSU 路线：kptools 前置检查不适用，已跳过；"
+                            + "由 ksud 与输出 magic / SHA-256 校验兜底。");
+        }
+
         File kt = kptools(c);
         if (kt == null) return block("缺少 kptools 原生组件，无法确认镜像是否已被修补");
-        if (image == null || !image.isFile()) return block("镜像不存在，无法确认是否已被修补");
 
         File w = new File(workDir(c), "patchcheck");
         synchronized (WORK_LOCK) {
             try {
                 if (!w.isDirectory() && !w.mkdirs()) return block("无法创建镜像校验目录");
                 deleteContents(w);
-                File src = new File(w, "image.img");
-                copy(image, src);
+                copy(image, new File(w, "image.img"));
 
+                String kp = kt.getAbsolutePath();
                 Shell.Result r = Shell.execAt(
-                        new String[]{kt.getAbsolutePath(), "unpack", "image.img"}, w, 180000L);
+                        new String[]{kp, "unpack", "image.img"}, w, 180000L);
                 logCheck(r);
-                if (!r.ok()) return block("镜像解包失败，无法确认是否已被 Root 方案修补；已阻断继续修补。");
+                if (!r.ok()) return new PatchCheck(false, true,
+                        "kptools unpack 未成功（工具能力不足或镜像格式不同），不阻断；"
+                                + "以 kptools -p 的实际注入结果与输出校验为准。");
 
-                String hit = fileMark(new File(w, "kernel"), "kernel");
+                File kernel = new File(w, "kernel");
+                if (!kernel.isFile() || kernel.length() == 0) return new PatchCheck(false, true,
+                        "解包后未得到 kernel（init_boot / 特殊格式），不阻断；由注入器自行判定。");
+
+                String hit = fileMark(kernel, "kernel");
                 if (hit != null) return patched(hit);
 
-                File ramdisk = new File(w, "ramdisk");
-                if (ramdisk.isDirectory()) {
-                    hit = treeMark(ramdisk, ramdisk);
-                    if (hit != null) return patched(hit);
-                } else {
-                    // kptools versions differ: some leave ramdisk.cpio / ramdisk.cpio.gz instead
-                    // of an expanded directory. Scan those before giving up.
-                    File[] files = w.listFiles();
-                    if (files != null) {
-                        for (File f : files) {
-                            if (!f.isFile()) continue;
-                            String n = f.getName().toLowerCase(Locale.ROOT);
-                            if (!n.contains("ramdisk")) continue;
-                            hit = fileMark(f, f.getName());
-                            if (hit != null) return patched(hit);
-                        }
-                    }
-                    // No expanded ramdisk at all: fall back to the raw image, then fail closed.
-                    hit = fileMark(src, "image");
-                    if (hit != null) return patched(hit);
-                    return block("解包后未找到 ramdisk 内容，无法确认镜像是否已被修补；已阻断继续修补。");
-                }
-
-                // Extra safety: a stock image can still carry an uncompressed marker.
-                hit = fileMark(src, "image");
-                if (hit != null) return patched(hit);
-                return new PatchCheck(false, "已解包扫描 kernel / ramdisk，未发现已修补标记");
+                r = Shell.execAt(new String[]{kp, "-i", "kernel", "-l"}, w, 60000L);
+                String state = r.out == null ? "" : r.out.toLowerCase(Locale.ROOT);
+                if (state.contains("patched=true")) return patched("kptools -l 报告 patched=true");
+                if (!state.contains("patched=false")) return new PatchCheck(false, true,
+                        "kptools -l 未返回明确的 patched 状态，不阻断；以注入结果与输出校验为准。");
+                return new PatchCheck(false, false,
+                        "kptools -i kernel -l 报告 patched=false，未发现已修补标记");
             } catch (Exception e) {
+                // A genuine read/IO failure is still a hard stop; an unsupported format is not.
                 return block("镜像校验异常：" + e.getMessage());
             }
         }
     }
 
     private static PatchCheck block(String detail) {
-        return new PatchCheck(true, detail);
+        return new PatchCheck(true, false, detail);
     }
 
     private static PatchCheck patched(String hit) {
-        return new PatchCheck(true, "该镜像已被 Root 方案修补（" + hit
+        return new PatchCheck(true, false, "该镜像已被 Root 方案修补（" + hit
                 + "），拒绝叠加以免无法开机。请改用对应机型的 stock 镜像。");
     }
 
@@ -221,28 +235,53 @@ final class PatchEngine {
         return null;
     }
 
-    /** Scan printable windows of a file; binary/compressed payloads cannot hide a plain marker. */
+    /**
+     * Exact ASCII byte search. Replacing non-printable bytes with spaces made ANY large binary
+     * randomly contain short marks such as "init.real" and blocked every stock image. Only a
+     * contiguous raw byte sequence counts as evidence now, with overlap across read boundaries.
+     */
     private static String fileMark(File f, String label) throws IOException {
         if (f == null || !f.isFile() || f.length() == 0) return null;
+        byte[][] marks = new byte[PATCH_MARKS.length][];
+        int overlap = 0;
+        for (int i = 0; i < PATCH_MARKS.length; i++) {
+            marks[i] = PATCH_MARKS[i].getBytes("US-ASCII");
+            overlap = Math.max(overlap, marks[i].length - 1);
+        }
         InputStream is = new FileInputStream(f);
         try {
             byte[] buf = new byte[65536];
-            StringBuilder sb = new StringBuilder();
+            byte[] carry = new byte[overlap];
+            int carryLen = 0;
             int n;
             while ((n = is.read(buf)) > 0) {
-                for (int i = 0; i < n; i++) {
-                    byte b = buf[i];
-                    sb.append(b >= 32 && b < 127 ? (char) b : ' ');
+                byte[] window = new byte[carryLen + n];
+                System.arraycopy(carry, 0, window, 0, carryLen);
+                System.arraycopy(buf, 0, window, carryLen, n);
+                for (int i = 0; i < marks.length; i++) {
+                    if (indexOf(window, marks[i]) >= 0) {
+                        return label + " 含 " + PATCH_MARKS[i] + " 标记";
+                    }
                 }
-                for (String mark : PATCH_MARKS) {
-                    if (sb.indexOf(mark) >= 0) return label + " 含 " + mark + " 标记";
-                }
-                if (sb.length() > (1 << 16)) sb.delete(0, sb.length() - (1 << 16));
+                carryLen = Math.min(overlap, window.length);
+                System.arraycopy(window, window.length - carryLen, carry, 0, carryLen);
             }
         } finally {
             is.close();
         }
         return null;
+    }
+
+    private static int indexOf(byte[] haystack, byte[] needle) {
+        outer:
+        for (int i = 0; i <= haystack.length - needle.length; i++) {
+            if (haystack[i] != needle[0]) continue;
+            for (int j = 1; j < needle.length; j++) {
+                if (haystack[i + j] != needle[j]) continue outer;
+            }
+            return i;
+        }
+        return -1;
     }
 
     static boolean validSuperkey(String s) {
@@ -298,6 +337,11 @@ final class PatchEngine {
         File kt = kptools(c);
         if (kt == null) return new ImageInfo(false, false, "缺少 kptools 原生组件（需要 arm64 设备）");
         if (image == null || !image.exists()) return new ImageInfo(false, false, "镜像不存在");
+        if (bootMagic(image).startsWith("VNDRBOOT")) {
+            return new ImageInfo(false, false,
+                    "镜像为 VNDRBOOT（vendor_boot）；kptools 不认该 magic，已跳过它的探测。"
+                            + "该分区请走 ksud ramdisk 注入路线。");
+        }
         StringBuilder log = new StringBuilder();
         synchronized (WORK_LOCK) {
         File w = new File(workDir(c), "probe");
@@ -340,11 +384,17 @@ final class PatchEngine {
         if (partition == null || partition.trim().isEmpty())
             return new Result(false, "未确认目标分区，禁止修补（请选择 boot / init_boot / vendor_boot）", null);
         String part = partition.trim();
+        if ("vendor_boot".equals(part)) {
+            return new Result(false,
+                    "vendor_boot 使用 VNDRBOOT 魔数，kptools 内核注入不适用；"
+                            + "请改用 KSU / ksud ramdisk 注入路线，不要让它误判为已修补。", null);
+        }
 
         StringBuilder log = new StringBuilder();
-        PatchCheck check = checkPatched(c, image);
+        PatchCheck check = checkPatched(c, image, part, true);
         if (check.blocked) return new Result(false, check.detail, null);
-        log.append("[校验] ").append(check.detail).append('\n');
+        log.append("[校验] ").append(check.unknown ? "[工具不适用，非阻断] " : "")
+                .append(check.detail).append('\n');
         synchronized (WORK_LOCK) {
         File w = workDir(c);
         String kp = kt.getAbsolutePath();
@@ -387,14 +437,21 @@ final class PatchEngine {
 
             log.append("$ kptools repack boot.img\n");
             r = Shell.execAt(new String[]{kp, "repack", "boot.img"}, w, 180000L);
-            log.append(r.out).append('\n');
+            log.append("[exit=").append(r.code).append("]\n").append(r.out).append('\n');
+            if (!r.ok()) return fail(log, "kptools 重打包失败（exit=" + r.code + "），已阻断刷入");
             File patched = new File(w, "new-boot.img");
-            if (!patched.exists()) return fail(log, "重打包失败：未生成 new-boot.img");
+            if (!patched.isFile() || !patched.exists()) {
+                return fail(log, "重打包失败：未生成 new-boot.img");
+            }
 
             File outDir = c.getExternalFilesDir(null);
             if (outDir == null) outDir = c.getFilesDir();
             File out = new File(outDir, "qingcheng_patched_" + part + ".img");
             copy(patched, out);
+            if (!writeBinding(out, image, part)) {
+                out.delete();
+                return fail(log, "修补镜像无法写入分区绑定，已删除半成品，禁止刷入");
+            }
             log.append("\n[完成] 专属内核补丁：").append(out.getAbsolutePath()).append('\n');
             log.append("目标分区：").append(part).append("（必须刷回同一分区）\n");
             log.append("kptools 运行时解析符号，通用内核注入适配 3.18-6.18；4 系全版本 LKM【加强版】非 insmod .ko。\n");
@@ -423,7 +480,7 @@ final class PatchEngine {
         Result r = patchBoot(c, image, DEFAULT_SUPERKEY,
                 image == null ? "image" : image.getName(), partition);
         log.append(r.log == null ? "" : r.log).append('\n');
-        if (!r.ok || !validPatchedImage(image, r.output, log)) {
+        if (!r.ok || !validPatchedImage(image, r.output, partition, log)) {
             return fail(log, "4 系 LKM【加强版】未生成有效镜像，请查看上方日志。");
         }
         return new Result(true, log.toString(), r.output);
@@ -465,7 +522,7 @@ final class PatchEngine {
                     image == null ? "image" : image.getName(), partition);
         }
         log.append(r.log == null ? "" : r.log).append('\n');
-        if (!r.ok || !validPatchedImage(image, r.output, log)) {
+        if (!r.ok || !validPatchedImage(image, r.output, partition, log)) {
             return fail(log, "KSU 类 LKM【增强综合版】未生成有效镜像，请查看上方注入器日志。");
         }
         log.append("[完成] 请刷回源分区 ").append(partition)
@@ -509,10 +566,15 @@ final class PatchEngine {
         }
     }
 
-    /** Reject truncated/foreign output: magic, minimum size, rough source-size ratio and SHA-256. */
-    static boolean validPatchedImage(File src, File out, StringBuilder log) {
+    /** Reject truncated/foreign output: partition-bound magic, size, ratio and SHA-256. */
+    static boolean validPatchedImage(File src, File out, String partition, StringBuilder log) {
         if (out == null || !out.isFile()) {
             log.append("\n[失败] 修补未生成镜像文件。\n");
+            return false;
+        }
+        if (!("boot".equals(partition) || "init_boot".equals(partition)
+                || "vendor_boot".equals(partition))) {
+            log.append("\n[失败] 目标分区未确认，已阻断输出校验。\n");
             return false;
         }
         if (out.length() < 1024 * 1024L) {
@@ -527,9 +589,13 @@ final class PatchEngine {
             return false;
         }
         String magic = bootMagic(out);
-        if (!(magic.startsWith("ANDROID!") || magic.startsWith("VNDRBOOT"))) {
-            log.append("\n[失败] 输出文件魔数无效（")
-                    .append(magic.isEmpty() ? "空" : magic).append("），已阻断，禁止刷入。\n");
+        String expected = "vendor_boot".equals(partition) ? "VNDRBOOT" : "ANDROID!";
+        if (!magic.startsWith(expected)) {
+            log.append("\n[失败] 输出文件魔数（")
+                    .append(magic.isEmpty() ? "空" : magic)
+                    .append("）与目标分区 ").append(partition)
+                    .append(" 要求的 ").append(expected)
+                    .append(" 不一致，已阻断，禁止刷入。\n");
             return false;
         }
         String hash = sha256(out);
@@ -537,10 +603,118 @@ final class PatchEngine {
             log.append("\n[失败] 无法计算输出镜像 SHA-256，已阻断刷入。\n");
             return false;
         }
+        // A "successful" injector that merely copied the source must not be reported as patched:
+        // flashing an unchanged boot would leave Root absent while the UI claims "工作中".
+        if (src != null && src.isFile()) {
+            String sourceHash = sha256(src);
+            if (!sourceHash.isEmpty() && sourceHash.equals(hash)) {
+                log.append("\n[失败] 输出镜像与源镜像 SHA-256 相同，注入器未实际改动镜像，"
+                        + "已阻断刷入。\n");
+                return false;
+            }
+        }
         log.append("[校验] 镜像魔数 ").append(magic).append("，大小 ")
                 .append(out.length()).append(" 字节\n");
         log.append("[校验] SHA-256 ").append(hash).append('\n');
         return true;
+    }
+
+    private static final String BINDING_SUFFIX = ".qc-binding";
+
+    /** boot / init_boot carry ANDROID!; only vendor_boot carries VNDRBOOT. */
+    static boolean magicMatchesPartition(File image, String partition) {
+        String magic = bootMagic(image);
+        if ("vendor_boot".equals(partition)) return magic.startsWith("VNDRBOOT");
+        if ("boot".equals(partition) || "init_boot".equals(partition)) {
+            return magic.startsWith("ANDROID!");
+        }
+        return false;
+    }
+
+    /**
+     * Bind a generated image to its partition and content hash. Failure is fatal: an image with
+     * no binding cannot prove which partition it belongs to (boot/init_boot share ANDROID!), so
+     * it must never reach the flash path.
+     */
+    static boolean writeBinding(File image, File source, String partition) {
+        if (image == null || !image.isFile() || !magicMatchesPartition(image, partition)) return false;
+        File f = new File(image.getAbsolutePath() + BINDING_SUFFIX);
+        StringBuilder text = new StringBuilder();
+        text.append("partition=").append(partition).append('\n');
+        text.append("image_sha256=").append(sha256(image)).append('\n');
+        text.append("source_sha256=").append(source == null ? "" : sha256(source)).append('\n');
+        File tmp = new File(f.getAbsolutePath() + ".tmp");
+        try {
+            FileOutputStream out = new FileOutputStream(tmp);
+            try {
+                out.write(text.toString().getBytes("UTF-8"));
+                out.flush();
+            } finally {
+                out.close();
+            }
+            if (!tmp.renameTo(f)) return false;
+            return f.isFile() && f.length() > 0;
+        } catch (Exception e) {
+            tmp.delete();
+            return false;
+        }
+    }
+
+    /** @return null only when the binding exists and agrees; missing/corrupt binding is a hard error. */
+    static String bindingError(File image, String partition) {
+        if (image == null) return "镜像不存在";
+        File f = new File(image.getAbsolutePath() + BINDING_SUFFIX);
+        if (!f.isFile() || f.length() == 0) {
+            return "镜像缺少倾城修补绑定，无法确认目标分区（boot / init_boot 魔数相同），"
+                    + "禁止刷入；外部镜像请用 fastboot 自行刷写。";
+        }
+        String boundPart = "";
+        String boundHash = "";
+        try {
+            BufferedReader br = new BufferedReader(
+                    new InputStreamReader(new FileInputStream(f), "UTF-8"));
+            try {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (line.startsWith("partition=")) boundPart = line.substring(10).trim();
+                    else if (line.startsWith("image_sha256=")) {
+                        boundHash = line.substring(13).trim();
+                    }
+                }
+            } finally {
+                br.close();
+            }
+        } catch (Exception e) {
+            return "读取修补绑定失败：" + e.getMessage();
+        }
+        if (boundPart.isEmpty()) return "修补绑定文件损坏，禁止刷入";
+        if (!boundPart.equals(partition)) {
+            return "该镜像修补时绑定分区 " + boundPart + "，当前选择的是 " + partition
+                    + "，禁止刷到别的分区。";
+        }
+        if (boundHash.isEmpty()) return "修补绑定缺少镜像 SHA-256，禁止刷入";
+        if (!boundHash.equals(sha256(image))) {
+            return "镜像内容与修补时不一致（SHA-256 变化），禁止刷入。";
+        }
+        return null;
+    }
+
+    /** UI gate: magic, trustworthy filename and patch binding must all agree with the target. */
+    static String imagePartitionError(File image, String sourceName, String partition) {
+        if (image == null || !image.isFile()) return "镜像不存在";
+        String magic = bootMagic(image);
+        String expected = "vendor_boot".equals(partition) ? "VNDRBOOT" : "ANDROID!";
+        if (!("boot".equals(partition) || "init_boot".equals(partition)
+                || "vendor_boot".equals(partition))) return "目标分区未确认";
+        if (!magic.startsWith(expected)) {
+            return "镜像魔数 " + (magic.isEmpty() ? "空" : magic) + " 与分区 " + partition
+                    + "（要求 " + expected + "）不一致，禁止刷入。";
+        }
+        String guessed = LkmPatchEngine.guessPartition(sourceName);
+        if (guessed != null && !guessed.equals(partition)) {
+            return "镜像文件名指向 " + guessed + "，不能刷到 " + partition + "。";
+        }
+        return bindingError(image, partition);
     }
 
     /**

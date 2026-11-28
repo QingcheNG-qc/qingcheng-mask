@@ -35,25 +35,35 @@ if [ $patch_rc -ne 0 ]; then
   fi
 fi
 
-if [ ! $(./kptools -i kernel -l | grep patched=false) ]; then
+if ! ./kptools -i kernel -l | grep -q 'patched=false'; then
 	echo "- kernel has been patched "
+  # new-boot.img is the PATCHED output, NOT a stock backup. Never flash it as a recovery image.
+  if [ -f "ori.img" ]; then
+    echo "- found original backup ori.img, use it for recovery"
+    flash_image ori.img "$BOOTIMAGE" || { >&2 echo "- Flash original backup failed"; exit 1; }
+    echo "- Flash successful (stock backup restored)"
+    exit 0
+  fi
   if [ -f "new-boot.img" ]; then
-    echo "- found backup boot.img ,use it for recovery"
-  else
+    >&2 echo "- only patched new-boot.img exists; refusing to flash it as stock"
+    exit 1
+  fi
     mv kernel kernel.ori
     echo "- Unpatching kernel"
     ./kptools -u --image kernel.ori --out kernel "$@"
-    if [ $? -ne 0 ]; then
-      >&2 echo "- Unpatch error: $?"
-      exit $?
+    unpatch_rc=$?
+    if [ $unpatch_rc -ne 0 ]; then
+      >&2 echo "- Unpatch error: $unpatch_rc"
+      exit $unpatch_rc
     fi
     echo "- Repacking boot image"
     ./kptools repack "$BOOTIMAGE"
-    if [ $? -ne 0 ]; then
-      >&2 echo "- Repack error: $?"
-      exit $?
+    repack_rc=$?
+    if [ $repack_rc -ne 0 ]; then
+      >&2 echo "- Repack error: $repack_rc"
+      exit $repack_rc
     fi
-  fi
+    [ -s new-boot.img ] || { >&2 echo "- Repack produced no image"; exit 1; }
 
 else
   echo "- no need unpatch"
@@ -63,16 +73,13 @@ fi
 
 
 if [ -f "new-boot.img" ]; then
-  echo "- Flashing boot image"
+  echo "- Flashing repacked image"
   flash_image new-boot.img "$BOOTIMAGE"
-
-  if [ $? -ne 0 ]; then
-    >&2 echo "- Flash error: $?"
-    exit $?
+  flash_rc=$?
+  if [ $flash_rc -ne 0 ]; then
+    >&2 echo "- Flash error: $flash_rc"
+    exit $flash_rc
   fi
 fi
 
 echo "- Flash successful"
-
-# Reset any error code
-true

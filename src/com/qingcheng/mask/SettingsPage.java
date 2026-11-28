@@ -11,6 +11,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Settings, kernel feature control, cloud endpoint and diagnostics. */
@@ -35,6 +36,8 @@ final class SettingsPage implements MainActivity.Page {
     /** Per-feature command sequence: a slower older toggle cannot undo a newer one. */
     private long toggleSeq;
     private final Map<String, Long> latestToggleSeq = new HashMap<String, Long>();
+    /** Detection-view result per feature: written marker alone never counts as effective. */
+    private final Map<String, Boolean> effectState = new HashMap<String, Boolean>();
     private int pendingToggles;
 
     SettingsPage(MainActivity a) {
@@ -95,6 +98,25 @@ final class SettingsPage implements MainActivity.Page {
                         kernelUmount = ok && status.kernelUmount;
                         mountHide = ok && status.mountHide;
                         denyList = ok && status.denyList;
+                        effectState.clear();
+                        effectState.put("selinux_hide", ok && status.selinuxHideEffective);
+                        effectState.put("mount_hide", ok && status.mountHideEffective);
+                        effectState.put("kernel_umount", ok && status.kernelUmountEffective);
+                        effectState.put("apatch_hide", ok && status.apatchHideEffective);
+                        effectState.put("fp_hide", ok && status.fpHideEffective);
+                        effectState.put("fp_umount", ok && status.fpUmountEffective);
+                        effectState.put("fp_pathhide", ok && status.fpPathHideEffective);
+                        effectState.put("fp_spoof", ok && status.fpSpoofEffective);
+                        // Shared verdict with MainActivity's reboot recheck: an enabled feature
+                        // without detection-view evidence keeps the pending-reboot state alive.
+                        java.util.Set<String> enabled = new java.util.HashSet<String>();
+                        for (String f : effectState.keySet()) {
+                            Boolean on = featureState(f);
+                            if (on != null && on) enabled.add(f);
+                        }
+                        if (!HideManager.stillPendingReboot(effectState, enabled)) {
+                            HideManager.setPendingReboot(a, false);
+                        }
                         render();
                     }
                 });
@@ -109,6 +131,7 @@ final class SettingsPage implements MainActivity.Page {
         renderFeatureGuide();
         renderStealth();
         renderKernelControl();
+        renderCustomTargets();
         renderCloud();
         renderTools();
         renderUpdate();
@@ -280,7 +303,7 @@ final class SettingsPage implements MainActivity.Page {
                 "按检测 App UID 隐藏 su/面具/模块路径（pathhide + uid_mode），避免全局误伤。",
                 fpPathHide, 1, "fp_pathhide");
         addHideToggle(card, "FolkPatch 内核伪装",
-                "UTS 伪装：需已有 uts_config；写 uts_enable 标记，重启后生效。",
+                "UTS 伪装：自动生成 release / version / kernel 配置并写 uts_enable，重启后生效。",
                 fpSpoof, 1, "fp_spoof");
 
         card.addView(AppUi.section(a, "4 / 6 系通用 · MAGISK"),
@@ -357,8 +380,10 @@ final class SettingsPage implements MainActivity.Page {
                         else setKsuFeature(feature, want ? 1 : 0, ok, no);
                     }
                 };
-        parent.addView(AppUi.taggedToggleRow(a, label, sub, badge,
-                        AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT, state != null && state, listener),
+        boolean on = state != null && state;
+        String shown = kind == 2 ? sub : sub + "\n状态：" + effectLabel(feature, on);
+        parent.addView(AppUi.taggedToggleRow(a, label, shown, badge,
+                        AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT, on, listener),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
     }
@@ -379,6 +404,85 @@ final class SettingsPage implements MainActivity.Page {
         } else if ("selinux_hide".equals(feature)) {
             selinuxHide = want;
         }
+    }
+
+    private Boolean featureState(String feature) {
+        if ("selinux_hide".equals(feature)) return selinuxHide;
+        if ("mount_hide".equals(feature)) return mountHide;
+        if ("kernel_umount".equals(feature)) return kernelUmount;
+        if ("apatch_hide".equals(feature)) return apatchHide;
+        if ("fp_hide".equals(feature)) return fpHide;
+        if ("fp_umount".equals(feature)) return fpUmount;
+        if ("fp_pathhide".equals(feature)) return fpPathHide;
+        if ("fp_spoof".equals(feature)) return fpSpoof;
+        return null;
+    }
+
+    /** Three-state label: effective / written-but-pending-reboot / not effective. */
+    private String effectLabel(String feature, boolean on) {
+        if (!on) return "未启用";
+        Boolean effective = effectState.get(feature);
+        if (Boolean.TRUE.equals(effective)) return "已生效";
+        return HideManager.pendingReboot(a) ? "已写入·待重启" : "未生效";
+    }
+
+    /** Local-only detector targets; no cloud sync because module scripts execute as Root. */
+    private void renderCustomTargets() {
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "哼，本地自定义检测目标", 15f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "20 个固定目标之外可自填包名，只存本机并与固定列表一起下发到"
+                        + " DenyList / PathHide / HMA / TrickyStore。"
+                        + "Ommega 远程 TEE 转发不走这份 target.txt：它读自己的 config 软链，"
+                        + "且与 TrickyStore / TEESimulator / oh_my_keymint 互斥，不可同开。Native / 内核痕迹层"
+                        + "（maps、SUS mount、AVC、Kprobe、zygote 探针）不在移植范围，"
+                        + "4 系通用 kpimg 无法稳定对抗，本小姐不拿你的手机赌。",
+                10.5f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        LinearLayout row = AppUi.row(a);
+        final EditText input = new EditText(a);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setHint("com.example.detector");
+        row.addView(input, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView add = AppUi.smallAction(a, "添加", AppUi.ACCENT);
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String p = input.getText().toString().trim();
+                if (DetectCatalog.addCustomTarget(a, p)) {
+                    a.toast("已加入本地检测目标，重新下发隐藏才会生效。");
+                    render();
+                } else {
+                    a.toast("包名不合法或已存在，笨蛋。");
+                }
+            }
+        });
+        row.addView(add, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(row, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+        List<String> custom = DetectCatalog.customTargets(a);
+        if (custom.isEmpty()) {
+            card.addView(AppUi.text(a, "暂无自定义目标", 11f, AppUi.FAINT, false));
+        } else {
+            for (final String p : custom) {
+                LinearLayout item = AppUi.row(a);
+                item.addView(AppUi.text(a, p, 11f, AppUi.MUTED, false),
+                        new LinearLayout.LayoutParams(0,
+                                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                TextView remove = AppUi.smallAction(a, "移除", AppUi.DANGER);
+                remove.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        DetectCatalog.removeCustomTarget(a, p);
+                        a.toast("已移除，下次下发不再包含它。");
+                        render();
+                    }
+                });
+                item.addView(remove);
+                card.addView(item);
+            }
+        }
+        AppUi.add(col, card, 14);
     }
 
     private void renderCloud() {
@@ -562,7 +666,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 17）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 18）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"
@@ -575,7 +679,8 @@ final class SettingsPage implements MainActivity.Page {
                         + "android14-5.15 / android14-6.1 / android15-6.6 / android16-6.12 / "
                         + "android17-6.18，未匹配则 fail-closed 回退 Boot 注入。\n\n"
                         + "隐藏：FuseHide / HMA-OSS / Zygisk Next / TrickyStore / KeyMint "
-                        + "均依赖真实安装的模块；缺失会明确提示。",
+                        + "均依赖真实安装的模块；缺失会明确提示。Ommega 远程 TEE 转发是可选战术路径："
+                        + "只做本地状态校验，本 App 不连 relay、不写 token；与 TrickyStore / TEESimulator 互斥。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
         card.addView(AppUi.text(a, "哼，别误会，只是刚好什么都会一点。才没有很厉害。",
@@ -674,14 +779,17 @@ final class SettingsPage implements MainActivity.Page {
                 + "if [ -z \"$KSUD\" ]; then echo '未检测到 KernelSU ksud'; exit 2; fi\n"
                 + "CHK=$(\"$KSUD\" feature check " + name + " 2>&1)\n"
                 + "echo \"" + name + " check: $CHK\"\n"
+                + "CHK=$(printf '%s' \"$CHK\" | tr 'A-Z' 'a-z')\n"
                 + "case \"$CHK\" in\n"
-                + "  unsupported) echo '当前内核不支持该特性，已跳过'; exit 0 ;;\n"
-                + "  managed) echo '该特性由模块托管，已跳过'; exit 0 ;;\n"
+                + "  *unsupported*|*not\\ supported*) echo '当前内核不支持该特性，已跳过'; exit 0 ;;\n"
+                + "  *managed*) echo '该特性由模块托管，已跳过'; exit 0 ;;\n"
                 + "esac\n"
-                + "\"$KSUD\" feature set " + name + " " + value + " 2>&1\n"
-                + "\"$KSUD\" feature save 2>&1\n"
+                + "RC=0\n"
+                + "\"$KSUD\" feature set " + name + " " + value + " 2>&1 || { echo 'feature set 失败'; RC=1; }\n"
+                + "\"$KSUD\" feature save 2>&1 || { echo 'feature save 失败（重启会丢失）'; RC=1; }\n"
                 + "echo '@@GET'\n"
-                + "\"$KSUD\" feature get " + name + " 2>&1\n";
+                + "\"$KSUD\" feature get " + name + " 2>&1\n"
+                + "exit $RC\n";
         runShell("设置 " + name, cmd, new ShellCallback() {
             @Override public void onResult(Shell.Result r) {
                 String out = r.out == null ? "" : r.out;
@@ -699,6 +807,8 @@ final class SettingsPage implements MainActivity.Page {
                     a.toast("当前内核不支持或已由模块托管，已跳过。哼，才不想乱动你的内核。");
                     if (onNotApplied != null) onNotApplied.run();
                 } else if (r.ok() && applied) {
+                    if (value == 1) HideManager.addPendingFeature(a, name);
+                    else HideManager.removePendingFeature(a, name);
                     if (onSuccess != null) onSuccess.run();
                 } else if (onNotApplied != null) {
                     a.toast(actual < 0 ? "哼，回读失败，去看日志啦。"
@@ -719,9 +829,13 @@ final class SettingsPage implements MainActivity.Page {
                 LogStore.add(a, markerLabel(feature) + "=" + want
                         + " → " + (skipped ? "跳过" : r.ok() ? "成功" : "失败"));
                 if (skipped) {
-                    a.toast("哼，条件不满足，先跳过了，去看日志啦，笨蛋。");
+                    a.toast("哼，" + markerLabel(feature) + "条件不满足，开关已回滚，去看日志啦，笨蛋。");
                     if (onNotApplied != null) onNotApplied.run();
                 } else if (r.ok()) {
+                    // Marker writes take effect at next boot; record that so the UI says
+                    // "待重启" instead of pretending the switch is already verified.
+                    if (want) HideManager.addPendingFeature(a, feature);
+                    else HideManager.removePendingFeature(a, feature);
                     if (onSuccess != null) onSuccess.run();
                 } else if (onNotApplied != null) {
                     onNotApplied.run();
@@ -766,6 +880,7 @@ final class SettingsPage implements MainActivity.Page {
             mkdir = "mkdir -p /data/adb/ap\n";
         }
         String head = ""
+                + "RC=0\n"
                 + "BACKEND=''\n"
                 + "for x in /data/adb/apd /data/adb/ap/bin/apd /data/adb/apatch/bin/apd \\\n"
                 + "         /data/adb/kernelpatch/apd /data/adb/kpatch \\\n"
@@ -785,12 +900,36 @@ final class SettingsPage implements MainActivity.Page {
         String[] targets = legacy.isEmpty() ? new String[]{cur} : new String[]{cur, legacy};
         if (want) {
             if ("fp_pathhide".equals(feature)) {
-                body.append(DetectCatalog.pathHideConfigScript())
+                body.append(DetectCatalog.pathHideConfigScript(a))
                         .append("[ \"$QC_UIDS_OK\" -eq 1 ] || { echo '未解析到检测 App UID，跳过全局路径隐藏以免误伤'; exit 2; }\n");
             }
             if ("fp_spoof".equals(feature)) {
                 body.append("if [ ! -s /data/adb/ap/uts_config ] && [ ! -s /data/adb/.uts_spoof_config ]; then\n")
-                        .append("  echo '未找到内核伪装配置：请先在 FolkPatch 设置页配置 release/version'; exit 2\n")
+                        .append("  REL=$(getprop ro.build.version.release 2>/dev/null)\n")
+                        .append("  INC=$(getprop ro.build.version.incremental 2>/dev/null)\n")
+                        .append("  KREL=$(uname -r 2>/dev/null)\n")
+                        .append("  BDATE=$(getprop ro.build.date 2>/dev/null)\n")
+                        .append("  FP=$(getprop ro.build.fingerprint 2>/dev/null | sed 's/-test-keys$//')\n")
+                        .append("  if [ -z \"$REL\" ] || [ -z \"$KREL\" ]; then echo '读取系统版本失败，无法生成 uts_config'; exit 2; fi\n")
+                        .append("  printf 'release=%s\\nversion=%s\\nkernel=%s\\nbuild_date=%s\\nfingerprint=%s\\n' \"$REL\" \"$INC\" \"$KREL\" \"$BDATE\" \"$FP\" > /data/adb/ap/uts_config || exit 1\n")
+                        .append("  chmod 600 /data/adb/ap/uts_config 2>/dev/null || true\n")
+                        .append("  RP=''\n")
+                        .append("  for x in /data/adb/magisk/resetprop /data/adb/ksu/bin/resetprop /data/adb/ap/bin/resetprop; do [ -x \"$x\" ] && RP=\"$x\" && break; done\n")
+                        .append("  [ -z \"$RP\" ] && RP=$(command -v resetprop 2>/dev/null)\n")
+                        .append("  EXP_RP=0; OK_RP=0\n")
+                        .append("  [ -n \"$BDATE\" ] && EXP_RP=$((EXP_RP+1))\n")
+                        .append("  [ -n \"$FP\" ] && EXP_RP=$((EXP_RP+1))\n")
+                        .append("  if [ -n \"$RP\" ]; then\n")
+                        .append("    [ -n \"$BDATE\" ] && \"$RP\" ro.build.date \"$BDATE\" 2>&1 && OK_RP=$((OK_RP+1))\n")
+                        .append("    [ -n \"$FP\" ] && \"$RP\" ro.build.fingerprint \"$FP\" 2>&1 && OK_RP=$((OK_RP+1))\n")
+                        .append("    echo \"可见值 resetprop：成功 $OK_RP / 预期 $EXP_RP\"\n")
+                        .append("  fi\n")
+                        .append("  if [ -n \"$RP\" ] && [ \"$EXP_RP\" -gt 0 ] && [ \"$OK_RP\" -eq \"$EXP_RP\" ]; then\n")
+                        .append("    echo '可见值已伪装：ro.build.date / fingerprint；硬件证明未改'\n")
+                        .append("  else\n")
+                        .append("    echo '可见值未改写（无 resetprop 或执行失败）：仅写入 uts_config，需重启由后端应用'; RC=1\n")
+                        .append("  fi\n")
+                        .append("  echo '已自动生成 uts_config（release / version / kernel / build_date / fingerprint）'\n")
                         .append("fi\n");
             }
             for (String p : targets) {
@@ -799,9 +938,8 @@ final class SettingsPage implements MainActivity.Page {
             }
             body.append("echo '已写入 ").append(markerLabel(feature)).append(" 标记'\n");
             if ("fp_umount".equals(feature)) {
-                body.append("if [ ! -s /data/adb/ap/UmountPATH ] && [ ! -s /data/adb/fp/UmountPATH ]; then\n")
-                        .append("  echo '提示：未找到 UmountPATH 路径列表，标记已写入但暂无条目'\n")
-                        .append("fi\n");
+                body.append(DetectCatalog.umountPathScript())
+                        .append("echo \"UmountPATH 条目：$(grep -c . /data/adb/ap/UmountPATH 2>/dev/null || echo 0)\"\n");
             }
             if ("fp_pathhide".equals(feature)) {
                 body.append("echo \"路径隐藏已按 $(grep -c . /data/adb/ap/pathhide/paths 2>/dev/null || true) 条路径 / $(grep -c . /data/adb/ap/pathhide/uids 2>/dev/null || true) 个检测 UID 下发\"\n");
@@ -813,7 +951,7 @@ final class SettingsPage implements MainActivity.Page {
                         .append("if [ -n \"$FPD\" ]; then\n")
                         .append("  echo \"立即执行：$FPD ").append(immediateFlag).append("\"\n")
                         .append("  \"$FPD\" ").append(immediateFlag)
-                        .append(" 2>&1 || echo '立即执行失败，标记将在下次启动时由后端应用'\n")
+                        .append(" 2>&1 || { echo '立即执行失败，不能算作隐藏生效'; RC=1; }\n")
                         .append("else\n")
                         .append("  echo '未找到 fpd，标记将在下次启动时由后端应用'\n")
                         .append("fi\n");
@@ -825,6 +963,7 @@ final class SettingsPage implements MainActivity.Page {
             body.append("echo '已移除 ").append(markerLabel(feature)).append(" 标记'\n");
         }
         body.append("echo '提示：标记类开关通常重启后完整生效'\n");
+        body.append("exit $RC\n");
         return head + body.toString();
     }
 
@@ -835,9 +974,19 @@ final class SettingsPage implements MainActivity.Page {
                 + "if [ -z \"$MG\" ]; then echo '未检测到 Magisk'; exit 2; fi\n"
                 + (want
                     ? "\"$MG\" --denylist enable 2>&1 || exit 1\n"
-                        + "for p in " + DetectCatalog.packageListShell() + "; do \"$MG\" --denylist add \"$p\" 2>&1 || true; done\n"
-                    : "for p in " + DetectCatalog.packageListShell() + "; do \"$MG\" --denylist rm \"$p\" 2>&1 || true; done\n"
-                        + "\"$MG\" --denylist disable 2>&1 || true\n")
+                        + "OK=0; BAD=0\n"
+                        + "for p in " + DetectCatalog.packageListShell(a) + "; do\n"
+                        + "  if \"$MG\" --denylist add \"$p\" 2>&1; then OK=$((OK+1)); else BAD=$((BAD+1)); fi\n"
+                        + "done\n"
+                        + "echo \"DenyList 添加：成功 $OK / 失败 $BAD\"\n"
+                        + "[ \"$BAD\" -eq 0 ] || exit 1\n"
+                    : "OK=0; BAD=0\n"
+                        + "for p in " + DetectCatalog.packageListShell(a) + "; do\n"
+                        + "  if \"$MG\" --denylist rm \"$p\" 2>&1; then OK=$((OK+1)); else BAD=$((BAD+1)); fi\n"
+                        + "done\n"
+                        + "echo \"DenyList 移除：成功 $OK / 失败 $BAD\"\n"
+                        + "\"$MG\" --denylist disable 2>&1 || BAD=$((BAD+1))\n"
+                        + "[ \"$BAD\" -eq 0 ] || exit 1\n")
                 + "echo \"DenyList 条目数: $(\"$MG\" --denylist ls 2>/dev/null | grep -c .)\"\n";
         runShell("Magisk DenyList " + (want ? "开" : "关"), cmd, new ShellCallback() {
             @Override public void onResult(Shell.Result r) {

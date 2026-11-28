@@ -31,6 +31,7 @@ final class ModulesPage implements MainActivity.Page {
     private List<ModuleInfo> modules = new ArrayList<>();
     private boolean loading;
     private boolean loaded;
+    private boolean loadedGranted;
     private boolean superuserTab;
     private String query = "";
 
@@ -57,9 +58,22 @@ final class ModulesPage implements MainActivity.Page {
 
     private void autoLoad() {
         RootManager.Info info = a.root();
-        if (!loading && !loaded && info != null && info.granted) {
-            loadModules();
+        boolean granted = info != null && info.granted;
+        if (!granted) {
+            // Root can be revoked and re-granted; the old latch must not survive the loss.
+            if (loaded || loadedGranted) {
+                modules.clear();
+                loaded = false;
+                loadedGranted = false;
+                render();
+            }
+            return;
         }
+        if (loaded && !loadedGranted) {
+            loaded = false;
+            modules.clear();
+        }
+        if (!loading && !loaded) loadModules();
     }
 
     private void render() {
@@ -490,6 +504,8 @@ final class ModulesPage implements MainActivity.Page {
         if (info == null || !info.granted) {
             // Do NOT latch loaded here: once Root is granted a later refresh must auto-load.
             loaded = false;
+            loadedGranted = false;
+            modules.clear();
             render();
             return;
         }
@@ -505,6 +521,7 @@ final class ModulesPage implements MainActivity.Page {
                         modules = list;
                         loading = false;
                         loaded = true;
+                        loadedGranted = true;
                         render();
                     }
                 });

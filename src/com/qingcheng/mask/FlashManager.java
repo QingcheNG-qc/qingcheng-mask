@@ -46,6 +46,8 @@ final class FlashManager {
         String p = part == null ? "" : part.trim();
         if (!("boot".equals(p) || "init_boot".equals(p) || "vendor_boot".equals(p)))
             return new Result(false, "不支持的启动分区：" + p);
+        String bindingError = PatchEngine.bindingError(image, p);
+        if (bindingError != null) return new Result(false, bindingError);
 
         String sh = ""
                 + "IMG=" + Shell.quote(image.getAbsolutePath()) + "\n"
@@ -66,10 +68,12 @@ final class FlashManager {
                 + "  echo '镜像大于目标分区，写入会破坏相邻分区；已中止'; exit 1\n"
                 + "fi\n"
                 + "MAGIC=$(dd if=\"$IMG\" bs=8 count=1 2>/dev/null)\n"
-                + "case \"$MAGIC\" in\n"
-                + "  ANDROID*|VNDRBOOT*) echo \"镜像魔数有效：$MAGIC\" ;;\n"
-                + "  *) echo \"镜像魔数无效（不是 boot / vendor_boot 镜像）：$MAGIC\"; exit 1 ;;\n"
+                + "case \"$PART\" in\n"
+                + "  vendor_boot) case \"$MAGIC\" in VNDRBOOT*) echo \"镜像魔数有效：$MAGIC\" ;; *) echo \"vendor_boot 需要 VNDRBOOT，实际为 $MAGIC\"; exit 1 ;; esac ;;\n"
+                + "  boot|init_boot) case \"$MAGIC\" in ANDROID!*) echo \"镜像魔数有效：$MAGIC\" ;; *) echo \"$PART 需要 ANDROID!，实际为 $MAGIC\"; exit 1 ;; esac ;;\n"
+                + "  *) echo \"不支持的分区 $PART\"; exit 1 ;;\n"
                 + "esac\n"
+                + "command -v cmp >/dev/null 2>&1 || { echo '缺少 cmp，无法逐字节确认写入，已中止'; exit 1; }\n"
                 + "BKDIR=/data/adb/qingcheng/backup\n"
                 + "mkdir -p \"$BKDIR\" 2>/dev/null || { echo '无法创建备份目录'; exit 1; }\n"
                 + "BK=\"$BKDIR/${PART}${SLOT}_$(date +%Y%m%d_%H%M%S).img\"\n"
@@ -89,16 +93,15 @@ final class FlashManager {
                 + "if [ $RC -ne 0 ]; then echo \"写入失败（dd exit $RC）；原分区备份仍在：$BK\"; exit 1; fi\n"
                 + "sync\n"
                 + "VERIFY=$(dd if=\"$DEV\" bs=8 count=1 2>/dev/null)\n"
-                + "case \"$VERIFY\" in\n"
-                + "  ANDROID*|VNDRBOOT*) echo \"写回校验：$VERIFY\" ;;\n"
-                + "  *) echo \"写回校验未读到有效 boot / vendor_boot 魔数（$VERIFY）；请勿重启，先用备份恢复\"; exit 1 ;;\n"
+                + "case \"$PART\" in\n"
+                + "  vendor_boot) case \"$VERIFY\" in VNDRBOOT*) echo \"写回校验：$VERIFY\" ;; *) echo \"写回不是 VNDRBOOT（$VERIFY）；请勿重启，先用备份恢复\"; exit 1 ;; esac ;;\n"
+                + "  boot|init_boot) case \"$VERIFY\" in ANDROID!*) echo \"写回校验：$VERIFY\" ;; *) echo \"写回不是 ANDROID!（$VERIFY）；请勿重启，先用备份恢复\"; exit 1 ;; esac ;;\n"
                 + "esac\n"
-                + "if [ -n \"$IMGSIZE\" ] && command -v cmp >/dev/null 2>&1; then\n"
-                + "  if ! cmp -n \"$IMGSIZE\" \"$IMG\" \"$DEV\" >/dev/null 2>&1; then\n"
-                + "    echo '写回内容比对失败；请勿重启，先用备份恢复'; exit 1\n"
-                + "  fi\n"
-                + "  echo '写回内容比对通过'\n"
+                + "if [ -z \"$IMGSIZE\" ]; then echo '无法取得镜像大小，已中止'; exit 1; fi\n"
+                + "if ! cmp -n \"$IMGSIZE\" \"$IMG\" \"$DEV\" >/dev/null 2>&1; then\n"
+                + "  echo '写回内容比对失败；请勿重启，先用备份恢复'; exit 1\n"
                 + "fi\n"
+                + "echo '写回内容比对通过'\n"
                 + "echo \"写入完成：$DEV\"\n"
                 + "echo \"备份文件：$BK\"\n";
 

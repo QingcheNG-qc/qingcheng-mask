@@ -105,9 +105,13 @@ final class LkmPatchEngine {
             return new PatchEngine.Result(false, "目标分区必须是 boot / init_boot / vendor_boot 之一，禁止修补；ksud 不会替你猜分区。", null);
 
         StringBuilder log = new StringBuilder();
-        PatchEngine.PatchCheck check = PatchEngine.checkPatched(c, image);
+        String part = partition.trim();
+        // ksud owns the ramdisk injection; kptools cannot read VNDRBOOT and its unpack result is
+        // irrelevant here. Never block a stock image because this pre-check cannot parse it.
+        PatchEngine.PatchCheck check = PatchEngine.checkPatched(c, image, part, false);
         if (check.blocked) return new PatchEngine.Result(false, check.detail, null);
-        log.append("[校验] ").append(check.detail).append('\n');
+        log.append("[校验] ").append(check.unknown ? "[工具不适用，非阻断] " : "")
+                .append(check.detail).append('\n');
         synchronized (PatchEngine.WORK_LOCK) {
         File w = workDir(c);
         File out = new File(w, "out");
@@ -118,7 +122,6 @@ final class LkmPatchEngine {
                 return fail(log, "内置 " + koName + " 的 SHA-256 与倾城证书修补后的预期值不一致，"
                         + "已阻断注入，禁止加载被篡改的模块。");
             }
-            String part = partition.trim();
             String outName = "qingcheng_kernelsu_" + safeName(kmi) + "_" + safeName(part) + ".img";
             File src = new File(w, "source.img");
             copy(image, src);
@@ -167,7 +170,7 @@ final class LkmPatchEngine {
             if (patched == null) {
                 return fail(log, "ksud 未生成新的镜像文件，已阻断刷入。");
             }
-            if (!PatchEngine.validPatchedImage(src, patched, log)) {
+            if (!PatchEngine.validPatchedImage(src, patched, part, log)) {
                 return fail(log, "输出镜像校验失败，已阻断刷入。");
             }
 
@@ -175,6 +178,10 @@ final class LkmPatchEngine {
             if (dir == null) dir = c.getFilesDir();
             File finalOut = new File(dir, "qingcheng_ksu_" + part + ".img");
             copy(patched, finalOut);
+            if (!PatchEngine.writeBinding(finalOut, image, part)) {
+                finalOut.delete();
+                return fail(log, "修补镜像无法写入分区绑定，已删除半成品，禁止刷入");
+            }
             log.append("\n[完成] 镜像：").append(finalOut.getAbsolutePath()).append('\n');
             log.append("目标分区：").append(part).append("（必须刷回同一分区）\n");
             log.append("该镜像注入 ").append(koName)

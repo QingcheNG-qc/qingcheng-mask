@@ -3,7 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本次发布版本：`1.0.16`（versionCode 17，安全口径收紧 + vendor_boot 魔数修复）
+- 本地候选版本：`1.0.17`（versionCode 18，隐藏效果验证 + 模式判定修正；尚未发布）
+- 已发布版本：`1.0.16`（versionCode 17，安全口径收紧 + vendor_boot 魔数修复）
 - 上一版本：`1.0.15`（versionCode 16）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
@@ -127,15 +128,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-本次发布产物：`qingcheng-mask-v1.0.16.apk`
+本地候选产物（未发布）：`qingcheng-mask-v1.0.17.apk`
+
+- SHA-256：`34f602357b41f1104732a25f8db6dc823d221349bc9f49533ade2d38470b3471`
+- 大小：`14,060,665` 字节（约 13.41 MiB）
+- 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- 尚未创建 Gitee Release / tag，也未推送；不要对外分发
+
+**推荐用法（最强反检测 = 物理隔离）**：A/B 双槽，一个槽 stock、一个槽本方案修补镜像，重检测场景（春秋 / Maple / Play Integrity / 银行 / 游戏）用 `fastboot set_active` 切到 stock 拿真·未改环境，要 Root 再切回 patched 槽；代价是每次切换一次 fastboot + 重启。专机专用（强检测 App 放未改设备）成本最低。切到 stock 槽后 App 落「未安装 / 寄生」是预期行为，不假装「工作中」。详见 `DELIVERY.md`。
+
+上一版已发布产物：`qingcheng-mask-v1.0.16.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`
 - SHA-256：`87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`
 - 大小：`14,040,185` 字节（约 13.40 MiB）
 - 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
-- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 
-上一版已发布产物：`qingcheng-mask-v1.0.15.apk`
+更早版本已发布产物：`qingcheng-mask-v1.0.15.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.15`
 - SHA-256：`de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`
@@ -177,7 +187,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
-### v1.0.16 变更（本次发布）
+### v1.0.17 变更（本地候选，未发布）
+
+1. **真实检测 UID 实测**：`fpd -hide` / `-umount` 失败置非零退出码；回读从 Root 视角与「已安装检测 App 的真实 UID（`pm list packages -U` → `su <uid>`）」双侧对比，不再用 shell UID 自嗨，覆盖 `/proc/mounts` 模块挂载、`getenforce`、`uname -r`、构建指纹 / 时间、su 路径与 HMA 管理器包可见数。未安装检测 App 时退回本 App UID 并明确标注，不把它当 UID 生效证据。
+2. **痕迹维度补齐 + 边界写清**：挂载隐藏必须 `/proc/mounts` 与 `/proc/self/mountinfo` 双侧都下降才算「已生效」——春秋类扫描读的是 mountinfo，只看 mounts 会假阳性。另只读对比 `/proc/self/cmdline`、`/proc/cmdline`、`/proc/bootconfig` 与 `/proc/self/maps` 命中数，写入自查报告；不改写内核启动参数、不 hook maps / AVC / Kprobe。自查报告明确分诊：**本次能救** DenyList 覆盖（含自定义目标）、可见启动属性、密钥证书链（target 命中时），并把假绿收紧成真红；**本次救不了** 春秋 MountScanProbeService / ZygoteProbeService / ReadFaultSourceService、Maple IsolatedRuntimeBaselineService 等 Native / 内核痕迹层，收紧判定只会把它们从假绿打成真红，不会变绿。
+3. **本地自定义目标**：20 个固定检测包名之上支持用户手填包名，存本机 `qingcheng_targets`，与固定列表合并下发到 DenyList / PathHide / HMA / TrickyStore / 回读 UID；不走云端。HMA 内置 JSON 同时克隆 scope 与黑名单条目，写入后逐项回读校验。
+4. **4 系开关实效化**：`fp_spoof` 自动生成 `uts_config`（release / version / kernel / build_date / fingerprint），可用时通过 `resetprop` 只改可见值；`fp_umount` 的 `UmountPATH` 静态表只作基线，每次下发都从 `/proc/self/mountinfo` 动态抓含 `/data/adb`、`/data/local/tmp`、`/modules` 的挂载点 / 挂载源合并去重后重写（不再 `if [ ! -s ]` 只在空时初始化），抓得住模块 overlay / kpimg 残留 / 临时 mount。PathHide 仍按检测 UID 生效，计数只当配置量。硬件 Key Attestation / Play Integrity 无法伪造，状态页已写明。
+5. **回读防假绿四补**：① `detectorUidScript` 收集全部已安装检测 UID（不设上限，`DET_COUNT` 与 `DET_UIDS` 严格对齐），`su <uid>` 逐个探测，任一 UID 仍见 mounts / mountinfo / su 即判未隐藏；② 明细写明 `su <uid>` 是 su domain 非真实 app domain，不能替代 Maple policy oracle 实测；③ TrickyStore 回读改为逐个校验所有 target 而非写死 `com.anycheck.appA`；④ `oh_my_keymint` 脚本指纹首次记录、后续变更即拒绝执行（缺 `sha256sum` 直接失败），供应链加固。
+5.1 **5/6 系 KSU 三件套验真**：`selinux_hide` / `mount_hide` / `kernel_umount` 逐个 `feature check`，`unsupported`（内核 config 缺能力）与 `managed`（被托管）明确跳过并打印；`feature set` 成功后 `feature save` 必须成功、三个 feature 全部 `feature get` 回读 `Value:1` / `Status:enabled`，缺一即整步失败重启后不持久化。自查报告写明 KMI 不匹配回退 Boot 注入、SUSFS 未打包、KSU 管理器与「工作中」无管理器条件冲突等 5/6 边界。
+5.2 **pendingReboot 复检防 stealth 门吞掉**：Root 在 `onResume` 之后才授予（隐身解锁、提权广播）时，`reloadRoot()` 拿到 Root 后重新触发 `recheckPendingHide()`，避免复检被 stealth 门永久挡住。
+6. **三态开关与重启闭环**：设置页隐藏开关显示「已生效 / 已写入·待重启 / 未生效」；`hide_pending_reboot` 在下次启动时自动复检并 toast 结果；自查页新增 Root / 非 Root 视角对比与三条件明细。
+7. **HMA 多 profile**：按 `configVersion` 选最新配置目录，不再取第一个残留目录；隐藏目标仍固定为 `DetectCatalog.APPS` + `HIDE_MANAGERS`，含倾城自身；自定义目标会写入合并后的 JSON。
+8. **「工作中」判定修正**：`ownKernelRoot` 不再只认 ksud 版本探针，4 系 kpimg 的 `apd -V` 跑通同样算自有内核 Root；「工作中」三项条件（镜像已装 + 自有内核 Root + 无已知管理器）仍必须同时成立，安装标记改用 `commit()` 防止刷完立刻重启丢失。
+9. **修补与分区绑定**：`PatchCheck` 改为 `blocked` / `unknown` 三态，工具看不懂格式不再伪装成已修补；`boot/init_boot` 要 `ANDROID!`、`vendor_boot` 要 `VNDRBOOT`，输出写 `.qc-binding` 绑定分区与哈希；非活动槽不标记内核 Root。
+10. **版本与资产守卫**：versionCode 17 → 18 / versionName 1.0.16 → 1.0.17；APK SHA-256 守卫更新为 `34f602357b41f1104732a25f8db6dc823d221349bc9f49533ade2d38470b3471`。签名方案与证书不变，固定四页导航、模块双标签、模式自动检测和隐身字母密码策略不变。
+11. **Ommega / 远程 TEE 转发状态门（可选战术路径）**：状态页新增「远程 TEE 转发」条目，只读 `/data/adb/ommega/ommegadata/config`（软链必须指向 `/data/misc/keystore/ommega`）与本地 status；要求 `remote: on`、url/token/device_id 齐全、B 端在线，且读到 securityLevel=TrustedEnvironment/StrongBox、链根 Google、无 revoked、challenge 绑定才判绿，token 不回显。本 App 不连接 relay、不写 token/url，远程模块须从官方 Releases 自取、云端仓库不含 Ommega；B 端必须 BL locked + TEE 有效。检测到**已实证**的 Ommega（配置 + 在线 B 端 + 链字段齐全）时 TrickyStore / TEESimulator / oh_my_keymint 标互斥并降级为 FAIL；B 端掉线或读不到链实证时本地密钥链继续接管，不会三套全空。
+12. **present 真相源统一 + 一键隐藏计数修正**：状态脚本、`detect()`、`applyAll()`、`applyStep()` 共用同一份 `OmState` 解析；只有完整实证门（不是仅 `module.prop` 命中、也不是仅配置语法正确）才触发互斥跳过。「模块已装但配置未生效」或「B 端掉线」都不再把必做步骤砍成 4 项、也不再把三套 keystore 全空报成成功；结果 tail 明写「必做 N/N 只代表基础隐藏链执行完毕，不等于 RKA 已通」。Ommega 未装 / 未配好只跳过不计失败；只读校验单独 ok 不触发 pendingReboot。PathHide / UmountPATH 从 `module.prop` 的 `id` 运行时发现 Ommega 目录（不猜 `ommega_a`）；本地 status 取 mtime 最新文件，grep 加行首锚点并排除 `not_bound` 等否定值；`revoked` 允许行尾注释（`revoked=false # 无吊销` 不再误判成未实证）。
+13. **Ommega 小白入口 + 本地自动配置**：第 7 张卡新增「官方下载页」「复制链接」「自动配置」三个按钮。点下载页会把官方 Releases 链接自动复制到剪切板并跳转浏览器，打不开可直接粘贴；「自动配置」弹出地址 / token / 设备号三项，支持「从剪切板填入」（认 `key: value`、`key=value` 和裸 URL）、「复制三项」，写入前校验格式。写入逻辑只做本地事：按 `module.prop` 的 `id` 找到真实模块目录、必要时把 `config` 软链修到 `/data/misc/keystore/ommega/config`（旧文件先备份）、用 Root 把你填的三项写进去并回读复查。**App 不内置地址、不内置 token、不写死公钥、不连 relay、不碰 boot**；token 写完会自动拷一份到剪切板当备份并提示及时清除。该入口属用户主动配置，不改变一键隐藏第 7 步只读校验的语义。
+
+### v1.0.16 变更（已发布）
 
 1. **重启结果改为三态**：`TIMEOUT` 无论是否出现下发标记都归为「不确定」，不再报「已下发」；不确定时不会自动补发第二条重启命令。命令真正结束但未触发重启、普通非零退出与错误关键字仍明确判失败。
 2. **云端仓库收紧**：云端地址只允许倾城官方 Gitee HTTPS 仓库（`gitee.com` / 子域 + 路径 `/z20121226/`，端口 443），保存时与每次下载时双重校验；模块 ZIP 的 `customize.sh` 会以 Root 执行，任意 HTTPS 源不再被接受。

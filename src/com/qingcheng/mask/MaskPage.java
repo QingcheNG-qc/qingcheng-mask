@@ -279,18 +279,33 @@ final class MaskPage implements MainActivity.Page {
     private void startPatch() {
         // The KMI must come from the running device. A typed kernel string could select a
         // different kernelsu.ko and inject a module into the wrong kernel, so it is read-only.
-        String kernel = deviceKernel();
-        if (kernel.isEmpty()) {
-            a.toast("笨蛋，读不到内核版本，修补已阻断——本小姐才不会加载不匹配的模块。");
-            return;
-        }
-        askPartitionAndKernel(kernel, new Choice() {
+        // uname/su work belongs off the UI thread: a hung shell must not freeze the page.
+        final MainActivity.ProgressHandle ph = a.showProgress(
+                "哼，本小姐正在读内核", "正在确认设备内核版本，别催嘛…");
+        a.runBg(new Runnable() {
             @Override
-            public void onChoose(String partition, String kernelRelease) {
-                a.pickBootImg(new MainActivity.BootCallback() {
+            public void run() {
+                final String kernel = deviceKernel();
+                ph.dismiss();
+                a.post(new Runnable() {
                     @Override
-                    public void onFile(final File file, final String sourceName) {
-                        runPatch(file, sourceName, partition, kernelRelease);
+                    public void run() {
+                        if (!a.alive()) return;
+                        if (kernel.isEmpty()) {
+                            a.toast("笨蛋，读不到内核版本，修补已阻断——本小姐才不会加载不匹配的模块。");
+                            return;
+                        }
+                        askPartitionAndKernel(kernel, new Choice() {
+                            @Override
+                            public void onChoose(String partition, String kernelRelease) {
+                                a.pickBootImg(new MainActivity.BootCallback() {
+                                    @Override
+                                    public void onFile(final File file, final String sourceName) {
+                                        runPatch(file, sourceName, partition, kernelRelease);
+                                    }
+                                });
+                            }
+                        });
                     }
                 });
             }
@@ -299,6 +314,12 @@ final class MaskPage implements MainActivity.Page {
 
     private void runPatch(final File file, final String sourceName,
                           final String partition, final String kernelRelease) {
+        String mismatch = PatchEngine.imagePartitionError(file, sourceName, partition);
+        if (mismatch != null) {
+            a.showText("哼，镜像和分区对不上", mismatch
+                    + "\n\n本小姐拒绝给错误的分区生成修补镜像。");
+            return;
+        }
         if (!PatchEngine.BUSY.compareAndSet(false, true)) {
             a.toast("哼，已经有个修补任务在跑了，乖乖等一下。");
             return;
@@ -392,7 +413,9 @@ final class MaskPage implements MainActivity.Page {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
         box.addView(AppUi.text(a,
                 "4 系全版本 → LKM【加强版】（kpimg/kptools 内核注入，非 insmod .ko）。\n"
-                        + "5/6 系 → KSU 类 LKM【增强综合版】（KMI 精确匹配 + ramdisk/insmod）；无匹配时回退 Boot 注入。",
+                        + "5/6 系 → KSU 类 LKM【增强综合版】（KMI 精确匹配 + ramdisk/insmod）；"
+                        + "无匹配时仅对确实带 kernel 的 boot 镜像回退通用内核注入，"
+                        + "init_boot / VNDRBOOT 的 vendor_boot 必须换匹配 KMI，不会假装能注入。",
                 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
@@ -527,12 +550,22 @@ final class MaskPage implements MainActivity.Page {
         a.pickBootImg(new MainActivity.BootCallback() {
             @Override
             public void onFile(File file, String sourceName) {
+                String err = PatchEngine.imagePartitionError(file, sourceName, partition);
+                if (err != null) {
+                    a.showText("哼，镜像和分区对不上", err + "\n\n本小姐不会让它刷进去。");
+                    return;
+                }
                 confirmFlash(file, partition, other);
             }
         });
     }
 
     private void confirmFlash(final File image, final String partition, final boolean other) {
+        String err = PatchEngine.imagePartitionError(image, null, partition);
+        if (err != null) {
+            a.showText("哼，镜像和分区对不上", err + "\n\n本小姐不会让它刷进去。");
+            return;
+        }
         RootManager.Info info = a.root();
         String target = other ? "非活动槽（" + siblingSlot(info == null ? "" : info.slotSuffix) + "）"
                 : "当前活动槽（" + (info == null ? "?" : info.slotSuffix) + "）";
@@ -572,9 +605,15 @@ final class MaskPage implements MainActivity.Page {
                     public void run() {
                         if (!a.alive()) return;
                         if (result.ok) {
-                            StealthManager.setKernelInstalled(a, true);
-                            LogStore.add(a, "镜像已刷入 " + partition);
-                            a.reloadRoot();
+                            // Other slot is not booted: it must NOT flip "内核 Root 已安装".
+                            if (other) {
+                                LogStore.add(a, "镜像已写入非活动槽 " + partition
+                                        + "，当前系统未切换，未标记内核 Root");
+                            } else {
+                                StealthManager.setKernelInstalled(a, true);
+                                LogStore.add(a, "镜像已刷入当前槽 " + partition);
+                                a.reloadRoot();
+                            }
                         }
                         a.showText(result.ok ? "安装完成" : "安装失败", result.log);
                         refresh();

@@ -6,9 +6,11 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Binder;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -63,7 +65,7 @@ public class ShizukuProvider extends ContentProvider {
         binderReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent intent) {
-                if (intent == null) return;
+                if (intent == null || !trustedSender(getSentFromUid())) return;
                 intent.setExtrasClassLoader(WRAPPER_LOADER);
                 IBinder binder = stellarBinder(intent.getExtras());
                 boolean stellar = binder != null;
@@ -99,9 +101,39 @@ public class ShizukuProvider extends ContentProvider {
         super.shutdown();
     }
 
+    /**
+     * A push broadcast is only an internal multi-process notification in the official Shizuku
+     * protocol; the real `sendBinder` hand-off arrives as a direct provider `call()` and is
+     * authenticated by Binder.getCallingUid() in trustedCaller(). Broadcast sender identity is
+     * unavailable to ordinary apps below API 34, so fail closed instead of accepting a binder
+     * from an arbitrary app. This provider is single-process, so no legitimate push is lost.
+     */
+    private boolean trustedSender(int senderUid) {
+        if (Build.VERSION.SDK_INT < 34) return false;
+        Context c = getContext();
+        return c != null && senderUid == c.getApplicationInfo().uid;
+    }
+
+    /**
+     * Only trusted callers may hand us a binder or read ours. Root/shell (uid 0/2000) covers the
+     * DF/GhostLock fallback documented in the project; Shizuku/Stellar managers are recognised by
+     * the API permission they define. An arbitrary app must never inject a fake privileged binder
+     * or retrieve the borrowed one through this exported provider.
+     */
+    private boolean trustedCaller() {
+        Context c = getContext();
+        if (c == null) return false;
+        int uid = Binder.getCallingUid();
+        if (uid == 0 || uid == 2000 || uid == c.getApplicationInfo().uid) return true;
+        return c.checkCallingPermission("moe.shizuku.manager.permission.API")
+                == PackageManager.PERMISSION_GRANTED
+                || c.checkCallingPermission("moe.shizuku.manager.permission.API_V23")
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
-        if (method == null) return null;
+        if (method == null || !trustedCaller()) return null;
         Bundle in = extras == null ? new Bundle() : extras;
         in.setClassLoader(WRAPPER_LOADER);
         Bundle result = new Bundle();

@@ -213,7 +213,11 @@ final class Shell {
     }
 
     static boolean uidOk(Result r) {
-        if (r == null || r.out == null) return false;
+        // A TIMEOUT or EXEC_ERROR result may carry a partial `uid=0` line; without a complete,
+        // successful shell run that line is not evidence of a usable Root session.
+        if (r == null || r.out == null || !r.ok()) return false;
+        String head = r.out.trim();
+        if (head.startsWith("TIMEOUT") || head.startsWith("EXEC_ERROR")) return false;
         String[] lines = r.out.split("\\n");
         for (String line : lines) {
             String t = line.trim();
@@ -231,12 +235,29 @@ final class Shell {
         int b = r.out.indexOf("__QC_BEGIN__") + "__QC_BEGIN__".length();
         int e = r.out.indexOf("__QC_END__");
         if (b > e) return new Result(-1, "stdin 输出缺少结束标记");
-        return new Result(0, r.out.substring(b, e).trim());
+        // The wrapper exits with the command's real code; never hard-code success.
+        int code = -1;
+        String marker = "__QC_RC=";
+        for (String line : r.out.split("\\n")) {
+            if (line.startsWith(marker)) {
+                try {
+                    code = Integer.parseInt(line.substring(marker.length()).trim());
+                } catch (Exception ignored) {
+                    code = -1;
+                }
+                break;
+            }
+        }
+        return new Result(code, r.out.substring(b, e).trim());
     }
 
     private static Result viaStdin(String su, String cmd, long timeoutMs) {
-        String wrapped = "echo '__QC_BEGIN__'\n" + cmd
-                + "\necho '__QC_END__'\nexit\n";
+        // Subshell keeps a script's internal `exit` from killing the wrapper before __QC_END__.
+        String wrapped = "echo '__QC_BEGIN__'\n( " + cmd + " )\n"
+                + "__QC_RC=$?\n"
+                + "echo '__QC_END__'\n"
+                + "echo \"__QC_RC=$__QC_RC\"\n"
+                + "exit $__QC_RC\n";
         return exec(new String[]{su}, null, timeoutMs, wrapped);
     }
 

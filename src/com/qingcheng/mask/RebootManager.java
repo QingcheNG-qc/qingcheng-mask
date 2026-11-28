@@ -161,10 +161,11 @@ final class RebootManager {
         if (r == null) return REBOOT_FAILED;
         String out = r.out == null ? "" : r.out;
         if (out.startsWith("EXEC_ERROR")) return REBOOT_FAILED;
-        if (hasRebootError(out)) return REBOOT_FAILED;
-        // TIMEOUT is genuinely ambiguous with or without the sent marker: the shell may be
-        // rebooting, or it may be stuck at a su prompt. Never upgrade it to "delivered".
+        // TIMEOUT output embeds partial stdout/stderr that may contain "error:" or "not found"
+        // from an earlier fallback command. A timeout is genuinely ambiguous, never a definite
+        // failure — checking broad error text first would auto-run a second reboot.
         if (out.startsWith("TIMEOUT")) return REBOOT_UNCERTAIN;
+        if (hasRebootError(out)) return REBOOT_FAILED;
         if (!out.contains(REBOOT_SENT)) return REBOOT_FAILED;
         if (out.contains(REBOOT_DONE)) {
             return emulatedSoftReboot(cmd) && "0".equals(exitCode(out))

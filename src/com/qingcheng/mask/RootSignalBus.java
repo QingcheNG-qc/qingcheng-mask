@@ -56,17 +56,21 @@ final class RootSignalBus {
         // Both broadcasts are forgeable by any app: generic hints are throttled at 30s and the
         // explicit grant at 1s. A real grant still gets an immediate first detection.
         long now = SystemClock.elapsedRealtime();
+        boolean nudge;
         if (explicit) {
-            if (now - lastExplicitHintAt < 1_000L) return;
+            // Throttle only the binder nudge, NOT the signal itself. A second genuine grant in
+            // the same second still has to refresh state; dropping it left the mask stuck.
+            nudge = now - lastExplicitHintAt >= 1_000L;
             lastExplicitHintAt = now;
         } else {
-            if (now - lastGenericHintAt < 30_000L) return;
+            nudge = now - lastGenericHintAt >= 30_000L;
             lastGenericHintAt = now;
+            if (!nudge) return;
         }
 
         // A grant hint is also the right moment to ask compatible managers for their binder again;
         // this is a silent broadcast/provider probe, never a prompt.
-        ShizukuBridge.nudge(context.getApplicationContext());
+        if (nudge) ShizukuBridge.nudge(context.getApplicationContext());
 
         // Never swallow a real grant because an earlier hint arrived milliseconds ago.
         // MainActivity.reloadRoot() is single-flight with a trailing re-check, so posting every

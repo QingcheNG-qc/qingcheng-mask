@@ -60,7 +60,11 @@ final class RootManager {
         String bridgeState = "";
         /** Full step-by-step binder probe log. */
         String bridgeDetail = "";
-        /** ksud active without a Manager app: consistent with our own patched image. */
+        /**
+         * Active kernel-level Root from our patched image without a manager driving the session.
+         * KSU routes expose ksud; 4-series kpimg injection exposes apd instead, so a working
+         * version probe on either one counts. A generic su with no version probe never does.
+         */
         boolean ownKernelRoot;
         int moduleCount;
         String raw = "";
@@ -191,7 +195,11 @@ final class RootManager {
                 break;
             }
         }
-        info.granted = info.raw.contains("@@END") && idOk;
+        // @@END proves the script ran to completion, but a TIMEOUT may carry that marker in
+        // partial output. Never call an unfinished shell a granted Root session.
+        boolean completed = r.ok() && !rawOut.trim().startsWith("TIMEOUT")
+                && !rawOut.trim().startsWith("EXEC_ERROR");
+        info.granted = completed && info.raw.contains("@@END") && idOk;
         // Only attach the SELinux guidance when there really is no Root; otherwise a successful
         // grant can surface as an error in the diagnostic log.
         if (!info.granted && !info.grantHint.isEmpty()) {
@@ -270,8 +278,10 @@ final class RootManager {
             info.ksuActive = false;
             info.magiskActive = false;
         }
-        // Our patched image exposes ksud but does not install a Manager app.
-        info.ownKernelRoot = info.ksuActive;
+        // Our patched image exposes ksud (5/6 系) or apd via kpimg (4 系); neither installs a
+        // Manager app. Requiring one of the two version probes keeps a bare "su exists" from
+        // being mislabeled as 工作中, while no longer depending on ksud alone.
+        info.ownKernelRoot = info.ksuActive || info.apatchActive;
 
         if (info.apatchActive) {
             info.backend = info.apdPath.contains("folk") ? "FolkPatch" : "APatch";
@@ -504,7 +514,11 @@ final class RootManager {
                 + "echo '@@PROPS'; echo \"android=$(getprop ro.build.version.release 2>/dev/null)\"; echo \"model=$(getprop ro.product.model 2>/dev/null)\"\n"
                 + "echo '@@BOOT'; echo \"verified=$(getprop ro.boot.verifiedbootstate 2>/dev/null)\"; echo \"locked=$(getprop ro.boot.flash.locked 2>/dev/null)\"\n"
                 + "echo '@@PARTITIONS'\n"
-                + "for p in boot boot_a boot_b init_boot init_boot_a init_boot_b vendor_boot vendor_boot_a vendor_boot_b; do [ -e \"/dev/block/by-name/$p\" ] && echo \"$p\"; done\n"
+                + "for p in boot boot_a boot_b init_boot init_boot_a init_boot_b vendor_boot vendor_boot_a vendor_boot_b; do\n"
+                + "  for base in /dev/block/by-name /dev/block/platform/*/by-name /dev/block/platform/*/*/by-name; do\n"
+                + "    [ -e \"$base/$p\" ] && { echo \"$p\"; break; }\n"
+                + "  done\n"
+                + "done\n"
                 + "echo \"slot=$(getprop ro.boot.slot_suffix 2>/dev/null)\"\n"
                 + "echo '@@PATHS'; for x in /data/adb/modules /data/adb/ksu /data/adb/ap /data/adb/magisk; do [ -e \"$x\" ] && echo \"$x\"; done\n"
                 + "echo '@@MANAGERS'; pm list packages 2>/dev/null | grep -Ei 'magisk|kernelsu|ksunext|sukisu|apatch|maplesu|milksu|kowx|sevenk|resukisu|weave|folk'\n"

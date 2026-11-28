@@ -257,7 +257,8 @@ flash_image() {
     *.gz) CMD1="gzip -d < '$1' 2>/dev/null";;
     *)    CMD1="cat '$1'";;
   esac
-  if [ -b "$2" ]; then {
+  local rc=0
+  if [ -b "$2" ]; then
       local img_sz=$(stat -c '%s' "$1")
       local blk_sz=$(blockdev --getsize64 "$2")
       local blk_bs=$(blockdev --getbsz "$2")
@@ -265,16 +266,18 @@ flash_image() {
       blockdev --setrw "$2"
       local blk_ro=$(blockdev --getro "$2")
       [ "$blk_ro" -eq 1 ] && return 2
-      eval "$CMD1" | dd of="$2" bs="$blk_bs" iflag=fullblock conv=notrunc,fsync 2>/dev/null
+      eval "$CMD1" | dd of="$2" bs="$blk_bs" iflag=fullblock conv=notrunc,fsync 2>/dev/null || rc=$?
       sync
-  } elif [ -c "$2" ]; then {
-      flash_eraseall "$2" >&2
-      eval "$CMD1" | nandwrite -p "$2" - >&2
-  } else {
+      return $rc
+  elif [ -c "$2" ]; then
+      flash_eraseall "$2" >&2 || return $?
+      eval "$CMD1" | nandwrite -p "$2" - >&2 || rc=$?
+      return $rc
+  else
       echo "- Not block or char device, storing image"
-      eval "$CMD1" > "$2" 2>/dev/null
-  } fi
-  return 0
+      eval "$CMD1" > "$2" 2>/dev/null || rc=$?
+      return $rc
+  fi
 }
 
 setup_mntpoint() {

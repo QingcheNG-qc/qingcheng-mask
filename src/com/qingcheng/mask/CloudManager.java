@@ -25,34 +25,48 @@ final class CloudManager {
         final String file;
         final String desc;
         final String tag;
+        final String sha256;
 
-        FileDef(String title, String file, String desc, String tag) {
+        FileDef(String title, String file, String desc, String tag, String sha256) {
             this.title = title;
             this.file = file;
             this.desc = desc;
             this.tag = tag;
+            this.sha256 = sha256;
         }
     }
 
+    // Pinned from the official Gitee release v2.0 assets on 2026-11-28. Every one of these ZIPs
+    // ships a customize.sh that runs as root: a size/PK-header check alone is not a trust boundary.
+    // Any hash change must be reviewed and re-pinned here deliberately, never auto-accepted.
     static final FileDef[] FILES = new FileDef[]{
             new FileDef("Zygisk Next", "temp_1_zygisk.zip",
-                    "独立 Zygisk 注入框架；隐藏模块的前置", "Zygisk"),
+                    "独立 Zygisk 注入框架；隐藏模块的前置", "Zygisk",
+                    "186a0a26c9fcb895af1954b42de831433c23d72d1bd0758b986069154359db67"),
             new FileDef("HMA-OSS", "temp_2_hma.zip",
-                    "应用列表隔离后端，内置 20 个检测软件配置", "隐藏"),
+                    "应用列表隔离后端，内置 20 个检测软件配置", "隐藏",
+                    "b9041642adefb248ea9f2f9e2ab778bbb8db0eff0533979d944216ffbb537d80"),
             new FileDef("Zygisk - FuseHide", "temp_3_fusehide.zip",
-                    "按 UID 隐藏 /sdcard 路径，MediaProvider 级隐藏", "隐藏"),
+                    "按 UID 隐藏 /sdcard 路径，MediaProvider 级隐藏", "隐藏",
+                    "01bac69d6730001ab1f4b0f572449c1155b0ca9f5c28d623796d98837fa2edd5"),
             new FileDef("TrickyStore++", "perm_3_ts.zip",
-                    "A 模式 target 列表，处理完整性认证", "认证"),
+                    "A 模式 target 列表，处理完整性认证", "认证",
+                    "6e917a77def2254551cb7e7521bb0fb1126beb9da7f783864a5ca2d84155179a"),
             new FileDef("隐藏 BL / KeyMint", "perm_4_keymint.zip",
-                    "启动状态与密钥状态伪装，修正 BL 异常属性", "认证"),
+                    "启动状态与密钥状态伪装，修正 BL 异常属性", "认证",
+                    "b7b0691a98a9a6f45fbf39c8756bca455152c9fea6a7ac48242771342862bdc3"),
             new FileDef("腾讯游戏清理", "clean_game.zip",
-                    "清理环境标记与随机设备信息，适用于游戏检测", "工具"),
+                    "清理环境标记与随机设备信息，适用于游戏检测", "工具",
+                    "cfd4c47d013f0e175a02606268396eb611261c87b9aadae49a65a912c6bb2f4a"),
             new FileDef("永久 Zygisk", "perm_1_zygisk.zip",
-                    "永久隐藏链路的 Zygisk 组件", "Zygisk"),
+                    "永久隐藏链路的 Zygisk 组件", "Zygisk",
+                    "186a0a26c9fcb895af1954b42de831433c23d72d1bd0758b986069154359db67"),
             new FileDef("永久 HMA-OSS", "perm_2_hma.zip",
-                    "永久隐藏链路的应用列表隔离组件", "隐藏"),
+                    "永久隐藏链路的应用列表隔离组件", "隐藏",
+                    "b9041642adefb248ea9f2f9e2ab778bbb8db0eff0533979d944216ffbb537d80"),
             new FileDef("WebUI X v608", "webui_x608.zip",
-                    "KSU / Magisk 模块 WebUI 管理器；按模块 ZIP 安装后在管理器内打开", "工具")
+                    "KSU / Magisk 模块 WebUI 管理器；按模块 ZIP 安装后在管理器内打开", "工具",
+                    "ae88a8cad10b7d7d2146e9b02726fe588595691ae1d9e95206e0c293deb2afb2")
     };
 
     /** Serializes every cloud ZIP download: temp-root install and settings install share this. */
@@ -183,6 +197,17 @@ final class CloudManager {
                     throw new Exception("下载结果不是 ZIP，可能被云端拦截");
                 }
             }
+            // The module script is executed as root. Only the exact reviewed asset SHA-256 is
+            // trusted; size + PK magic can be forged by any host that passes the URL checks.
+            String gotSha = PatchEngine.sha256(out);
+            if (gotSha == null || gotSha.isEmpty()) {
+                throw new Exception("无法计算下载结果 SHA-256，已中止");
+            }
+            if (!gotSha.equalsIgnoreCase(def.sha256)) {
+                throw new Exception("云端资产 SHA-256 与内置固定值不一致，拒绝以 Root 执行："
+                        + gotSha);
+            }
+            if (progress != null) progress.progress("云端资产 SHA-256 校验通过");
             ok = true;
             return out;
         } finally {

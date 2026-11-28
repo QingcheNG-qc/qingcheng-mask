@@ -497,16 +497,31 @@ final class ShizukuBridge {
                 log("su=" + su + " 远程执行通道无效，继续探测其他候选");
             }
             if (launchFailure(probe) || text(probe.out).isEmpty()) {
-                String stdin = "echo '__QC_BEGIN__'\n" + cmd
-                        + "\necho '__QC_END__'\nexit\n";
+                String stdin = "echo '__QC_BEGIN__'\n( " + cmd + " )\n"
+                        + "__QC_RC=$?\necho '__QC_END__'\n"
+                        + "echo \"__QC_RC=$__QC_RC\"\nexit $__QC_RC\n";
                 Shell.Result viaStdin = execRemote(new String[]{su},
                         Math.min(timeoutMs, 8000L), stdin);
                 String stdinOut = text(viaStdin.out);
                 int b = stdinOut.indexOf("__QC_BEGIN__");
                 int e = stdinOut.indexOf("__QC_END__");
-                if (viaStdin.ok() && b >= 0 && e > b + "__QC_BEGIN__".length()) {
+                int code = -1;
+                boolean rcSeen = false;
+                String marker = "__QC_RC=";
+                for (String line : stdinOut.split("\\n")) {
+                    if (line.startsWith(marker)) {
+                        try { code = Integer.parseInt(line.substring(marker.length()).trim()); }
+                        catch (Exception ignored) { code = -1; }
+                        rcSeen = true;
+                        break;
+                    }
+                }
+                // The wrapper exits with the command's real (often non-zero) code: do not gate
+                // on viaStdin.ok(), and never report a hard-coded 0.
+                if (rcSeen && b >= 0 && e > b + "__QC_BEGIN__".length()) {
                     lastInfo += "; su=" + su + "(stdin)";
-                    return new Shell.Result(0, stdinOut.substring(b + "__QC_BEGIN__".length(), e).trim());
+                    return new Shell.Result(code,
+                            stdinOut.substring(b + "__QC_BEGIN__".length(), e).trim());
                 }
             }
         }
