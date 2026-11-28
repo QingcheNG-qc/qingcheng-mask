@@ -599,6 +599,51 @@ final class SettingsPage implements MainActivity.Page {
         });
         card.addView(recheck, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+
+        // Root-side boot script: the only way to act during the boot animation stage, before
+        // ordinary apps are allowed to run. Keeping it opt-out and local-only.
+        card.addView(AppUi.taggedToggleRow(a, "哼，开机后台自启",
+                "开机阶段由 root 后端脚本拉起；root 就绪后自动复查隐藏状态，"
+                        + "不弹界面、不改 boot / 启动参数。",
+                "免解 BL", AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT,
+                BootAutoCheck.enabled(a),
+                new android.widget.CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
+                        if (suppressSwitch) return;
+                        BootAutoCheck.setEnabled(a, checked);
+                        a.toast(checked ? "哼，开机后本小姐自己干活。"
+                                : "哼，关了，开机就不管了。");
+                    }
+                }),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+        TextView bootMod = AppUi.smallAction(a, "哼，安装自启模块", AppUi.ACCENT);
+        bootMod.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                final RootManager.Info info = a.root();
+                if (info == null || !info.granted) {
+                    a.toast("请先授予 Root 权限，笨蛋。");
+                    return;
+                }
+                final MainActivity.ProgressHandle ph = a.showProgress("哼，安装自启模块",
+                        "正在把开机脚本交给 " + info.backend + " 后端…");
+                a.runBg(new Runnable() {
+                    @Override public void run() {
+                        final BootAutoModule.Result r = BootAutoModule.install(a, info);
+                        ph.dismiss();
+                        LogStore.add(a, "安装开机自启模块：" + (r.ok ? "成功" : "失败"));
+                        a.post(new Runnable() {
+                            @Override public void run() {
+                                a.showText(r.ok ? "哼，装好了" : "哼，没装上", r.log);
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        card.addView(bootMod, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
         AppUi.add(col, card, 14);
     }
 

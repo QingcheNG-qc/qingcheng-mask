@@ -5,8 +5,8 @@
 - 本地候选 APK：`qingcheng-mask-v1.0.17.apk`（仅本地构建，未发布、未推送、未打 tag）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
 - 本地候选版本：`1.0.17`（versionCode 18），minSdk 24 / targetSdk 34
-- 本地候选 SHA-256：`e33216c59b4485b8603db7b177ce6137199c3ce5091476956364af5a4fd1988b`
-- 本地候选大小：`14,060,665` 字节
+- 本地候选 SHA-256：`ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`
+- 本地候选大小：`14,064,761` 字节
 - 上一版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
 - 更早版本：`1.0.15`（versionCode 16），SHA-256 `de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`，大小 `14,036,089` 字节
 - 更早版本：`1.0.14`（versionCode 15），SHA-256 `9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`，大小 `14,036,089` 字节
@@ -52,10 +52,12 @@
 6. **三态与重启复检**：开关显示「已生效 / 已写入·待重启 / 未生效」；`hide_pending_reboot` 下次启动自动复检并 toast。
 7. **「工作中」三条件**：镜像已装 + 自有内核 Root（ksud 或 4 系 apd/kpimg 版本探针）+ 无已知管理器，缺一不可；安装标记改 `commit()`。
 8. **5/6 系边界**：mount_hide / selinux_hide 内核态对春秋 mountinfo / Maple policy oracle 有机会改善，但 feature check unsupported 静默跳过、SUSFS 未打包（KSU mount hide ≠ SUSFS）、KSU 管理器须装且被 HMA 藏会与「工作中」无管理器条件冲突、KMI 不匹配回退 Boot 注入；zygote / read fault / isolated baseline / Play Integrity 两代都不解决。自查报告已写明。
-9. **版本与资产守卫**：versionCode 18 / versionName 1.0.17，SHA-256 `e33216c59b4485b8603db7b177ce6137199c3ce5091476956364af5a4fd1988b`，大小 `14,060,665` 字节，签名方案与证书不变。源码已 commit / push 到 Gitee `origin`，未创建 tag / Release，未碰 GitHub。
+9. **版本与资产守卫**：versionCode 18 / versionName 1.0.17，SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，签名方案与证书不变。源码与 APK 已 push 到 Gitee `origin`；Release `v1.0.17` 已创建并上传精确资产名 `qingcheng-mask-v1.0.17.apk`；未碰 GitHub。
 10. **Ommega 可选路径 + present 统一**：状态页新增「远程 TEE 转发」，只读 `/data/adb/ommega/ommegadata/config`（软链指向 `/data/misc/keystore/ommega`）与本地 status；严门要求 remote=on、url/token/device_id 齐全、B 端在线、securityLevel=TrustedEnvironment/StrongBox、链根 Google、无 revoked、challenge 绑定，token 不回显。App 不连 relay、不内置 token；『自动配置』只写用户填的值，模块从官方 Releases 自取，云端仓库不含 Ommega；B 端需 BL locked + TEE 有效。状态脚本、`detect()`、`applyAll()`、`applyStep()` 共用同一 `OmState` 解析：只有完整实证门（配置 + 在线 B 端 + 链字段）才触发互斥跳过，避免「模块已装但配置没好」或「B 端掉线」把必做步骤砍成 4 项、三套 keystore 全空却报成功；tail 明写「必做 N/N 只代表基础隐藏链执行完毕，不等于 RKA 已通」。未装/未配好只跳过不计失败，只读校验不触发 pendingReboot；status 取 mtime 最新文件、grep 加行首锚点并排除 `not_bound`，`revoked` 允许行尾注释；RKA 已实证时未安装的本地密钥模块显示「本路线不需要」而非硬 FAIL；PathHide / UmountPATH 按 `module.prop` 的 `id` 发现 Ommega 目录，不猜目录名。
 11. **Ommega 小白入口 + 本地自动配置**：第 7 张卡新增「官方下载页」「复制链接」「自动配置」。下载页点击自动复制官方 Releases 链接并跳浏览器，打不开可直接粘贴；自动配置弹地址 / token / 设备号三项，支持「从剪切板填入」（认 `key: value`、`key=value`、裸 URL）与「复制三项」，写入前校验格式。写入只做本地事：按 `module.prop` 的 `id` 定位模块目录、必要时把 `config` 软链修到 `/data/misc/keystore/ommega/config`（旧普通文件先迁到真路径）、先备份**软链指向的真文件**，再按 key 只替换 remote/url/token/device_id，保留 `tls_insecure` / `mode` / 超时等其他配置；地址强限 https、token 原样不 trim，写完自动刷新状态页。App 不内置地址 / token、不连 relay、不碰 boot；不再自动把 token 拷进剪切板，需要时点『复制三项』主动备份。本轮修掉整文件覆盖、误备份软链本身、成功后自动复制 token 三处口子。
 12. **自动配置写入安全收口**：config 不再整文件覆盖，改为按 key 删除后追加，保留 `tls_insecure` / `mode` / 超时等其他配置；备份 `readlink -f` 得到的真文件而非软链本身，旧普通文件先迁到真路径再建软链；relay 地址强制 https，token 原样写入不 trim；写完自动刷新状态页，去掉成功后自动复制 token（改为主动点『复制三项』）。设置页 / 隐藏页 / 第 7 步文案统一为「App 不内置地址 / token、不联网；自动配置只写你填的值」。此为独立用户主动入口，不改变一键隐藏第 7 步只读校验语义。
+13. **开机后台自启**：设置页诊断区新增「开机后台自启」开关（默认开）和「安装自启模块」。安装后由当前 Root 后端在开机动画阶段执行 `service.sh`，等 Android 就绪后发本地 `BOOT_ROOT_READY`；App 后台等 root 就绪后复查待生效隐藏项，不弹界面、不发通知、不拉 Activity。脚本只调 `getprop` / `sleep` / `am broadcast`，不刷 boot、不改 cmdline/bootconfig、不动 AVC / maps / 挂载 / kprobe / 内核模块；伪装模式或开关关闭时跳过。
+14. **打开即有 root 模式**：开机后台真实 su 探测确认的模式写成本地短期种子（12 小时）；每次打开先显示该有 root 模式再重新检测校正，不闪「未安装」；连续两次失败才清除种子。种子仅是显示提示，不是隐藏状态绿勾；首次未探测与伪装模式仍默认「未安装」。
 
 ## v1.0.16 变更（已发布）
 

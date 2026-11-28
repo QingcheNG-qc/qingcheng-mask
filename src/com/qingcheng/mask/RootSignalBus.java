@@ -2,6 +2,7 @@ package com.qingcheng.mask;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.SystemClock;
 
 import java.lang.ref.WeakReference;
@@ -24,6 +25,19 @@ final class RootSignalBus {
     private static final long MIN_DETECT_INTERVAL_MS = 5000L;
     private static final long MIN_EXTERNAL_EVIDENCE_MS = 1000L;
     private static final long MAX_CACHE_MS = 60_000L;
+
+    /**
+     * Persisted mode seed: after a boot-time background probe confirms Root, opening the mask
+     * immediately shows that known root-capable mode instead of flashing "未安装" while su runs
+     * again. This is only a provisional display hint; every launch still re-detects and corrects
+     * it. Two consecutive failed probes are required to erase it so one transient su failure
+     * cannot flap the mode.
+     */
+    private static final String SEED_PREFS = "qingcheng_root_seed";
+    private static final String SEED_MODE = "mode";
+    private static final String SEED_AT = "at";
+    private static final String SEED_FAILS = "fails";
+    private static final long SEED_TTL_MS = 12L * 60L * 60L * 1000L;
 
     private static volatile WeakReference<MainActivity> activity = new WeakReference<MainActivity>(null);
     private static volatile long lastDetectAt;
@@ -131,6 +145,7 @@ final class RootSignalBus {
                     RootManager.Info info = new RootManager(context).detect();
                     cached = info;
                     cachedAt = SystemClock.elapsedRealtime();
+                    saveModeSeed(context.getApplicationContext(), info);
                     LogStore.add(context, "收到提权信号，后台识别：" + info.backend);
                 } catch (Exception ignored) {
                 } finally {
@@ -152,6 +167,36 @@ final class RootSignalBus {
                 }
             }
         }, "qingcheng-root-signal").start();
+    }
+
+    /** Persist a confirmed root-capable mode for the next launch; clear only after 2 failures. */
+    static void saveModeSeed(Context context, RootManager.Info info) {
+        if (context == null) return;
+        SharedPreferences sp = context.getSharedPreferences(SEED_PREFS, Context.MODE_PRIVATE);
+        if (info != null && info.granted) {
+            sp.edit()
+                    .putInt(SEED_MODE, StealthManager.mode(context, info))
+                    .putLong(SEED_AT, System.currentTimeMillis())
+                    .putInt(SEED_FAILS, 0)
+                    .commit();
+            return;
+        }
+        int fails = sp.getInt(SEED_FAILS, 0) + 1;
+        if (fails >= 2) {
+            sp.edit().remove(SEED_MODE).remove(SEED_AT).putInt(SEED_FAILS, 0).commit();
+        } else {
+            sp.edit().putInt(SEED_FAILS, fails).commit();
+        }
+    }
+
+    /** Fresh enough seed from a real su probe, or -1 when none is trustworthy. */
+    static int seedMode(Context context) {
+        if (context == null) return -1;
+        SharedPreferences sp = context.getSharedPreferences(SEED_PREFS, Context.MODE_PRIVATE);
+        int mode = sp.getInt(SEED_MODE, -1);
+        long at = sp.getLong(SEED_AT, 0L);
+        if (mode < 0 || at <= 0L || System.currentTimeMillis() - at > SEED_TTL_MS) return -1;
+        return mode;
     }
 
     /** Cached detection from a recent background signal; stale data is never reused. */

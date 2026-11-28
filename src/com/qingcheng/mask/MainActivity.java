@@ -137,6 +137,15 @@ public class MainActivity extends Activity {
                 applyDetectedMode(cached);
                 RootSignalBus.invalidate();
             }
+            // Boot-time background probe already confirmed this mode. Show it immediately so
+            // opening the mask never flashes "未安装" while su runs again; reloadRoot() below
+            // still re-detects and corrects it, so this hint is never treated as final evidence.
+            int seeded = RootSignalBus.seedMode(this);
+            if (seeded >= 0 && !modeKnown) {
+                currentMode = seeded;
+                modeKnown = true;
+                LogStore.add(this, "沿用开机后台确认的模式，正在重新核实 Root。");
+            }
             reloadRoot();
             scheduleEarlyRecheck(); // alias hand-off may grant Root a moment after launch
             autoCheckUpdate(); // silent background check; only prompts when a newer release exists
@@ -363,6 +372,7 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 final RootManager.Info info = rootManager.detect();
+                RootSignalBus.saveModeSeed(getApplicationContext(), info);
                 post(new Runnable() {
                     @Override
                     public void run() {

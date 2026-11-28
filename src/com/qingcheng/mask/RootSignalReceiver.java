@@ -26,11 +26,17 @@ public final class RootSignalReceiver extends BroadcastReceiver {
         // sender opted in). Below 34 / no opt-in we cannot authenticate the sender, so we ignore
         // the hint instead of pretending an arbitrary app can trigger a Root recheck. Periodic
         // Root detection remains intact; this broadcast is only a hint, never an authority.
-        if (RootSignalBus.ACTION_ROOT_GRANTED.equals(action)) {
-            if (Build.VERSION.SDK_INT < 34) return;
-            int uid = getSentFromUid();
-            if (uid != 0 && uid != 2000 && uid != context.getApplicationInfo().uid) return;
+        if (RootSignalBus.ACTION_ROOT_GRANTED.equals(action)
+                || BootAutoCheck.ACTION_BOOT_ROOT_READY.equals(action)) {
+            // The boot hint is sent by our root-side service.sh (uid 0). On API 34+ we can
+            // verify that; below 34 it stays an untrusted *hint* that only triggers a fresh
+            // local root probe, never a grant or a write by itself.
+            if (Build.VERSION.SDK_INT >= 34) {
+                int uid = getSentFromUid();
+                if (uid != 0 && uid != 2000 && uid != context.getApplicationInfo().uid) return;
+            }
         }
+        BootAutoCheck.onSignal(context.getApplicationContext(), action);
         RootSignalBus.onSignal(context.getApplicationContext(), action);
     }
 }
