@@ -622,9 +622,14 @@ final class ModulesPage implements MainActivity.Page {
                 a.pickModuleIcon(new MainActivity.ImageCallback() {
                     @Override
                     public void onImage(InputStream in) {
-                        boolean ok = ModuleManager.saveIcon(a, m.id, in);
-                        a.toast(ok ? "哼，模块图标换好了。" : "笨蛋，图标没保存成功。");
-                        refresh();
+                        final boolean ok = ModuleManager.saveIcon(a, m.id, in);
+                        a.post(new Runnable() {
+                            @Override public void run() {
+                                if (!a.alive()) return;
+                                a.toast(ok ? "哼，模块图标换好了。" : "笨蛋，图标没保存成功。");
+                                refresh();
+                            }
+                        });
                     }
                 });
             }

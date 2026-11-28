@@ -115,7 +115,8 @@ final class SettingsPage implements MainActivity.Page {
                             if (on != null && on) enabled.add(f);
                         }
                         if (!HideManager.stillPendingReboot(effectState, enabled)) {
-                            HideManager.setPendingReboot(a, false);
+                            // Do not wipe non-toggle bits such as one_click_hide here.
+                            HideManager.clearVerifiedPendingFeatures(a, effectState);
                         }
                         render();
                     }
@@ -711,7 +712,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 18）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 19）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"

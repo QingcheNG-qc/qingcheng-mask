@@ -235,10 +235,12 @@ final class Shell {
         int b = r.out.indexOf("__QC_BEGIN__") + "__QC_BEGIN__".length();
         int e = r.out.indexOf("__QC_END__");
         if (b > e) return new Result(-1, "stdin 输出缺少结束标记");
-        // The wrapper exits with the command's real code; never hard-code success.
+        // The wrapper emits __QC_RC= only AFTER __QC_END__. Command output (e.g. cat of a
+        // module.prop) may contain the same text, so never read a marker from the payload.
         int code = -1;
         String marker = "__QC_RC=";
-        for (String line : r.out.split("\\n")) {
+        String tail = r.out.substring(e + "__QC_END__".length());
+        for (String line : tail.split("\\n")) {
             if (line.startsWith(marker)) {
                 try {
                     code = Integer.parseInt(line.substring(marker.length()).trim());

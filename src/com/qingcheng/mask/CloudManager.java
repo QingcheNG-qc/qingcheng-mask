@@ -155,6 +155,9 @@ final class CloudManager {
                 throw new Exception("下载失败，HTTP " + code);
             }
             URL landed = conn.getURL();
+            if (landed != null && landed.getPort() != -1 && landed.getPort() != 443) {
+                throw new Exception("云端地址被重定向到非 443 端口，已中止");
+            }
             String landedHost = landed == null ? "" : landed.getHost();
             String landedHostLower = landedHost == null ? ""
                     : landedHost.toLowerCase(Locale.ROOT);

@@ -347,20 +347,30 @@ final class ModuleManager {
         return new File(dir, safeId(id) + ".png");
     }
 
+    private static final long MAX_ICON_BYTES = 2L * 1024 * 1024;
+
     static boolean saveIcon(Context c, String id, InputStream in) {
         if (in == null) return false;
         File f = iconFile(c, id);
         FileOutputStream out = null;
+        boolean ok = false;
         try {
             out = new FileOutputStream(f);
             byte[] buf = new byte[8192];
             int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            long total = 0;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > MAX_ICON_BYTES) return false;
+                out.write(buf, 0, n);
+            }
             out.flush();
+            ok = true;
             return true;
         } catch (Exception e) {
             return false;
         } finally {
+            if (!ok) f.delete();
             try {
                 if (out != null) out.close();
             } catch (Exception ignored) {

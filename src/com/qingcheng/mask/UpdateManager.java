@@ -16,17 +16,21 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Checks the public Gitee release feed and downloads the published APK. */
 final class UpdateManager {
 
-    static final String VERSION = "1.0.17";
+    static final String VERSION = "1.0.18";
     private static final String API =
             "https://gitee.com/api/v5/repos/z20121226/qingcheng-mask/releases/latest";
     private static final long MAX_JSON = 256L * 1024;
-    private static final long MAX_APK = 200L * 1024 * 1024;
+    private static final long MAX_APK = 100L * 1024 * 1024;
+    /** Digests of files that passed the full download check, so install/provider can re-verify. */
+    private static final Map<String, String> TRUSTED_APKS = new ConcurrentHashMap<String, String>();
 
     static final class Info {
         String version;
@@ -122,6 +126,11 @@ final class UpdateManager {
                 assetHash = v;
             }
         }
+        // Cross-class conflicts matter too: a standalone digest and an asset-bound digest that
+        // disagree must abort instead of silently letting the asset line win.
+        if (standalone != null && assetHash != null && !standalone.equals(assetHash)) {
+            ambiguous = true;
+        }
         if (ambiguous) return null;
         return assetHash != null ? assetHash : standalone;
     }
@@ -157,6 +166,7 @@ final class UpdateManager {
     private static boolean trustedGitee(URL u) {
         if (u == null || !"https".equalsIgnoreCase(u.getProtocol())
                 || u.getUserInfo() != null) return false;
+        if (u.getPort() != -1 && u.getPort() != 443) return false;
         String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
         return host.equals("gitee.com") || host.endsWith(".gitee.com");
     }
@@ -243,7 +253,7 @@ final class UpdateManager {
             while ((n = in.read(buf)) > 0) {
                 fos.write(buf, 0, n);
                 got += n;
-                if (got > MAX_APK) throw new Exception("更新包超过 200 MB 上限，已中止");
+                if (got > MAX_APK) throw new Exception("更新包超过 100 MB 上限，已中止");
                 if (total > 0) {
                     int pct = (int) (got * 100 / total);
                     if (pct / 5 != lastPct / 5) {
@@ -270,6 +280,7 @@ final class UpdateManager {
                 if (out.exists() && !out.delete()) throw new Exception("无法覆盖旧更新包");
                 if (!part.renameTo(out)) throw new Exception("无法保存更新包");
             }
+            trust(out, info.sha256);
             if (progress != null) progress.onProgress("下载完成");
             return out;
         } finally {
@@ -283,6 +294,25 @@ final class UpdateManager {
             }
             if (conn != null) conn.disconnect();
             if (part.exists()) part.delete();
+        }
+    }
+
+    /** Remember the digest of a fully verified APK so the provider can re-check what it serves. */
+    private static void trust(File f, String digest) {
+        if (f != null && digest != null && !digest.isEmpty()) {
+            TRUSTED_APKS.put(f.getName(), digest.toLowerCase(Locale.ROOT));
+        }
+    }
+
+    /** Re-hash at install time; an in-place swap after rename can no longer pass. */
+    static boolean trusted(File f) {
+        if (f == null || !f.isFile()) return false;
+        String expected = TRUSTED_APKS.get(f.getName());
+        if (expected == null) return false;
+        try {
+            return sha256(f).equalsIgnoreCase(expected);
+        } catch (Exception e) {
+            return false;
         }
     }
 

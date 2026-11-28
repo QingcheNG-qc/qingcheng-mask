@@ -716,7 +716,8 @@ final class HideManager {
             return new StepResult(false, "relay 地址必须以 https:// 开头且不能带空格；"
                     + "明文 http 会让 token 在网络上裸奔，本小姐不允许。");
         }
-        if (token == null || token.isEmpty() || token.matches(".*[\\r\\n].*")) {
+        if (token == null || token.isEmpty()
+                || token.indexOf('\r') >= 0 || token.indexOf('\n') >= 0) {
             return new StepResult(false, "token 不能为空、也不能含换行；请原样从控制台复制，App 不会改你的 token。");
         }
         if (deviceId == null || !deviceId.matches("[A-Za-z0-9._-]+")) {
@@ -736,24 +737,33 @@ final class HideManager {
                 + "[ -n \"$M\" ] || { echo '未检测到 Ommega 模块；请先从官方 Releases 安装 A 端模块'; exit 2; }\n"
                 + "mkdir -p /data/adb/ommega/ommegadata /data/misc/keystore/ommega || exit 1\n"
                 + "C=/data/adb/ommega/ommegadata/config\n"
+                + "REAL=/data/misc/keystore/ommega/config\n"
                 + "[ -d \"$C\" ] && { echo 'config 意外是目录，未覆盖，请人工检查'; exit 1; }\n"
                 + "T=$(readlink -f \"$C\" 2>/dev/null)\n"
                 + "case \"$T\" in\n"
                 + "  /data/misc/keystore/ommega/*) : ;;\n"
                 + "  *)\n"
-                // A regular file at the symlink path holds real bytes: migrate it into the real
-                // keystore path before linking. Never discard existing config.
+                // A regular file at the symlink path may be a decoy from the "same filename
+                // does not work" folklore. Never let it overwrite an existing real config.
                 + "    if [ -f \"$C\" ] && [ ! -L \"$C\" ]; then\n"
-                + "      cp -a \"$C\" /data/misc/keystore/ommega/config || exit 1\n"
+                + "      if [ -e \"$REAL\" ]; then\n"
+                + "        DBK=\"$REAL.decoy.bak.$(date +%s)\"\n"
+                + "        cp -a \"$C\" \"$DBK\" || exit 1\n"
+                + "        chmod 600 \"$DBK\" 2>/dev/null || true\n"
+                + "      else\n"
+                + "        cp -a \"$C\" \"$REAL\" || exit 1\n"
+                + "      fi\n"
                 + "    fi\n"
                 + "    if [ -e \"$C\" ] || [ -L \"$C\" ]; then rm -f \"$C\" || exit 1; fi\n"
-                + "    ln -sfn /data/misc/keystore/ommega/config \"$C\" || exit 1\n"
-                + "    T=/data/misc/keystore/ommega/config\n"
+                + "    ln -sfn \"$REAL\" \"$C\" || exit 1\n"
+                + "    T=\"$REAL\"\n"
                 + "    ;;\n"
                 + "esac\n"
                 + "[ -f \"$T\" ] || : > \"$T\" || exit 1\n"
                 // Back up the REAL file behind the symlink, not the symlink itself.
-                + "cp -a \"$T\" \"$T.bak.$(date +%s)\" || exit 1\n"
+                + "BK=\"$T.bak.$(date +%s)\"\n"
+                + "cp -a \"$T\" \"$BK\" || exit 1\n"
+                + "chmod 600 \"$BK\" 2>/dev/null || true\n"
                 // Key-wise edit: only these four keys are replaced; tls_insecure / mode /
                 // timeouts / cert paths written by the user's own setup survive untouched.
                 + "sed -i '/^[[:space:]]*remote[[:space:]]*[:=]/d; "
@@ -777,8 +787,8 @@ final class HideManager {
         StringBuilder msg = new StringBuilder(clean(r.out));
         msg.append("\n本地复查：软链 ").append(st.realOk ? "正确" : "异常")
                 .append(" · 配置门 ").append(st.localGate() ? "齐全" : "未齐全")
-                .append(" · 远端实证 ").append(st.fullyConfigured() ? "已读到" : "未读到"
-                        + "（B 端在线/链字段请你自己去控制台与 Key Attestation 确认）")
+                .append(" · 远端实证 ").append(st.fullyConfigured() ? "已读到"
+                        : ("未读到（B 端在线/链字段请你自己去控制台与 Key Attestation 确认）"))
                 .append("\n注意：本 App 不内置 token、不连 relay、不伪造 TEE；"
                         + "STRONG 真值仍以 Key Attestation / Play Integrity 实测为准。");
         return new StepResult(true, msg.toString());
@@ -1324,20 +1334,20 @@ final class HideManager {
                 + hmaDirScript()
                 + "D=\"$DIR\"\n"
                 + "if [ -n \"$D\" ] && [ -f \"$D/config.json\" ]; then\n"
-                + "  C=0\n"
+                + "  HMC=0\n"
                 + "  for p in " + DetectCatalog.packageListShell(ctx) + " " + DetectCatalog.hideManagerListShell() + "; do\n"
-                + "    grep -q \"\\\"$p\\\"\" \"$D/config.json\" && C=$((C+1))\n"
+                + "    grep -q \"\\\"$p\\\"\" \"$D/config.json\" && HMC=$((HMC+1))\n"
                 + "  done\n"
-                + "  echo \"$C\"\n"
+                + "  echo \"$HMC\"\n"
                 + "else echo 0; fi\n"
                 + "echo '@@TS_COUNT'\n"
                 + "if [ -f /data/adb/t_store_c/target.txt ]; then\n"
-                + "  C=0\n"
+                + "  TSC=0\n"
                 + "  for p in " + DetectCatalog.packageListShell(ctx) + "; do\n"
                 + "    case \"$p\" in com.maple.detect) Sfx='!' ;; *) Sfx='A' ;; esac\n"
-                + "    grep -qx \"${p}${Sfx}\" /data/adb/t_store_c/target.txt && C=$((C+1))\n"
+                + "    grep -qx \"${p}${Sfx}\" /data/adb/t_store_c/target.txt && TSC=$((TSC+1))\n"
                 + "  done\n"
-                + "  echo \"$C\"\n"
+                + "  echo \"$TSC\"\n"
                 + "else echo 0; fi\n"
                 + "echo '@@ZYGISK'\n"
                 + "for p in /data/adb/modules/zygisksu/bin/zygiskd /data/adb/ksu/bin/znctl /data/adb/apatch/bin/znctl; do [ -x \"$p\" ] && echo \"$p\" && break; done\n"
@@ -1487,6 +1497,18 @@ final class HideManager {
     }
 
     /**
+     * Clear only features that have a real detection-view verdict here. The one-click marker and
+     * other non-toggle bits must survive: SettingsPage only knows the eight toggle probes, so a
+     * blanket setPendingReboot(false) would erase a pending one-click recheck.
+     */
+    static void clearVerifiedPendingFeatures(Context c, java.util.Map<String, Boolean> effectState) {
+        if (c == null || effectState == null) return;
+        java.util.Set<String> remain = pendingFeatures(c);
+        remain.removeAll(effectState.keySet());
+        savePendingFeatures(c, remain);
+    }
+
+    /**
      * At least one hide feature must be configured, and every configured feature must have real
      * detection-view evidence. An empty configuration must not render a green check.
      */
@@ -1535,6 +1557,9 @@ final class HideManager {
 
     static boolean featureEffective(Status s, String feature) {
         if (s == null || !s.available) return false;
+        // The one-click marker has no single toggle: it is satisfied only when every configured
+        // hide feature has real detection-view evidence.
+        if ("one_click_hide".equals(feature)) return allEffective(s);
         String key = effectKeyForFeature(feature);
         if (key == null) return false;
         if ("fpSpoofEffective".equals(key)) return s.fpSpoofEffective;

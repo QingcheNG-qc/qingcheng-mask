@@ -497,7 +497,14 @@ final class ShizukuBridge {
                 log("su=" + su + " 远程执行通道无效，继续探测其他候选");
             }
             if (launchFailure(probe) || text(probe.out).isEmpty()) {
-                String stdin = "echo '__QC_BEGIN__'\n( " + cmd + " )\n"
+                // Markers alone are not proof of elevation: a fake su shim could print them.
+                // Demand the uid check inside the very shell that runs the command.
+                String stdin = "QC_UID=$(id -u 2>/dev/null)\n"
+                        + "if [ \"$QC_UID\" != 0 ]; then\n"
+                        + "  echo \"__QC_NO_ROOT_UID=$QC_UID\"\n"
+                        + "  exit 1\n"
+                        + "fi\n"
+                        + "echo '__QC_BEGIN__'\n( " + cmd + " )\n"
                         + "__QC_RC=$?\necho '__QC_END__'\n"
                         + "echo \"__QC_RC=$__QC_RC\"\nexit $__QC_RC\n";
                 Shell.Result viaStdin = execRemote(new String[]{su},
@@ -508,7 +515,10 @@ final class ShizukuBridge {
                 int code = -1;
                 boolean rcSeen = false;
                 String marker = "__QC_RC=";
-                for (String line : stdinOut.split("\\n")) {
+                // Only the wrapper's post-__QC_END__ line is authoritative; command output may
+                // contain a decoy "__QC_RC=0" (e.g. cat of a module.prop).
+                String tail = e >= 0 ? stdinOut.substring(e + "__QC_END__".length()) : "";
+                for (String line : tail.split("\\n")) {
                     if (line.startsWith(marker)) {
                         try { code = Integer.parseInt(line.substring(marker.length()).trim()); }
                         catch (Exception ignored) { code = -1; }
@@ -517,8 +527,9 @@ final class ShizukuBridge {
                     }
                 }
                 // The wrapper exits with the command's real (often non-zero) code: do not gate
-                // on viaStdin.ok(), and never report a hard-coded 0.
-                if (rcSeen && b >= 0 && e > b + "__QC_BEGIN__".length()) {
+                // on viaStdin.ok(), but the in-shell uid probe must have proved root.
+                boolean rootProven = !stdinOut.contains("__QC_NO_ROOT_UID=");
+                if (rootProven && rcSeen && b >= 0 && e > b + "__QC_BEGIN__".length()) {
                     lastInfo += "; su=" + su + "(stdin)";
                     return new Shell.Result(code,
                             stdinOut.substring(b + "__QC_BEGIN__".length(), e).trim());

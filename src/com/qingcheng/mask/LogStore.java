@@ -65,20 +65,20 @@ final class LogStore {
     }
 
     static synchronized String read(Context c) {
+        // A historic write error is a warning, never a replacement for the whole log.
+        String err = writeError;
+        String warning = err.isEmpty() ? "" : "\n\n" + err;
         File f = new File(c.getFilesDir(), "qingcheng.log");
-        if (!f.exists()) return "暂无操作日志。";
+        if (!f.exists()) return "暂无操作日志。" + warning;
         try (FileInputStream in = new FileInputStream(f)) {
             byte[] data = new byte[(int) f.length()];
             int off = 0;
             int n;
             while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) off += n;
             String s = new String(data, 0, off, "UTF-8");
-            return s.length() == 0 ? "暂无操作日志。" : s;
+            return (s.length() == 0 ? "暂无操作日志。" : s) + warning;
         } catch (Exception e) {
-            return "读取日志失败：" + e.getMessage();
-        } finally {
-            String err = writeError;
-            if (!err.isEmpty()) return "日志异常：" + err;
+            return "读取日志失败：" + e.getMessage() + warning;
         }
     }
 

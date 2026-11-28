@@ -6,14 +6,22 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+
+import java.security.MessageDigest;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 
 import moe.shizuku.api.BinderContainer;
 
@@ -41,6 +49,17 @@ public class ShizukuProvider extends ContentProvider {
     private static final String METHOD_GET_BINDER = "getBinder";
     private static final String METHOD_SEND_BINDER = "sendBinder";
     private static final String METHOD_SEND_USER_SERVICE = "sendUserService";
+
+    // The Shizuku API permission is a normal permission: whoever installs first defines it, so
+    // checkCallingPermission alone can be satisfied by a squatting app. Pin the manager packages
+    // AND their signing certificates instead.
+    private static final Map<String, String> PINNED_MANAGERS = new HashMap<String, String>();
+    static {
+        PINNED_MANAGERS.put("moe.shizuku.privileged.api",
+                "268b5590e868fb08bae7e0ac413564cd1ff88f5ccff74af9dbd0dc918e30db30");
+        PINNED_MANAGERS.put("roro.stellar.manager",
+                "1a60ac1cf0fdb39bc37f046414bc17f06e6eae21ee1cde40f3022cd2d67a8ec9");
+    }
 
     private static final ClassLoader WRAPPER_LOADER =
             com.stellar.api.BinderContainer.class.getClassLoader();
@@ -116,19 +135,52 @@ public class ShizukuProvider extends ContentProvider {
 
     /**
      * Only trusted callers may hand us a binder or read ours. Root/shell (uid 0/2000) covers the
-     * DF/GhostLock fallback documented in the project; Shizuku/Stellar managers are recognised by
-     * the API permission they define. An arbitrary app must never inject a fake privileged binder
-     * or retrieve the borrowed one through this exported provider.
+     * DF/GhostLock fallback documented in the project; managers must match BOTH a pinned package
+     * name and its signing certificate. The normal-level Shizuku API permission is first-definer
+     * wins, so it is no longer treated as identity. An arbitrary app must never inject a fake
+     * privileged binder or retrieve the borrowed one through this exported provider.
      */
     private boolean trustedCaller() {
         Context c = getContext();
         if (c == null) return false;
         int uid = Binder.getCallingUid();
         if (uid == 0 || uid == 2000 || uid == c.getApplicationInfo().uid) return true;
-        return c.checkCallingPermission("moe.shizuku.manager.permission.API")
-                == PackageManager.PERMISSION_GRANTED
-                || c.checkCallingPermission("moe.shizuku.manager.permission.API_V23")
-                == PackageManager.PERMISSION_GRANTED;
+        PackageManager pm = c.getPackageManager();
+        String[] packages = pm.getPackagesForUid(uid);
+        if (packages == null) return false;
+        for (String pkg : packages) {
+            String pin = PINNED_MANAGERS.get(pkg);
+            if (pin != null && signatureMatches(pm, pkg, pin)) return true;
+        }
+        return false;
+    }
+
+    private static boolean signatureMatches(PackageManager pm, String pkg, String expected) {
+        try {
+            boolean modern = Build.VERSION.SDK_INT >= 28;
+            int flags = modern ? PackageManager.GET_SIGNING_CERTIFICATES
+                    : PackageManager.GET_SIGNATURES;
+            PackageInfo info = pm.getPackageInfo(pkg, flags);
+            Signature[] sigs;
+            if (modern) {
+                SigningInfo si = info.signingInfo;
+                if (si == null) return false;
+                sigs = si.hasMultipleSigners()
+                        ? si.getApkContentsSigners() : si.getSigningCertificateHistory();
+            } else {
+                sigs = info.signatures;
+            }
+            if (sigs == null) return false;
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            for (Signature s : sigs) {
+                byte[] d = md.digest(s.toByteArray());
+                StringBuilder hex = new StringBuilder(d.length * 2);
+                for (byte b : d) hex.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+                if (expected.equals(hex.toString())) return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     @Override

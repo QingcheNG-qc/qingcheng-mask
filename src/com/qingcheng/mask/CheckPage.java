@@ -268,16 +268,34 @@ final class CheckPage implements MainActivity.Page {
         a.runBg(new Runnable() {
             @Override
             public void run() {
-                RootManager.Info current = a.root();
-                // A self-check must not report a cached "granted" from minutes ago.
-                final RootManager.Info info = a.rootManager.detect();
-                final boolean fresh = current == null || !current.granted;
-                final List<Item> result = evaluate(info);
-                final String text = buildReport(info, result);
-                final long now = System.currentTimeMillis();
+                final RootManager.Info info;
+                final List<Item> result;
+                final String text;
+                final long now;
+                try {
+                    RootManager.Info current = a.root();
+                    // A self-check must not report a cached "granted" from minutes ago.
+                    info = a.rootManager.detect();
+                    final boolean fresh = current == null || !current.granted;
+                    result = evaluate(info);
+                    text = buildReport(info, result);
+                    now = System.currentTimeMillis();
+                } catch (Exception e) {
+                    final String error = e.getMessage() == null ? "未知错误" : e.getMessage();
+                    a.post(new Runnable() {
+                        @Override public void run() {
+                            if (!a.alive()) return;
+                            checking = false;
+                            render();
+                            a.showText("哼，自查异常", error);
+                        }
+                    });
+                    return;
+                }
                 a.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (!a.alive()) return;
                         items.clear();
                         items.addAll(result);
                         report = text;

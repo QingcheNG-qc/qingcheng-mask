@@ -321,8 +321,8 @@ final class DetectCatalog {
     static String umountPathScript() {
         StringBuilder sb = new StringBuilder();
         sb.append("mkdir -p /data/adb/ap /data/adb/fp\n")
-                .append("for f in /data/adb/ap/UmountPATH /data/adb/fp/UmountPATH; do\n")
-                .append("  QC_TMP=\"$f.qc.$$\"\n")
+                .append("for TARGET in /data/adb/ap/UmountPATH /data/adb/fp/UmountPATH; do\n")
+                .append("  QC_TMP=\"$TARGET.qc.$$\"\n")
                 .append("  cat > \"$QC_TMP\" <<'QC_UMOUNT'\n")
                 .append("/data/adb/magisk\n")
                 .append("/data/adb/ksu\n")
@@ -373,9 +373,9 @@ final class DetectCatalog {
                 .append("QC_UMOUNT\n")
                 // Same authoritative module.prop discovery as PathHide. Appending before the
                 // baseline check keeps the static floor intact; the awk dedupe below collapses it.
-                .append("  for f in /data/adb/modules/*/module.prop; do\n")
-                .append("    [ -f \"$f\" ] && grep -qi '^id=.*ommega' \"$f\" "
-                        + "&& printf '%s\\n' \"${f%/module.prop}\"\n")
+                .append("  for mp in /data/adb/modules/*/module.prop; do\n")
+                .append("    [ -f \"$mp\" ] && grep -qi '^id=.*ommega' \"$mp\" "
+                        + "&& printf '%s\\n' \"${mp%/module.prop}\"\n")
                 .append("  done >> \"$QC_TMP\"\n")
                 // Fail closed: never replace a working table with a truncated one when the heredoc
                 // itself failed. Static baseline is 46 entries; 40 leaves room for future edits.
@@ -390,9 +390,9 @@ final class DetectCatalog {
                         + "/proc/self/mountinfo 2>/dev/null >> \"$QC_TMP\" || QC_DYN=0\n")
                 .append("  [ \"$QC_DYN\" -eq 1 ] || echo 'mountinfo 动态采集失败：仅写入静态基线'\n")
                 // Rebuild the file every time: dedupe, drop blanks, atomic rename. No `! -s`.
-                .append("  awk 'NF && !seen[$0]++' \"$QC_TMP\" > \"$f\"\n")
+                .append("  awk 'NF && !seen[$0]++' \"$QC_TMP\" > \"$TARGET\"\n")
                 .append("  rm -f \"$QC_TMP\"\n")
-                .append("  chmod 0644 \"$f\" 2>/dev/null || true\n")
+                .append("  chmod 0644 \"$TARGET\" 2>/dev/null || true\n")
                 .append("done\n");
         return sb.toString();
     }

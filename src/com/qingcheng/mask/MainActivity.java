@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -821,18 +823,31 @@ public class MainActivity extends Activity {
             final ImageCallback cb = imageCallback;
             imageCallback = null;
             if (cb == null) return;
-            InputStream in = null;
-            try {
-                in = getContentResolver().openInputStream(uri);
-                if (in == null) throw new Exception("图片内容为空");
-                cb.onImage(in);
-            } catch (Exception e) {
-                toast("笨蛋，图片读取失败：" + (e.getMessage() == null ? "未知错误" : e.getMessage()));
-            } finally {
-                if (in != null) {
-                    try { in.close(); } catch (Exception ignored) { }
+            // A slow content provider must never block the main thread. The callback takes
+            // ownership of the stream and closes it after saving.
+            final Uri picked = uri;
+            runBg(new Runnable() {
+                @Override
+                public void run() {
+                    InputStream in = null;
+                    try {
+                        in = getContentResolver().openInputStream(picked);
+                        if (in == null) throw new Exception("图片内容为空");
+                        cb.onImage(in);
+                    } catch (final Exception e) {
+                        post(new Runnable() {
+                            @Override public void run() {
+                                toast("笨蛋，图片读取失败："
+                                        + (e.getMessage() == null ? "未知错误" : e.getMessage()));
+                            }
+                        });
+                    } finally {
+                        if (in != null) {
+                            try { in.close(); } catch (Exception ignored) { }
+                        }
+                    }
                 }
-            }
+            });
         }
     }
 
@@ -899,34 +914,48 @@ public class MainActivity extends Activity {
                     + "倾城不内置提权漏洞，也不会绕过 Bootloader。");
             return;
         }
-        final ModuleManager.ZipInfo zi = ModuleManager.inspect(file, info);
-        if (!zi.valid) {
-            showText("哼，这不是有效模块", zi.warning);
-            return;
-        }
-        StringBuilder msg = new StringBuilder();
-        msg.append("模块：").append(zi.name == null || zi.name.isEmpty() ? zi.id : zi.name);
-        if (!zi.version.isEmpty()) msg.append("\n版本：").append(zi.version);
-        msg.append("\nID：").append(zi.id);
-        msg.append("\n后端：").append(info.backend);
-        msg.append("\n内核：").append(info.kernelDisplay());
-        msg.append("\n\n兼容性：");
-        msg.append(zi.warning.isEmpty() ? "未发现明显冲突，安装由内核后端处理。" : "⚠ " + zi.warning);
-        if (zi.customize) msg.append("\n\n包含 customize.sh，安装脚本会由后端执行。");
-        msg.append("\n\n安装完成通常需要重启才能挂载。");
-
-        final String message = msg.toString();
-        AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
-                .setTitle("哼，安装模块")
-                .setMessage(message)
-                .setNegativeButton("哼，算了", null)
-                .setPositiveButton("哼，继续安装", new DialogInterface.OnClickListener() {
+        // A 512 MB ZIP can take seconds to enumerate; never parse it on the main thread.
+        final MainActivity.ProgressHandle ph = showProgress("正在检查", "读取模块 ZIP…");
+        runBg(new Runnable() {
+            @Override
+            public void run() {
+                final ModuleManager.ZipInfo zi = ModuleManager.inspect(file, info);
+                ph.dismiss();
+                post(new Runnable() {
                     @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        doInstall(file, info, zi);
+                    public void run() {
+                        if (!alive() || StealthManager.isStealth(MainActivity.this)) return;
+                        if (!zi.valid) {
+                            showText("哼，这不是有效模块", zi.warning);
+                            return;
+                        }
+                        StringBuilder msg = new StringBuilder();
+                        msg.append("模块：").append(zi.name == null || zi.name.isEmpty() ? zi.id : zi.name);
+                        if (!zi.version.isEmpty()) msg.append("\n版本：").append(zi.version);
+                        msg.append("\nID：").append(zi.id);
+                        msg.append("\n后端：").append(info.backend);
+                        msg.append("\n内核：").append(info.kernelDisplay());
+                        msg.append("\n\n兼容性：");
+                        msg.append(zi.warning.isEmpty()
+                                ? "未发现明显冲突，安装由内核后端处理。" : "⚠ " + zi.warning);
+                        if (zi.customize) msg.append("\n\n包含 customize.sh，安装脚本会由后端执行。");
+                        msg.append("\n\n安装完成通常需要重启才能挂载。");
+                        AlertDialog d = new AlertDialog.Builder(MainActivity.this, R.style.QcDialog)
+                                .setTitle("哼，安装模块")
+                                .setMessage(msg.toString())
+                                .setNegativeButton("哼，算了", null)
+                                .setPositiveButton("哼，继续安装",
+                                        new DialogInterface.OnClickListener() {
+                                            @Override
+                                            public void onClick(DialogInterface dialog, int which) {
+                                                doInstall(file, info, zi);
+                                            }
+                                        }).create();
+                        trackAndShow(d);
                     }
-                }).create();
-        trackAndShow(d);
+                });
+            }
+        });
     }
 
     private void doInstall(final File file, final RootManager.Info info, final ModuleManager.ZipInfo zi) {
@@ -1126,8 +1155,9 @@ public class MainActivity extends Activity {
         cp.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                // Token is copied byte-for-byte: writing trims nothing, so copying must not either.
                 copy("url: " + fUrl.getText().toString().trim()
-                        + "\ntoken: " + fToken.getText().toString().trim()
+                        + "\ntoken: " + fToken.getText().toString()
                         + "\ndevice_id: " + fDevice.getText().toString().trim());
             }
         });
@@ -1443,10 +1473,33 @@ public class MainActivity extends Activity {
             toast("笨蛋，更新包不见了");
             return;
         }
+        if (!UpdateManager.trusted(apk)) {
+            toast("笨蛋，更新包校验失败，已丢弃");
+            if (!apk.delete()) { /* best effort; installer will not see it */ }
+            return;
+        }
         Uri uri = Uri.parse("content://" + ApkProvider.AUTHORITY + "/" + apk.getName());
         Intent i = new Intent(Intent.ACTION_VIEW);
         i.setDataAndType(uri, "application/vnd.android.package-archive");
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        // Pin the resolver to a system package installer; an arbitrary handler must never receive
+        // the content:// read grant for our update APK.
+        List<ResolveInfo> handlers = getPackageManager().queryIntentActivities(i, 0);
+        String installer = null;
+        if (handlers != null) {
+            for (ResolveInfo h : handlers) {
+                ApplicationInfo ai = h.activityInfo == null ? null : h.activityInfo.applicationInfo;
+                if (ai != null && (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) {
+                    installer = ai.packageName;
+                    break;
+                }
+            }
+        }
+        if (installer == null) {
+            showText("笨蛋，装不上更新", "系统里找不到可信的安装器。");
+            return;
+        }
+        i.setPackage(installer);
         try {
             startActivity(i);
         } catch (Exception e) {

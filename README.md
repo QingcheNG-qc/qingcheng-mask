@@ -3,8 +3,9 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 当前版本：`1.0.17`（versionCode 18，隐藏效果验证 + 开机后台自启 / 模式种子；已发布）
-- 上一版本：`1.0.16`（versionCode 17，安全口径收紧 + vendor_boot 魔数修复）
+- 当前版本：`1.0.18`（versionCode 19，安全修复 + UmountPATH 写入修正；已发布）
+- 上一版本：`1.0.17`（versionCode 18，隐藏效果验证 + 开机后台自启 / 模式种子）
+- 更早版本：`1.0.16`（versionCode 17，安全口径收紧 + vendor_boot 魔数修复）
 - 上一版本：`1.0.15`（versionCode 16）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
@@ -93,7 +94,7 @@
 
 - 启动 App 时后台静默查询 Gitee 发布页（`releases/latest`），仅在发现更高版本时弹窗；同一版本 24 小时内不重复提醒，离线时不影响正常使用。
 - 设置页底部也有「检查更新」按钮，可手动查询并立即下载安装。
-- 下载只接受 `gitee.com` / `*.gitee.com` 的 HTTPS 地址（含重定向后的最终地址），限制 100 MB 上限，只接受与 tag 对应的 `qingcheng-mask-v<版本>.apk`，校验 APK 魔数并与发布说明中**半角** `SHA-256:` 行、且与 tag / 精确资产名绑定的哈希比对（多个冲突哈希会中止；发布新版本时务必同步更新该哈希）；安装使用应用内 `content://` Provider，兼容 Android 7+。Android 8+ 需先授权「安装未知应用」。
+- 下载只接受 `gitee.com` / `*.gitee.com` 的 HTTPS **443 端口**地址（含重定向后的最终地址），限制 100 MB 上限，只接受与 tag 对应的 `qingcheng-mask-v<版本>.apk`，校验 APK 魔数并与发布说明中**半角** `SHA-256:` 行、且与 tag / 精确资产名绑定的哈希比对（独立哈希与资产绑定哈希互相冲突也中止；发布新版本时务必同步更新该哈希）；安装使用应用内 `content://` Provider，Provider 在安装前再次核验同一份 APK 的 SHA-256，并只交给系统安装器，兼容 Android 7+。Android 8+ 需先授权「安装未知应用」。
 - 升级安装时系统仍会校验签名，证书 SHA-256 必须一致，否则无法覆盖安装。
 
 ### v1.0.5 外部提权工具协议兼容
@@ -130,17 +131,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-已发布产物：`qingcheng-mask-v1.0.17.apk`
+已发布产物：`qingcheng-mask-v1.0.18.apk`
 
+- SHA-256：`77d5eaa7af012d3cddc93b32e8752219c7137edd9010433761e866e4f9fb41e2`
+- 大小：`14,068,857` 字节（约 13.42 MiB）
+- 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- 已推送 Gitee `origin/master`，已创建 Release `v1.0.18` 并上传该 APK；未碰 GitHub
+
+上一版已发布产物：`qingcheng-mask-v1.0.17.apk`
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`
 - SHA-256：`ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`
 - 大小：`14,064,761` 字节（约 13.41 MiB）
 - 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
-- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
-- 已推送 Gitee `origin/master`，已创建 Release `v1.0.17` 并上传该 APK；未碰 GitHub
 
 **推荐用法（最强反检测 = 物理隔离）**：A/B 双槽，一个槽 stock、一个槽本方案修补镜像，重检测场景（春秋 / Maple / Play Integrity / 银行 / 游戏）用 `fastboot set_active` 切到 stock 拿真·未改环境，要 Root 再切回 patched 槽；代价是每次切换一次 fastboot + 重启。专机专用（强检测 App 放未改设备）成本最低。切到 stock 槽后 App 落「未安装 / 寄生」是预期行为，不假装「工作中」。详见 `DELIVERY.md`。
 
-上一版已发布产物：`qingcheng-mask-v1.0.16.apk`
+更早版本已发布产物：`qingcheng-mask-v1.0.16.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`
 - SHA-256：`87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`
@@ -188,6 +196,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
+
+### v1.0.18 变更（已发布）
+
+1. **UmountPATH 写入修正（严重）**：`DetectCatalog.umountPathScript()` 外层目标改存 `TARGET`、内层模块扫描改用 `mp`，不再用内层 `for f` 覆盖目标路径。此前去重后的路径表会写进最后一个模块的 `module.prop`，真正的 `/data/adb/ap/UmountPATH` / `/data/adb/fp/UmountPATH` 从未更新；现在 v1.0.17 宣称的「每次下发从 mountinfo 动态重写」才真正成立，也不再破坏模块元数据。
+2. **Ommega 本地配置收口**：token 校验改用 `indexOf('\r'/'\\n')`，两个以上换行不再绕过；备份 `cp -a` 后对 `.bak.*` 也 `chmod 600`；手工放的「诱饵普通文件」只在真路径不存在时迁移，真路径已有配置时另存 `.decoy.bak.*`，绝不反向覆盖真配置；三元提醒加括号分组；状态脚本计数器不再与配置路径共用 `$C`。
+3. **Binder 通道验真**：`ShizukuProvider` 不再把可抢注的 normal 级 Shizuku API 权限当身份，改为「包名 + 签名证书 SHA-256」双白名单（官方 Shizuku `268b5590…`，月虹 Stellar `1a60ac1c…`）；stdin 回退分支必须在同一 su shell 里 `id -u = 0` 才采纳；`__QC_RC=` 只在 `__QC_END__` 之后解析，模块原文里的同名文本不能再把失败读成成功。
+4. **更新链再收口**：发布说明里独立哈希与资产绑定哈希互相冲突时硬失败；MAX_APK 与文档统一为 100 MB；Gitee 初始 URL 与重定向落地都要求 443 端口；安装前由 Provider 再核验同一份 APK 的 SHA-256，并把 `content://` 读授权 pin 到系统安装器。
+5. **状态与日志不假死**：`LogStore.read()` 不再让历史写错误吞掉整页日志，改为把警告附在末尾；设置页清 pending 时只清已实证的开关位，不再误删 `one_click_hide`，重启复检用完整实证门判定一键隐藏；隐藏页 / 自查页后台回调补 `alive()` 与异常兜底，探测异常不再永久卡 loading。
+6. **主线程减负与广播来源**：图标读取/保存、ZIP 模块检查挪到后台线程，图标限制 2 MB；`ROOT_GRANTED` 在无法校验发送者的 API 33 及以下直接丢弃，`USER_PRESENT` 在 API 34+ 要求系统 uid 1000。
+7. **版本与资产守卫**：versionCode 18 → 19 / versionName 1.0.17 → 1.0.18，APK SHA-256 守卫更新为 `77d5eaa7af012d3cddc93b32e8752219c7137edd9010433761e866e4f9fb41e2`。签名方案与证书不变，四系隐藏边界、开机自启与隐身规则不变。
 
 ### v1.0.17 变更（已发布）
 

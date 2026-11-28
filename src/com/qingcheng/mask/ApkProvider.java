@@ -42,6 +42,10 @@ public class ApkProvider extends ContentProvider {
         } catch (IOException e) {
             throw new FileNotFoundException(e.getMessage());
         }
+        // The file may have been swapped after download; serve only the verified bytes.
+        if (!UpdateManager.trusted(file)) {
+            throw new FileNotFoundException("update file failed integrity check");
+        }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
     }
 

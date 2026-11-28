@@ -2,12 +2,13 @@
 
 ## 产物
 
-- 发布 APK：`qingcheng-mask-v1.0.17.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.17`；未碰 GitHub）
+- 发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`；未碰 GitHub）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本地候选版本：`1.0.17`（versionCode 18），minSdk 24 / targetSdk 34
-- 本地候选 SHA-256：`ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`
-- 本地候选大小：`14,064,761` 字节
-- 上一版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
+- 本地候选版本：`1.0.18`（versionCode 19），minSdk 24 / targetSdk 34
+- 本地候选 SHA-256：`77d5eaa7af012d3cddc93b32e8752219c7137edd9010433761e866e4f9fb41e2`
+- 本地候选大小：`14,068,857` 字节
+- 上一版本：`1.0.17`（versionCode 18，已发布），SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`，Gitee Release ID `1379663` / 附件 ID `3868177`
+- 更早版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
 - 更早版本：`1.0.15`（versionCode 16），SHA-256 `de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`，大小 `14,036,089` 字节
 - 更早版本：`1.0.14`（versionCode 15），SHA-256 `9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`，大小 `14,036,089` 字节
 - 旧 UI 验证包已改名为 `DO-NOT-PUBLISH-qingcheng-mask-v1.0.10-uiverify.apk`（SHA-256 `0d460c0f35a88a199b7558f11cc4fa10a415a93ff93b96ebd4842fecc4ed36af`，与正式候选不同，禁止发布）
@@ -39,6 +40,16 @@
 - 切到 stock 槽（无 Root）后 App 落「未安装 / 寄生」是预期行为，自查报告照实显示，不假装「工作中」。
 
 ---
+
+## v1.0.18 变更（已发布）
+
+1. **UmountPATH 不再写错文件（严重）**：`DetectCatalog.umountPathScript()` 内层 `for f` 不再覆盖外层目标；外层存 `TARGET`，内层模块扫描用 `mp`。旧版实际把路径表写进最后一个 `module.prop`，真正的 `/data/adb/ap/UmountPATH` / `/data/adb/fp/UmountPATH` 从未更新，属于假绿且会破坏模块元数据；v1.0.17 文档中的动态重写到本版才真正生效。
+2. **Ommega 配置写入安全**：token 换行校验改 `indexOf('\r'/'\\n')`，两个以上换行无法绕过 `printf` 注入；备份 `.bak.*` 也 `chmod 600`；诱饵普通文件在真路径已存在时只另存 `.decoy.bak.*`，不再反向覆盖真配置；三元提醒加括号；状态脚本计数器与配置路径变量分离。
+3. **Binder 身份验真**：`ShizukuProvider` 以「包名 + 签名证书 SHA-256」白名单替代可抢注的 normal API 权限（Shizuku 官方 `268b5590…`，Stellar 月虹 `1a60ac1c…`）；stdin 回退必须同 shell `id -u = 0`；`__QC_RC=` 只取 `__QC_END__` 之后的 wrapper 行。
+4. **更新链**：独立哈希 / 资产绑定哈希跨类冲突硬失败；100 MB 上限与文档一致；Gitee URL 与重定向落地均要求 443；安装前 Provider 复核 SHA-256，安装 Intent pin 到系统安装器。
+5. **状态不假死**：`LogStore.read()` 把历史写错警告附在日志末尾而不是吞掉整页；设置页清 pending 只清已实证开关位，保留 `one_click_hide`，重启复检用完整实证门判定；隐藏页 / 自查页后台回调补 `alive()` 与异常兜底。
+6. **主线程减负 / 广播来源**：图标读取保存、ZIP 模块检查移入 `runBg()`，图标上限 2 MB；`ROOT_GRANTED` 在 API ≤33 无法验发送者时直接丢弃，`USER_PRESENT` 在 API 34+ 要求系统 uid 1000。
+7. **版本与资产守卫**：versionCode 19 / versionName 1.0.18，APK SHA-256 `77d5eaa7af012d3cddc93b32e8752219c7137edd9010433761e866e4f9fb41e2`，大小 `14,068,857` 字节；签名 V1 + V2 only、V3/V4 false，证书 `fa2f94da…` 不变。四系隐藏边界、开机自启与隐身规则不变。未处理项：默认密码 `qingcheng` 策略与内存失败锁未改，避免影响既有解锁习惯。
 
 ## v1.0.17 变更（已发布）
 

@@ -344,11 +344,17 @@ final class HidePage implements MainActivity.Page {
         a.runBg(new Runnable() {
             @Override
             public void run() {
-                final HideManager.Status s = new HideManager(a).detect(a.root());
+                HideManager.Status probe;
+                try {
+                    probe = new HideManager(a).detect(a.root());
+                } catch (Exception e) {
+                    probe = null; // a failed probe must not leave the page stuck in loading
+                }
+                final HideManager.Status s = probe;
                 a.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (seq != statusSeq) return;
+                        if (seq != statusSeq || !a.alive()) return;
                         status = s;
                         loading = false;
                         render();
@@ -385,22 +391,38 @@ final class HidePage implements MainActivity.Page {
         a.runBg(new Runnable() {
             @Override
             public void run() {
-                HideManager.Result r = new HideManager(a).applyAll(new HideManager.Progress() {
-                    @Override
-                    public void step(final String line) {
-                        a.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                ph.setMessage(line);
-                            }
-                        });
-                    }
-                }, info);
+                final HideManager.Result result;
+                try {
+                    result = new HideManager(a).applyAll(new HideManager.Progress() {
+                        @Override
+                        public void step(final String line) {
+                            a.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (!a.alive()) return;
+                                    ph.setMessage(line);
+                                }
+                            });
+                        }
+                    }, info);
+                } catch (Exception e) {
+                    ph.dismiss();
+                    final String error = e.getMessage() == null ? "未知错误" : e.getMessage();
+                    a.post(new Runnable() {
+                        @Override public void run() {
+                            if (!a.alive()) return;
+                            applying = false;
+                            render();
+                            a.showText("哼，隐藏配置异常", error);
+                        }
+                    });
+                    return;
+                }
                 ph.dismiss();
-                final HideManager.Result result = r;
                 a.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (!a.alive()) return;
                         applying = false; // reset on UI thread so buttons are enabled with the redraw
                         render();
                         loadStatus();
@@ -426,11 +448,27 @@ final class HidePage implements MainActivity.Page {
         a.runBg(new Runnable() {
             @Override
             public void run() {
-                final HideManager.StepResult r = new HideManager(a).applyStep(index);
+                final HideManager.StepResult r;
+                try {
+                    r = new HideManager(a).applyStep(index);
+                } catch (Exception e) {
+                    ph.dismiss();
+                    final String error = e.getMessage() == null ? "未知错误" : e.getMessage();
+                    a.post(new Runnable() {
+                        @Override public void run() {
+                            if (!a.alive()) return;
+                            applying = false;
+                            render();
+                            a.showText("步骤异常", error);
+                        }
+                    });
+                    return;
+                }
                 ph.dismiss();
                 a.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (!a.alive()) return;
                         applying = false;
                         render();
                         a.showText(r.ok ? "步骤完成" : "步骤未完成",
