@@ -37,15 +37,15 @@ final class AppUi {
 
     /** Light paper background; the real wallpaper is drawn by {@link #background(View)}. */
     static final int BG = 0xFFF7F4F8;
-    /** 85% white glass. */
-    static final int SURFACE = 0xD9FFFFFF;
-    /** 92% white glass for nested rows. */
-    static final int SURFACE_SOFT = 0xEBFFFFFF;
+    /** Transparent white glass: enough to lift text off the wallpaper, still shows the cat. */
+    static final int SURFACE = 0x8FFFFFFF;
+    /** Slightly denser glass for nested rows and small controls. */
+    static final int SURFACE_SOFT = 0xA6FFFFFF;
     /** Hairline blue-grey outline, not a dark divider. */
     static final int LINE = 0x2A6B7FA6;
-    static final int TEXT = 0xFF302A38;
-    static final int MUTED = 0xFF6E6576;
-    static final int FAINT = 0xFF9A92A2;
+    static final int TEXT = 0xFF241F2C;
+    static final int MUTED = 0xFF4F4757;
+    static final int FAINT = 0xFF6E6576;
     /** Soft cat-blue, derived from the MIUI theme's #95d1ff accent. */
     static final int ACCENT = 0xFF6288CC;
     static final int ACCENT_DEEP = 0xFF3F5FA8;
@@ -99,7 +99,7 @@ final class AppUi {
         Drawable wallpaper = bm != null ? new CenterCropDrawable(bm) : src;
         // A soft white scrim keeps the dark light-theme text readable on every page.
         GradientDrawable veil = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x33FFFFFF, 0x23FFFFFF, 0x3DFFFFFF});
+                new int[]{0x14FFFFFF, 0x0AFFFFFF, 0x1AFFFFFF});
         v.setBackground(new LayerDrawable(new Drawable[]{wallpaper, veil}));
     }
 
@@ -144,7 +144,7 @@ final class AppUi {
         }
 
         @Override public int getOpacity() {
-            return PixelFormat.OPAQUE;
+            return paint.getAlpha() == 255 ? PixelFormat.OPAQUE : PixelFormat.TRANSLUCENT;
         }
     }
 
@@ -164,7 +164,7 @@ final class AppUi {
     }
 
     static GradientDrawable glass(Context c, float radius, int border) {
-        return gradient(c, new int[]{0xE6FFFFFF, 0xB8ECF5FF}, radius, border);
+        return gradient(c, new int[]{0x9EFFFFFF, 0x7CD4F0FF}, radius, border);
     }
 
     static GradientDrawable pillBg(Context c, int color, float radius) {

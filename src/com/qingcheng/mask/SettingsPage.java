@@ -58,6 +58,16 @@ final class SettingsPage implements MainActivity.Page {
         loadHideStatus();
     }
 
+    /**
+     * A toggle makes every status read started before it obsolete. Bumping the generation here (and
+     * releasing the loading flag) is essential: otherwise loadHideStatus() silently returns and a
+     * stale in-flight detect redraws the pre-toggle value over the switch the user just changed.
+     */
+    private void invalidateStatusLoad() {
+        statusGeneration++;
+        hideStatusLoading = false;
+    }
+
     /** Cache the real SELinux hide state so the KSU-style switch starts in the right position. */
     private void loadHideStatus() {
         RootManager.Info info = a.root();
@@ -305,6 +315,9 @@ final class SettingsPage implements MainActivity.Page {
                             return;
                         }
                         final boolean want = checked;
+                        // Kill any status read that began before this toggle; its old result must
+                        // never be written back over the new switch position.
+                        invalidateStatusLoad();
                         final long seq = ++toggleSeq;
                         latestToggleSeq.put(feature, seq);
                         pendingToggles++;
@@ -325,13 +338,17 @@ final class SettingsPage implements MainActivity.Page {
                         // unverifiable command rolls the cached value back before the redraw.
                         Runnable ok = new Runnable() {
                             @Override public void run() {
-                                writeHideState(kind, feature, want);
+                                if (a.alive() && Long.valueOf(seq).equals(latestToggleSeq.get(feature))) {
+                                    writeHideState(kind, feature, want);
+                                }
                                 finish.run();
                             }
                         };
                         Runnable no = new Runnable() {
                             @Override public void run() {
-                                writeHideState(kind, feature, !want);
+                                if (a.alive() && Long.valueOf(seq).equals(latestToggleSeq.get(feature))) {
+                                    writeHideState(kind, feature, !want);
+                                }
                                 finish.run();
                             }
                         };
@@ -545,7 +562,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 12）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 13）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"
@@ -660,13 +677,17 @@ final class SettingsPage implements MainActivity.Page {
                 + "esac\n"
                 + "\"$KSUD\" feature set " + name + " " + value + " 2>&1\n"
                 + "\"$KSUD\" feature save 2>&1\n"
+                + "echo '@@GET'\n"
                 + "\"$KSUD\" feature get " + name + " 2>&1\n";
         runShell("设置 " + name, cmd, new ShellCallback() {
             @Override public void onResult(Shell.Result r) {
                 String out = r.out == null ? "" : r.out;
                 boolean skipped = out.contains("unsupported") || out.contains("managed")
                         || out.contains("不受当前内核支持") || out.contains("已跳过");
-                int actual = HideManager.featureState(out);
+                // Only the `feature get` section carries the authoritative post-write value;
+                // check/set/save lines may end in bare digits and would confuse the parser.
+                String getOut = RootManager.section(out, "@@GET");
+                int actual = HideManager.featureState(getOut.isEmpty() ? out : getOut);
                 boolean applied = value == 1 ? actual == 1 : actual == 0;
                 LogStore.add(a, "设置内核特性 " + name + "=" + value
                         + " → " + (skipped ? "已跳过" : applied && r.ok() ? "成功"

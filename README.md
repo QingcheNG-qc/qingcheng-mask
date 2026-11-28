@@ -3,8 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 本次发布版本：`1.0.11`（versionCode 12，背景 center-crop 修复 + 开关回读修复 + 傲娇字体语气）
-- 上一版本：`1.0.10`（versionCode 11）
+- 本次发布版本：`1.0.12`（versionCode 13，提高玻璃透明度以显示背景图）
+- 上一版本：`1.0.11`（versionCode 12）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -127,15 +127,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-已发布产物：`qingcheng-mask-v1.0.11.apk`
+已发布产物：`qingcheng-mask-v1.0.12.apk`
 
-- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.11`
-- SHA-256：`aa9bcb2dd11fc2811389200eb676cfc6b4ec1a7a31b835e651c3a285aeb68fe1`
-- 大小：`14,031,993` 字节（约 13.38 MiB；新增傲娇手写体字体导致体积增大）
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.12`
+- SHA-256：`58a73515c796fd43aec9825913d2587f0d39a8a1fb849ef9e086894889eabf25`
+- 大小：`14,031,993` 字节（约 13.38 MiB）
 - 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 
-上一版已发布产物：`qingcheng-mask-v1.0.10.apk`
+上一版已发布产物：`qingcheng-mask-v1.0.11.apk`
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.11`
+- SHA-256：`aa9bcb2dd11fc2811389200eb676cfc6b4ec1a7a31b835e651c3a285aeb68fe1`
+- 大小：`14,031,993` 字节
+
+上上版已发布产物：`qingcheng-mask-v1.0.10.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.10`
 - SHA-256：`cefde87de66e1c777373e9a89491ddbdeb7cfbe3b75ce91069698f6879a3dfe1`
@@ -145,7 +151,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
-### v1.0.11 变更（本次发布）
+### v1.0.12 变更（本次发布）
+
+1. **背景图可见度**：卡片玻璃从 `0xE6FFFFFF`(90%) / `0xB8ECF5FF`(72%) 降到 `0x9EFFFFFF`(62%) / `0x7CD4F0FF`(49%)，全屏白色遮罩从 20/14/24% 降到 8/4/10%；现在能清楚看到猫系背景图。`SURFACE` / `SURFACE_SOFT` 同步降到 56% / 65%，文字颜色调深以维持对比度。
+
+### v1.0.11 变更（已发布）
 
 1. **背景图修复**：移除 `BitmapDrawable` 的 `CLAMP` tile 模式（会把原图按像素尺寸钉在左上角，导致比例不足 / 撕裂 / 拉伸）；改为按 View 尺寸等比 center-crop 铺满全屏并居中裁剪溢出，保留轻遮罩保证文字可读。面具页与伪装页共用同一修复。
 2. **隐藏开关状态修复**：`ksud feature get` 实际输出为多行 `Feature: ... / Description: ... / Value: 1 / Status: enabled`，旧代码只取第一行导致解析为关闭。现在读取完整输出并按 `Value:` / `Status:` 解析；写入后额外回读确认，只有确认成功的开关才保留位置，失败或未确认会自动回滚并提示，不会再出现「打开成功但开关显示关闭」。

@@ -2,14 +2,14 @@
 
 ## 产物
 
-- 本次发布 APK：`qingcheng-mask-v1.0.11.apk`（唯一可发布文件）
-- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.11`
+- 本次发布 APK：`qingcheng-mask-v1.0.12.apk`（唯一可发布文件）
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.12`
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本次发布版本：`1.0.11`（versionCode 12），minSdk 24 / targetSdk 34
-- 本次发布 SHA-256：`aa9bcb2dd11fc2811389200eb676cfc6b4ec1a7a31b835e651c3a285aeb68fe1`
+- 本次发布版本：`1.0.12`（versionCode 13），minSdk 24 / targetSdk 34
+- 本次发布 SHA-256：`58a73515c796fd43aec9825913d2587f0d39a8a1fb849ef9e086894889eabf25`
 - 本次发布大小：`14,031,993` 字节
 - 旧 UI 验证包已改名为 `DO-NOT-PUBLISH-qingcheng-mask-v1.0.10-uiverify.apk`（SHA-256 `0d460c0f35a88a199b7558f11cc4fa10a415a93ff93b96ebd4842fecc4ed36af`，与正式候选不同，禁止发布）
-- 上一版本：`1.0.10`（versionCode 11），SHA-256 `cefde87de66e1c777373e9a89491ddbdeb7cfbe3b75ce91069698f6879a3dfe1`，大小 `10,206,180` 字节
+- 上一版本：`1.0.11`（versionCode 12），SHA-256 `aa9bcb2dd11fc2811389200eb676cfc6b4ec1a7a31b835e651c3a285aeb68fe1`，大小 `14,031,993` 字节
 - `v1.0.9` commit/tag 保留但未发布 Release；原 APK 含 V3 签名块 `0xF05368C0`，不被 KernelSU-Next 内核承认，不要刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk`、`qingcheng-mask-v1.0.6-lkm-k40.apk`、`qingcheng-mask-v1.0.6-rootall.apk`、`qingcheng-mask-v1.0.6-hidetargets-verify.apk`、`qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废
 - 签名证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
