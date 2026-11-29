@@ -2,7 +2,7 @@
 
 ## 产物
 
-- 发布 APK：`qingcheng-mask-v1.0.20.apk`（versionCode 21；已推送 Gitee `origin/master`，commit `__COMMIT_ID__`，tag `v1.0.20`，Release ID `__RELEASE_ID__` / 附件 ID `__ASSET_ID__`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.20`；直链 HEAD `200` / `14,077,049` 字节，重新下载 SHA-256 `944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815` 与本地一致，`releases/latest` = `v1.0.20`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
+- 发布 APK：`qingcheng-mask-v1.0.20.apk`（versionCode 21；已推送 Gitee `origin/master`，commit `8e844b7`，tag `v1.0.20`，Release ID `1382297` / 附件 ID `3881918`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.20`；直链 HEAD `200` / `14,077,049` 字节，重新下载 SHA-256 `944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815` 与本地一致，`releases/latest` = `v1.0.20`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.20.apk` 存在
 - 上一版发布 APK：`qingcheng-mask-v1.0.19.apk`（已推送 Gitee `origin/master`，commit `233859b`，tag `v1.0.19`，Release ID `1381827` / 附件 ID `3879534`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.19`；直链 HEAD `200` / `14,072,953` 字节，重新下载 SHA-256 `e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154` 与本地一致；未向 GitHub 发布）
 - 更上一版发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）

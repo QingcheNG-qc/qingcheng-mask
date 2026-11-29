@@ -141,7 +141,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`14,077,049` 字节（约 13.43 MiB）
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
-- 已推送 Gitee `origin/master`（commit `__COMMIT_ID__`）、tag `v1.0.20`，Release ID `__RELEASE_ID__` / 附件 ID `__ASSET_ID__`
+- 已推送 Gitee `origin/master`（commit `8e844b7`）、tag `v1.0.20`，Release ID `1382297` / 附件 ID `3881918`
 - 直链 HEAD `200` / `14,077,049` 字节，重新下载 SHA-256 与本地一致，`releases/latest` = `v1.0.20`；未向 GitHub 发布
 
 上一版已发布产物：`qingcheng-mask-v1.0.19.apk`
