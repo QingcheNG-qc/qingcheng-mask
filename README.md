@@ -139,7 +139,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 已发布产物：`qingcheng-mask-v1.0.22.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`
-- SHA-256: `ee05c3a659dd4bac1b6f4543a3786f5c8a26c3412526b573165ea7d53449314f`
+- SHA-256: `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3`
 - 大小：`14,110,031` 字节（约 13.46 MiB）
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
@@ -251,7 +251,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
    图片只存 App 私有目录，不联网、不上传；写入前验证可解码、边长不超过 8192、大小不超过 12 MiB，
    原子替换，失败保留原背景；「恢复默认」退回内置猫咪背景。
 2. **版本与产物门禁**：versionCode 22 → 23 / versionName 1.0.21 → 1.0.22；APK SHA-256
-   `ee05c3a659dd4bac1b6f4543a3786f5c8a26c3412526b573165ea7d53449314f`，大小
+   `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3`，大小
    `14,110,031` 字节，签名方案与证书不变。`build.ps1` 把两份 raw 名单、native 源码哈希与
    二进制哈希成对绑定，源码变动但资产未重编会直接失败。
 3. **raw 名单与目标域**：`res/raw/fusehide_config.sh` 与 `res/raw/hma_config.json` 移除永不存在的

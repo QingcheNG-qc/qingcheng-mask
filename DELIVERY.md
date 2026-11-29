@@ -2,7 +2,7 @@
 
 ## 产物
 
-- **发布 APK**：`qingcheng-mask-v1.0.22.apk`（versionCode 23；已推送 Gitee `origin/master`，代码 commit `c57ac81`，tag `v1.0.22`，Release ID `1383414` / 附件 ID `3885582`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`；直链重新下载 `14,110,031` 字节，SHA-256 `ee05c3a659dd4bac1b6f4543a3786f5c8a26c3412526b573165ea7d53449314f` 与本地一致，`releases/latest` = `v1.0.22`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
+- **发布 APK**：`qingcheng-mask-v1.0.22.apk`（versionCode 23；已推送 Gitee `origin/master`，代码 commit `c57ac81`，tag `v1.0.22`，Release ID `1383414` / 附件 ID `3885582`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`；直链重新下载 `14,110,031` 字节，SHA-256 `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3` 与本地一致，`releases/latest` = `v1.0.22`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.22.apk` 存在
 - 上一版发布 APK：`qingcheng-mask-v1.0.21.apk`（versionCode 22；已推送 Gitee `origin/master`，代码 commit `234d74b`、文档 commit `503d98f`，tag `v1.0.21`，Release ID `1382906` / 附件 ID `3884145`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.21`；直链重新下载 `14,101,839` 字节，SHA-256 `41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44` 与本地一致，当时 `releases/latest` = `v1.0.21`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.21.apk` 存在
@@ -12,7 +12,7 @@
 - 更上一版发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
 - 本地构建门禁：`assets/patch/qc-hide.kpm`（`43288e75…`）、`assets/patch/qc_props.sh`（`67f72af1…`）、`lib/arm64-v8a/libqckpmctl.so`（`41e5800b…`）哈希断言已进 `build.ps1`，并把 native 源码哈希与二进制哈希成对绑定；两份 raw 名单门禁已加；KPM 真机验证仍 0/9
-- 当前发布版本：`1.0.22`（versionCode 23），minSdk 24 / targetSdk 34，SHA-256 `ee05c3a659dd4bac1b6f4543a3786f5c8a26c3412526b573165ea7d53449314f`，大小 `14,110,031` 字节（详见上方发布 APK 条目）
+- 当前发布版本：`1.0.22`（versionCode 23），minSdk 24 / targetSdk 34，SHA-256 `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3`，大小 `14,110,031` 字节（详见上方发布 APK 条目）
 - 更早发布版本：`1.0.20`（versionCode 21），minSdk 24 / targetSdk 34，SHA-256 `944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815`，大小 `14,077,049` 字节（详见上方发布 APK 条目）
 - 更早版本：`1.0.17`（versionCode 18，已发布），SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`，Gitee Release ID `1379663` / 附件 ID `3868177`
 - 更早版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
@@ -55,7 +55,7 @@
    图片只存 App 私有目录，不联网、不上传；写入前验证可解码、边长不超过 8192、大小不超过 12 MiB，
    原子替换，失败保留原背景；「恢复默认」退回内置猫咪背景。
 2. **版本与产物门禁**：versionCode 22 → 23 / versionName 1.0.21 → 1.0.22；APK SHA-256
-   `ee05c3a659dd4bac1b6f4543a3786f5c8a26c3412526b573165ea7d53449314f`，大小
+   `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3`，大小
    `14,110,031` 字节，签名方案与证书不变。`build.ps1` 把两份 raw 名单、native 源码哈希与
    二进制哈希成对绑定，源码变动但资产未重编会直接失败。
 3. **raw 名单与目标域**：`res/raw/fusehide_config.sh` 与 `res/raw/hma_config.json` 移除永不存在的

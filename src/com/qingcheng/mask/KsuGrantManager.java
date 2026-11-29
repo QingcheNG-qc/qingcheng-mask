@@ -67,7 +67,11 @@ final class KsuGrantManager {
             // ksud profile shape varies by version. `non_root` is a per-app state: a
             // root-granted app carries `root` instead, so requiring `non_root` here
             // misclassifies our own root-granted profile as "backend unsupported".
-            JSONObject p = new JSONObject(out);
+            // Some builds prepend log lines, so isolate the JSON object before parsing.
+            int first = out.indexOf('{');
+            int last = out.lastIndexOf('}');
+            if (first < 0 || last <= first) return false;
+            JSONObject p = new JSONObject(out.substring(first, last + 1));
             return p.has("allow_su");
         } catch (Exception e) {
             return false;
