@@ -1227,6 +1227,8 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(AppUi.dp(this, 18), AppUi.dp(this, 10),
                 AppUi.dp(this, 18), AppUi.dp(this, 8));
+        box.addView(AppUi.text(this, "固定检测 App（20；含 Key Attestation，Ruru 与 Applist 同包）",
+                13f, AppUi.ACCENT_DEEP, true));
         for (final DetectCatalog.Entry e : DetectCatalog.APPS) {
             boolean installed = DetectCatalog.installed(this, e.pkg);
             LinearLayout row = AppUi.row(this);
@@ -1249,8 +1251,23 @@ public class MainActivity extends Activity {
             }
             box.addView(row);
         }
+        box.addView(AppUi.text(this, "内置游戏目标（20；仅环境视图一致性，不是作弊/反作弊绕过工具）",
+                13f, AppUi.ACCENT_DEEP, true));
+        for (final DetectCatalog.Entry e : DetectCatalog.GAMES) {
+            boolean installed = DetectCatalog.installed(this, e.pkg);
+            LinearLayout row = AppUi.row(this);
+            row.setPadding(0, AppUi.dp(this, 8), 0, AppUi.dp(this, 8));
+            LinearLayout col = AppUi.column(this);
+            col.addView(AppUi.text(this, e.name, 13f, AppUi.TEXT, true));
+            col.addView(AppUi.text(this, e.pkg, 10f, AppUi.FAINT, false));
+            row.addView(col, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(AppUi.pill(this, installed ? "已安装" : "未安装",
+                    installed ? AppUi.OK : AppUi.FAINT, installed ? AppUi.OK_TINT : AppUi.SURFACE_SOFT));
+            box.addView(row);
+        }
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
-                .setTitle("哼，隐藏目标 · 20 个检测应用")
+                .setTitle("哼，隐藏目标 · 检测 App + 游戏")
                 .setView(new ScrollView(this) {{
                     addView(box);
                 }})

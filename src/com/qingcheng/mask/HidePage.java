@@ -70,7 +70,7 @@ final class HidePage implements MainActivity.Page {
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 3), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "20 个目标", AppUi.ACCENT_DEEP, 0x1AE58AB0));
+        top.addView(AppUi.pill(a, "20 检测 + 20 游戏", AppUi.ACCENT_DEEP, 0x1AE58AB0));
         AppUi.add(col, top, 4);
     }
 
@@ -288,11 +288,12 @@ final class HidePage implements MainActivity.Page {
         LinearLayout top = AppUi.row(a);
         top.addView(AppUi.text(a, "隐藏目标", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "20 个包名", AppUi.ACCENT_DEEP, 0x1AE58AB0));
+        top.addView(AppUi.pill(a, "20 检测 + 20 游戏", AppUi.ACCENT_DEEP, 0x1AE58AB0));
         card.addView(top);
-        card.addView(AppUi.text(a, "覆盖 AnyCheck、Momo、Holmes、Hunter、NativeCheck、Play Integrity、Ruru 等。"
-                        + "FuseHide 与 TrickyStore 都会写入完整名单；Ommega 不用这份名单，"
-                        + "且与 TrickyStore 互斥。",
+        card.addView(AppUi.text(a, "覆盖 AnyCheck、Momo、Holmes、Hunter、NativeCheck、Play Integrity、"
+                        + "Key Attestation，以及 Ruru（与 Applist Detector 同包去重）等；游戏目标含"
+                        + "《三角洲行动》。FuseHide 与 TrickyStore 都会写入完整名单；Ommega 不用这份名单，"
+                        + "且与 TrickyStore 互斥。游戏目标只改善环境视图，不保证通过任何反作弊。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
         TextView view = AppUi.smallAction(a, "哼，查看 / 启动检测应用", AppUi.ACCENT);

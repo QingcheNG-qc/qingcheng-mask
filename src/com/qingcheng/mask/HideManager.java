@@ -8,6 +8,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -15,6 +16,10 @@ import java.util.regex.Pattern;
 
 /** One-tap environment hiding: kernel features + Zygisk modules + key attestation. */
 final class HideManager {
+
+    /** Pinned SHA-256 of assets/patch/qc-hide.kpm; must match build.ps1 hash guard. */
+    private static final String KPM_SHA256 =
+            "45515d8225759a71798bf45c8f118be3aca3a3c99992c8f9e230fd7724d36319";
 
     interface Progress {
         void step(String line);
@@ -40,7 +45,8 @@ final class HideManager {
         Step hma = new Step("HMA-OSS", "检测软件视角隐藏面具/管理器");
         Step zygisk = new Step("Zygisk Next", "仅还原挂载 / 匿名内存 / 内置链接器");
         Step kernel = new Step("内核级隐藏", "SELinux hide / Kernel umount / DenyList");
-        Step tricky = new Step("TrickyStore", "A 模式 + 20 个检测包 target");
+        Step tricky = new Step("TrickyStore", "A 模式 + 检测包/游戏 target");
+        Step kpm = new Step("qc-hide KPM", "statx/getdents64/mountinfo 视图融合（回读 status）");
         Step keymint = new Step("隐藏 BL", "KeyMint / 启动状态伪装");
         Step ommega = new Step("远程 TEE 转发", "Ommega 配置 / 在线 B 端 / 链根实证");
         boolean ommegaPresent;
@@ -69,6 +75,8 @@ final class HideManager {
         boolean fpPathHideEffective;
         boolean fpSpoofEffective;
         boolean hmaEffective;
+        boolean kpmEffective;
+        String kpmDetail = "";
         String effectDetail = "";
         boolean mountHide;
         String mountHideDetail = "";
@@ -151,6 +159,7 @@ final class HideManager {
         String deny = RootManager.firstLine(RootManager.section(out, "@@DENYLIST"));
         String key = RootManager.section(out, "@@KEYMINT").trim();
         String om = RootManager.section(out, "@@OMMEGA").trim();
+        String props = RootManager.section(out, "@@PROPS").trim();
         String rootAdb = effectValue(rootEffect, "adb");
         String userAdb = effectValue(userEffect, "adb");
         String rootMnt = effectValue(rootEffect, "mounts");
@@ -276,7 +285,9 @@ final class HideManager {
                 + "\n注：`su <uid>` 切到的是 su domain，非检测 App 真实 SELinux domain；"
                 + "本探测只证实挂载/路径可见性，不能替代 Maple SelinuxPolicyOracleService 实测。"
                 + "\n未改写内核启动参数 / maps / AVC / Kprobe；可见值伪装不等于硬件证明伪造"
-                + "\n本项只判定 mount / path 视角；密钥 / 证明类状态请看「远程 TEE 转发」项";
+                + "\n本项只判定 mount / path 视角；密钥 / 证明类状态请看「远程 TEE 转发」项"
+                + "\n属性卫生：" + (props.isEmpty() ? "未读取到 service.d 状态" : props)
+                + "（只恢复白名单出厂值，不碰 ro.boot.*，不清零属性区空洞）";
         s.detectTargets = DetectCatalog.installedCount(ctx);
 
         int targets = s.detectTargets;
@@ -288,17 +299,33 @@ final class HideManager {
                 : "未检测到 FuseHide 模块";
 
         int hmaN = parseCount(hmaCount);
-        int targetCount = DetectCatalog.APPS.length + DetectCatalog.HIDE_MANAGERS.length;
+        int targetCount = DetectCatalog.allPackages(ctx).size() + DetectCatalog.HIDE_MANAGERS.length;
         s.hma.modulePresent = mods.contains("hma_oss_zygisk") || !hmaDir.isEmpty();
         s.hma.configured = !hmaDir.isEmpty() && hmaN >= targetCount;
         s.hma.detail = hmaDir.isEmpty()
                 ? "未检测到 HMA-OSS 配置"
                 : ("隐藏目标 " + hmaN + " / " + targetCount
-                        + "（检测软件 + 面具/管理器）"
+                        + "（检测软件 + 游戏 + 自定义 + 面具/管理器）"
                         + (s.hma.configured ? "，规则已下发" : "，请重新下发配置")
                         + (s.hmaEffective ? "；检测 UID 视角管理器包更少（实测生效）"
                         : "；未能在检测 UID 视角证实（未安装目标或待重启）")
                         + "\n配置目录：" + hmaDir);
+
+        KpmState kpmState = parseKpm(out);
+        s.kpm.modulePresent = kpmState.present;
+        s.kpm.configured = kpmState.present && kpmState.uids > 0;
+        s.kpmEffective = kpmState.verified();
+        StringBuilder kd2 = new StringBuilder();
+        kd2.append(kpmState.ctl ? "CTL0 可调用" : "CTL0 不可用（未找到 KernelPatch/supercall）");
+        if (!kpmState.raw.isEmpty()) kd2.append("\n回读：").append(kpmState.raw);
+        if (!kpmState.kallsyms) kd2.append("\n降级：未回读到 CONFIG_KALLSYMS=y，不能认为 hook 已装");
+        if (kpmState.randstruct) kd2.append("\n降级：CONFIG_GCC_PLUGIN_RANDSTRUCT=y，mountinfo 偏移假设可能静默失效");
+        if (kpmState.truncated) kd2.append("\n降级：UID 超过 8 个被截断，超出目标未生效");
+        kd2.append("\nAVC 预期 off(external)：本模块不处理，需外部 selinux_hook；不计失败");
+        kd2.append("\nautoload=").append(kpmState.autoload ? "1" : "0")
+                .append("；仅 env 视图已回读，不代表游戏通过或硬件证明伪造");
+        s.kpmDetail = kd2.toString();
+        s.kpm.detail = (s.kpmEffective ? "status 回读达标" : "status 未达标/未验证") + "\n" + kd2;
 
         s.zygisk.modulePresent = mods.contains("zygisksu") || !zy.isEmpty();
         s.zygisk.configured = !zy.isEmpty();
@@ -390,7 +417,8 @@ final class HideManager {
                 : "未检测到 DenyList 目标";
 
         s.kernel.configured = s.selinuxHide || s.apatchHide || s.mountHide || s.kernelUmount
-                || s.fpHide || s.fpUmount || s.fpPathHide || s.fpSpoof || s.denyList;
+                || s.fpHide || s.fpUmount || s.fpPathHide || s.fpSpoof || s.denyList
+                || s.kpm.configured;
         StringBuilder kd = new StringBuilder();
         if (s.selinuxHide) kd.append("KSU SELinux hide");
         if (s.mountHide) sep(kd).append("KSU mount_hide");
@@ -401,6 +429,7 @@ final class HideManager {
         if (s.fpPathHide) sep(kd).append("FP 路径隐藏");
         if (s.fpSpoof) sep(kd).append("FP 内核伪装");
         if (s.denyList) sep(kd).append("DenyList ").append(denyN).append(" 项");
+        if (s.kpm.configured) sep(kd).append("qc-hide KPM");
         s.kernel.detail = s.kernel.configured ? kd.toString() : "未检测到内核隐藏开关";
 
         // ---- Ommega / remote key attestation local status gate -----------------------------
@@ -516,10 +545,11 @@ final class HideManager {
         int requiredTotal = ommegaRoute ? 4 : 6; // steps 0-3, plus 4-5 only without Ommega
         int requiredOk = 0;
         String[] names = {"FuseHide", "Zygisk Next", "HMA-OSS", "内核级隐藏",
-                "TrickyStore", "隐藏 BL", "远程 TEE 转发（本地校验）"};
+                "TrickyStore", "隐藏 BL", "远程 TEE 转发（本地校验）",
+                "qc-hide KPM（回读 status）"};
         for (int i = 0; i < names.length; i++) {
-            boolean optional = i == 6 || (ommegaRoute && (i == 4 || i == 5));
-            say(progress, log, "\n[" + (i + 1) + "/7] " + names[i] + " …");
+            boolean optional = i == 6 || i == 7 || (ommegaRoute && (i == 4 || i == 5));
+            say(progress, log, "\n[" + (i + 1) + "/8] " + names[i] + " …");
             StepResult r = applyStep(i);
             log.append(r.log).append('\n');
             if (r.skipped) {
@@ -543,11 +573,13 @@ final class HideManager {
             log.append(hardening).append('\n');
             say(progress, log, hardening);
         }
-        String tail = "\n实际完成 " + ok + "/7 步（必做 " + requiredOk + "/" + requiredTotal
+        String tail = "\n实际完成 " + ok + "/8 步（必做 " + requiredOk + "/" + requiredTotal
                 + "）；跳过 " + skipped + " 步；失败 " + failed
                 + " 步。只有真正执行的步骤才计入成功。\n"
                 + "Ommega 是可选远程证明路径，只做本地校验、本 App 不连接 relay；未安装或 B 端未实证"
                 + "不影响基础隐藏，本地 TrickyStore / KeyMint 继续接管。\n"
+                + "qc-hide KPM 只在 KernelPatch/supercall 可用时执行，必须回读到全部 hook 位才算"
+                + "视图层达标；RANDSTRUCT / 8 UID 上限 / 未实现 newfstatat 与 openat 都是已知降级。\n"
                 + "注意：「必做 " + requiredOk + "/" + requiredTotal + "」只代表基础隐藏链执行完毕，"
                 + "不等于 RKA 已通；密钥类是否真生效请看状态页「远程 TEE 转发」。"
                 + "隐藏配置通常需要重启一次才能完全接管。";
@@ -557,8 +589,9 @@ final class HideManager {
                 + " 完成，跳过 " + skipped + " 步");
         // The one-click flow writes 4-series markers / kernel features that only take full effect
         // after a reboot. Without a pending bit MainActivity never rechecks the detection view.
-        // Step 7 is read-only local validation. It must not alone schedule a reboot recheck;
-        // only real config writes (the required chain) justify a pending bit.
+        // Step 7 (Ommega) is read-only local validation; step 8 writes KPM + autoload config.
+        // Neither optional step alone schedules a reboot recheck; only real config writes in
+        // the required chain justify a pending bit.
         if (requiredOk > 0) {
             addPendingFeature(ctx, "one_click_hide");
             setPendingReboot(ctx, true);
@@ -593,6 +626,8 @@ final class HideManager {
                             : applyKeyMint();
                 case 6:
                     return applyOmmega();
+                case 7:
+                    return applyKpm();
                 default:
                     return new StepResult(false, "未知步骤");
             }
@@ -600,6 +635,52 @@ final class HideManager {
             String msg = e.getMessage();
             return new StepResult(false, "异常：" + (msg == null ? e.getClass().getSimpleName() : msg));
         }
+    }
+
+    /** Parsed qc-hide KPM CTL0 status. No status string means no green light. */
+    private static final class KpmState {
+        boolean ctl;
+        boolean present;
+        boolean autoload;
+        boolean kallsyms;
+        boolean randstruct;
+        String raw = "";
+        int uids;
+        int statx;
+        int getdents;
+        int compatStatx;
+        int compatGetdents;
+        int mountinfo;
+        boolean truncated;
+
+        boolean hooksOk() {
+            return present && uids > 0 && statx == 1 && getdents == 1
+                    && compatStatx == 1 && compatGetdents == 1 && mountinfo == 1
+                    && raw.contains("avc=off(external)") && !truncated;
+        }
+
+        boolean verified() {
+            return ctl && hooksOk() && kallsyms && !randstruct;
+        }
+    }
+
+    private static KpmState parseKpm(String out) {
+        KpmState st = new KpmState();
+        String sec = RootManager.section(out, "@@KPM_STATUS");
+        st.ctl = "1".equals(effectValue(sec, "ctl"));
+        st.autoload = "1".equals(effectValue(sec, "autoload"));
+        st.kallsyms = "1".equals(effectValue(sec, "kallsyms"));
+        st.randstruct = "1".equals(effectValue(sec, "randstruct"));
+        st.raw = effectValue(sec, "status");
+        st.present = st.raw.contains("uids=") && st.raw.contains("statx=");
+        st.uids = parseCount(tokenValue(st.raw, "uids"));
+        st.statx = parseCount(tokenValue(st.raw, "statx"));
+        st.getdents = parseCount(tokenValue(st.raw, "getdents"));
+        st.compatStatx = parseCount(tokenValue(st.raw, "compat_statx"));
+        st.compatGetdents = parseCount(tokenValue(st.raw, "compat_getdents"));
+        st.mountinfo = parseCount(tokenValue(st.raw, "mountinfo"));
+        st.truncated = st.raw.contains("WARN");
+        return st;
     }
 
     /**
@@ -808,6 +889,111 @@ final class HideManager {
         return new StepResult(true, msg.toString());
     }
 
+    /**
+     * Deploy qc-hide KPM and REQUIRE a CTL0 status readback. A compiled KPM is
+     * not evidence; KALLSYMS/RANDSTRUCT gaps and the 8-UID cap are explicit.
+     */
+    private StepResult applyKpm() {
+        String uids = DetectCatalog.installedUidCsv(ctx, 8);
+        if (uids.isEmpty()) {
+            return new StepResult(true, "跳过：未解析到已安装检测/游戏 UID；qc-hide init 在无 UID 时"
+                    + "会失败关门，绝不全局装 hook。", true);
+        }
+        // Compare distinct UIDs, not package count: two targets may share a UID.
+        int installedUids = DetectCatalog.distinctInstalledUidCount(ctx);
+        if (installedUids < 0) {
+            return new StepResult(false, "无法枚举已安装目标 UID，拒绝在未知目标集上装 hook。");
+        }
+        int coveredUids = DetectCatalog.uidCount(uids);
+        if (coveredUids < installedUids) {
+            return new StepResult(false, "UID 超过 KPM 的 8 个上限：只解析到 "
+                    + coveredUids + " / " + installedUids
+                    + "，未覆盖目标不能算生效。请优先保留《三角洲行动》与当前检测 App。");
+        }
+        try {
+            File kpm = extractAsset("patch/qc-hide.kpm", "qc-hide.kpm");
+            String actual = sha256(kpm);
+            // Pin against the source-tree constant. Hashing the extracted copy and comparing
+            // it to itself proves nothing about asset integrity.
+            if (actual.isEmpty() || !KPM_SHA256.equalsIgnoreCase(actual)) {
+                return new StepResult(false, "内置 KPM SHA-256 与固定门禁不符（实际 "
+                        + actual + "），拒绝部署未校验资产。");
+            }
+            File ctl = new File(ctx.getApplicationInfo().nativeLibraryDir, "libqckpmctl.so");
+            String cmd = ""
+                    + "RC=0\n"
+                    + "CTL=" + Shell.quote(ctl.getAbsolutePath()) + "\n"
+                    + "SRC=" + Shell.quote(kpm.getAbsolutePath()) + "\n"
+                    + "KEY=" + Shell.quote(PatchEngine.DEFAULT_SUPERKEY) + "\n"
+                    + "UIDS=" + Shell.quote(uids) + "\n"
+                    + "EXPECT=" + Shell.quote(actual) + "\n"
+                    + "[ -x \"$CTL\" ] || { echo '缺少 libqckpmctl.so，无法回读 KPM status'; exit 2; }\n"
+                    + "command -v sha256sum >/dev/null 2>&1 "
+                    + "|| { echo '缺少 sha256sum，拒绝部署未校验 KPM'; exit 2; }\n"
+                    + "CFG=''\n"
+                    + "if [ -r /proc/config.gz ]; then CFG=$(zcat /proc/config.gz 2>/dev/null); fi\n"
+                    + "if [ -z \"$CFG\" ]; then for f in /boot/config-$(uname -r 2>/dev/null) "
+                    + "/vendor/config.gz; do [ -r \"$f\" ] && CFG=$(cat \"$f\" 2>/dev/null) && break; done; fi\n"
+                    + "printf '%s\\n' \"$CFG\" | grep -q '^CONFIG_KALLSYMS=y' "
+                    + "|| { echo '未读到 CONFIG_KALLSYMS=y；qc-hide 依赖 kallsyms，跳过加载'; exit 2; }\n"
+                    + "RAND=0\n"
+                    + "printf '%s\\n' \"$CFG\" | grep -q '^CONFIG_GCC_PLUGIN_RANDSTRUCT=y' && RAND=1\n"
+                    + "ACT=$(sha256sum \"$SRC\" 2>/dev/null | cut -d' ' -f1)\n"
+                    + "[ \"$ACT\" = \"$EXPECT\" ] || { echo 'KPM 资产 hash 不匹配，拒绝加载'; exit 1; }\n"
+                    + "mkdir -p /data/local/tmp || RC=1\n"
+                    + "cp \"$SRC\" /data/local/tmp/qc-hide.kpm || RC=1\n"
+                    + "chmod 600 /data/local/tmp/qc-hide.kpm 2>/dev/null || true\n"
+                    + "OUT=$(\"$CTL\" \"$KEY\" list 2>&1)\n"
+                    + "case \"$OUT\" in *err=no_kp*) echo '未检测到 KernelPatch/supercall，跳过 KPM'; exit 2 ;; esac\n"
+                    + "if printf '%s\\n' \"$OUT\" | grep -qx 'qc-hide'; then\n"
+                    + "  echo 'qc-hide 已加载，下发最新 UID'\n"
+                    + "  \"$CTL\" \"$KEY\" set_uids \"$UIDS\" 2>&1\n"
+                    + "else\n"
+                    + "  echo 'qc-hide 未加载，执行 load'\n"
+                    + "  \"$CTL\" \"$KEY\" load /data/local/tmp/qc-hide.kpm \"$UIDS\" 2>&1\n"
+                    + "fi\n"
+                    // Persist through FP autoload where the directory exists. Field names differ
+                    // across FP builds, so both documented variants are written; CTL0 status is
+                    // still the only authority for "verified".
+                    + "for D in /data/adb/fp/kpms /data/adb/ap/kpms; do\n"
+                    + "  [ -d \"$D\" ] || continue\n"
+                    + "  mkdir -p \"$D/autoload\" || RC=1\n"
+                    + "  cp \"$SRC\" \"$D/autoload/qc-hide.kpm\" || RC=1\n"
+                    + "  chmod 600 \"$D/autoload/qc-hide.kpm\" 2>/dev/null || true\n"
+                    + "  cat > \"$D/kpm_autoload_config.json\" <<QCJSON\n"
+                    + "{\"enabled\":true,\"kpmEntries\":[{\"path\":\"$D/autoload/qc-hide.kpm\","
+                    + "\"event\":\"post-fs-data\",\"phase\":\"post-fs-data\",\"args\":\"$UIDS\"}],"
+                    + "\"entries\":[{\"path\":\"$D/autoload/qc-hide.kpm\","
+                    + "\"event\":\"post-fs-data\",\"phase\":\"post-fs-data\",\"args\":\"$UIDS\"}]}\n"
+                    + "QCJSON\n"
+                    + "  chmod 600 \"$D/kpm_autoload_config.json\" 2>/dev/null || true\n"
+                    + "  echo \"FP autoload 已写入 $D（字段名兼容两种版本，status 为准）\"\n"
+                    + "done\n"
+                    + "OUT=$(\"$CTL\" \"$KEY\" status 2>&1)\n"
+                    + "echo \"$OUT\"\n"
+                    + "printf '%s\\n' \"$OUT\" | grep -q '^ret=0$' || RC=1\n"
+                    + "ST=$(printf '%s\\n' \"$OUT\" | grep '^uids=' | tail -n1)\n"
+                    + "[ -n \"$ST\" ] || RC=1\n"
+                    + "for k in statx getdents compat_statx compat_getdents mountinfo; do\n"
+                    // Token match: plain `grep statx=1` also matches `compat_statx=1`.
+                    + "  case \" $ST \" in *\" $k=1 \"*) ;; *) RC=1 ;; esac\n"
+                    + "done\n"
+                    + "printf '%s\\n' \"$ST\" | grep -q '^uids=[1-9][0-9]*' || RC=1\n"
+                    + "printf '%s\\n' \"$ST\" | grep -q 'avc=off(external)' || RC=1\n"
+                    + "case \"$ST\" in *WARN*) echo '检测到 WARN（UID 截断），按未达标处理'; RC=1 ;; esac\n"
+                    + "if [ \"$RAND\" -eq 1 ]; then\n"
+                    + "  echo '警告：RANDSTRUCT=y，mountinfo 字段偏移假设可能静默失效；status=1 也不算完整证据'\n"
+                    + "  RC=1\n"
+                    + "fi\n"
+                    + "[ \"$RC\" -eq 0 ] && echo 'qc-hide KPM status 回读达标（仅内核视图层）'\n"
+                    + "exit $RC\n";
+            Shell.Result r = Shell.run(cmd, 60000L);
+            return fromShell(r);
+        } catch (Exception e) {
+            return new StepResult(false, "部署 qc-hide KPM 异常：" + e.getMessage());
+        }
+    }
+
     private StepResult applyFuseHide() {
         File script = writeRaw(R.raw.fusehide_config, "fusehide_config.sh");
         Shell.Result r = Shell.run("sh " + Shell.quote(script.getAbsolutePath()), 45000L);
@@ -840,13 +1026,14 @@ final class HideManager {
 
     private StepResult applyHma() {
         File raw = writeRaw(R.raw.hma_config, "hma_config_src.json");
-        // Built-in HMA JSON covers the baseline. Local custom detectors are merged as an extra
-        // blacklist entry plus a cloned scope entry so they are verified, not just claimed.
+        // Built-in HMA JSON predates Key Attestation and the game targets. Merge every target
+        // (detectors + games + custom) into the blacklist and a cloned scope entry so the
+        // verification below checks the same set that actually goes to HMA.
         boolean merged = true;
         try {
             String json = readAll(raw);
-            String withCustom = mergeHmaConfig(json, DetectCatalog.customTargets(ctx));
-            if (!withCustom.equals(json)) writeAll(raw, withCustom);
+            String withTargets = mergeHmaConfig(json, DetectCatalog.allPackages(ctx));
+            if (!withTargets.equals(json)) writeAll(raw, withTargets);
         } catch (Exception e) {
             merged = false;
         }
@@ -959,7 +1146,9 @@ final class HideManager {
     /** Kernel-level hiding: KSU features, 4-series markers, Magisk DenyList. */
     private StepResult applyKernelHide() {
         String pkgs = DetectCatalog.packageListShell(ctx);
+        File props = extractAsset("patch/qc_props.sh", "qc_props.sh");
         String cmd = ""
+                + "QPROPS=" + Shell.quote(props.getAbsolutePath()) + "\n"
                 + "RC=0\n"
                 + "DID=0\n"
                 + "KSUD=''\n"
@@ -1007,7 +1196,7 @@ final class HideManager {
                 + DetectCatalog.pathHideConfigScript(ctx)
                 // The umount marker alone is meaningless: rebuild UmountPATH here too, otherwise
                 // a one-click run leaves a stale/empty target table while the UI reports success.
-                + DetectCatalog.umountPathScript()
+                + DetectCatalog.umountPathScript(ctx)
                 + "  for m in /data/adb/ap/selinux_hide \\\n"
                 + "           /data/adb/ap/hide_service /data/adb/.hide_service_enable \\\n"
                 + "           /data/adb/ap/umount_service /data/adb/.umount_service_enable; do\n"
@@ -1033,6 +1222,13 @@ final class HideManager {
                 + "  echo 'KernelPatch/APatch/FolkPatch: 已写入隐藏标记（重启后完整生效）'\n"
                 + "  DID=1\n"
                 + "fi\n"
+                // Property hygiene is deliberately a separate service.d script: it restores only
+                // the allowlisted props from stock build.prop and never touches boot proof props.
+                + "mkdir -p /data/adb/service.d\n"
+                + "cp \"$QPROPS\" /data/adb/service.d/qc_props.sh || RC=1\n"
+                + "chmod 0755 /data/adb/service.d/qc_props.sh 2>/dev/null || true\n"
+                + "sh \"$QPROPS\" 2>&1 || echo '属性卫生脚本本次执行失败，详见 /data/adb/qc_props_last.log'\n"
+                + "DID=1\n"
                 + "if command -v magisk >/dev/null 2>&1 || [ -x /data/adb/magisk/magisk ]; then\n"
                 + "  MG=$(command -v magisk 2>/dev/null); [ -z \"$MG\" ] && MG=/data/adb/magisk/magisk\n"
                 + "  \"$MG\" --denylist enable 2>&1 || RC=1\n"
@@ -1247,6 +1443,46 @@ final class HideManager {
         return f;
     }
 
+    private File extractAsset(String asset, String name) {
+        File f = new File(ctx.getCacheDir(), name);
+        InputStream in = null;
+        OutputStream out = null;
+        try {
+            in = ctx.getAssets().open(asset);
+            out = new FileOutputStream(f);
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.flush();
+        } catch (Exception e) {
+            throw new RuntimeException("释放 APK 内置资源失败：" + e.getMessage());
+        } finally {
+            try { if (out != null) out.close(); } catch (Exception ignored) {}
+            try { if (in != null) in.close(); } catch (Exception ignored) {}
+        }
+        return f;
+    }
+
+    private static String sha256(File f) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            FileInputStream in = new FileInputStream(f);
+            try {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            } finally {
+                in.close();
+            }
+            byte[] d = md.digest();
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(String.format(Locale.ROOT, "%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     /**
      * One root shell probes twice: once as Root, once as a REAL installed detector UID via
      * `su <uid>`. Shell UID (2000) is not a detector UID: KSU mount_hide and FolkPatch pathhide
@@ -1408,6 +1644,34 @@ final class HideManager {
                 + "echo \"locked=$(getprop ro.boot.flash.locked 2>/dev/null)\"\n"
                 + "echo \"verified=$(getprop ro.boot.verifiedbootstate 2>/dev/null)\"\n"
                 + "echo \"vbmeta=$(getprop ro.boot.vbmeta.device_state 2>/dev/null)\"\n"
+                + "echo '@@KPM_STATUS'\n"
+                + "QCTL=" + Shell.quote(new File(ctx.getApplicationInfo().nativeLibraryDir,
+                        "libqckpmctl.so").getAbsolutePath()) + "\n"
+                + "if [ -x \"$QCTL\" ]; then\n"
+                + "  echo ctl=1\n"
+                + "  if command -v timeout >/dev/null 2>&1; then\n"
+                + "    QOUT=$(timeout 8 \"$QCTL\" " + Shell.quote(PatchEngine.DEFAULT_SUPERKEY)
+                + " status 2>&1)\n"
+                + "  else\n"
+                + "    QOUT=$(\"$QCTL\" " + Shell.quote(PatchEngine.DEFAULT_SUPERKEY)
+                + " status 2>&1)\n"
+                + "  fi\n"
+                + "  printf '%s\\n' \"$QOUT\" | grep '^uids=' | tail -n1 | sed 's/^/status=/'\n"
+                + "  printf '%s\\n' \"$QOUT\" | grep '^abi=' | tail -n1\n"
+                + "  printf '%s\\n' \"$QOUT\" | grep '^ret=' | tail -n1 | sed 's/^/ctlret=/'\n"
+                + "else echo ctl=0; fi\n"
+                + "QC_CFG=''\n"
+                + "[ -r /proc/config.gz ] && QC_CFG=$(zcat /proc/config.gz 2>/dev/null)\n"
+                + "if [ -z \"$QC_CFG\" ]; then for f in /boot/config-$(uname -r 2>/dev/null) "
+                + "/vendor/config.gz; do [ -r \"$f\" ] && QC_CFG=$(cat \"$f\" 2>/dev/null) && break; done; fi\n"
+                + "printf '%s\\n' \"$QC_CFG\" | grep -q '^CONFIG_KALLSYMS=y' && echo kallsyms=1 || echo kallsyms=0\n"
+                + "printf '%s\\n' \"$QC_CFG\" | grep -q '^CONFIG_GCC_PLUGIN_RANDSTRUCT=y' && echo randstruct=1 || echo randstruct=0\n"
+                + "if [ -f /data/adb/fp/kpms/kpm_autoload_config.json ] "
+                + "|| [ -f /data/adb/ap/kpms/kpm_autoload_config.json ]; then echo autoload=1; else echo autoload=0; fi\n"
+                + "echo '@@PROPS'\n"
+                + "if [ -f /data/adb/service.d/qc_props.sh ]; then echo installed=1; else echo installed=0; fi\n"
+                + "if [ -f /data/adb/qc_props_last.log ]; then "
+                + "tail -n 8 /data/adb/qc_props_last.log 2>/dev/null | tr '\\n' ' '; fi\n"
                 // Ommega/RKA local status gate. App never contacts the relay: online state and
                 // attestation facts must already be written locally by the module; otherwise
                 // they stay unknown instead of turning green.
@@ -1538,7 +1802,8 @@ final class HideManager {
     static boolean allEffective(Status s) {
         if (s == null || !s.available) return false;
         boolean anyConfigured = s.selinuxHide || s.mountHide || s.kernelUmount || s.apatchHide
-                || s.fpHide || s.fpUmount || s.fpPathHide || s.fpSpoof || s.hmaEffective;
+                || s.fpHide || s.fpUmount || s.fpPathHide || s.fpSpoof || s.hmaEffective
+                || s.kpm.configured;
         if (!anyConfigured) return false;
         if (s.selinuxHide && !s.selinuxHideEffective) return false;
         if (s.mountHide && !s.mountHideEffective) return false;
@@ -1548,6 +1813,7 @@ final class HideManager {
         if (s.fpUmount && !s.fpUmountEffective) return false;
         if (s.fpPathHide && !s.fpPathHideEffective) return false;
         if (s.fpSpoof && !s.fpSpoofEffective) return false;
+        if (s.kpm.configured && !s.kpmEffective) return false;
         return true;
     }
 

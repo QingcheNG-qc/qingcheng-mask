@@ -1,22 +1,23 @@
-# KPM 集成方案（尚未合入 v1.0.18）
+# KPM 集成方案（v1.0.21 源码已接入，真机仍 0/9）
 
-本文件记录「4 系抬到 7.5~8」的落地改动清单。**当前仓库的 v1.0.18
-APK / tag / Release 不含这些改动**，本小姐不会在没编译出 `.kpm`、
-没真机回读 status 的情况下把文档写成「已支持」。
+本文件记录「4 系环境视图一致性」的落地改动清单。**v1.0.20 APK / tag / Release
+不含这些改动**；v1.0.21 的 Java / 资产 / build guard 已在源码树接入，
+但用户明确要求「先不发布」，所以当前既不发版也不宣称真机生效。
 
-## 为什么现在没直接改 Java / build.ps1
+## 当前状态（2026-11-29）
 
-1. `kpm/qc-hide/qc_hide.c` 已用本机 LLVM 23.1.6 clang
-   （`--target aarch64-none-elf`）编译成功，**产物已存在**，不需要 GNU make。
-   但源码若再改，必须重编并重算 SHA-256。
-2. `build.ps1` 有 APK SHA-256 guard（`3f9ec9...`）。一旦改 Java 或加资产，
-   必须重建 APK、同步 guard / README / DELIVERY / Release body / 资产，
-   否则公布的包与源码不一致——这是前面已经踩过的坑。
-3. KPM 是内核态裸机代码，没有真机回读 `status` 就不能宣称生效。
+1. `kpm/qc-hide/qc_hide.c` 已用本机 LLVM clang 编译成功，产物
+   `assets/patch/qc-hide.kpm`（16,976 字节，SHA-256 `45515d82…`）已入资产树。
+   源码若再改，必须重编并重算 SHA-256。
+2. `HideManager.applyKpm()` 已接一键链：解资产 → SHA 校验 → 查 KALLSYMS →
+   写 FP/AP autoload → `libqckpmctl.so` 通过 supercall 回读 CTL0 status。
+   `build.ps1` 已加 `.kpm` / `qc_props.sh` / `libqckpmctl.so` 三项哈希门禁。
+3. **没有真机回读 `status` 就不能宣称生效**；当前真机验证仍为 0/9。
+   未覆盖项与实施清单见 `HOOK-GAPS.md`。
 
-所以正确顺序是：源码定稿 → 编译并 SHA 校验 `.kpm` → 真机逐级验证 →
-**再**改 Java / build.ps1 → 重建 → 发 v1.0.19。当前 `qc-hide.kpm`
-已编译但**未真机验证**，不能当成已发布能力。
+所以顺序是：源码定稿 → 本地重建 + 签名/哈希校验 → 真机逐级验证 →
+用户点头后才发 v1.0.21。`qc-hide.kpm` 已编译但**未真机验证**，
+不能当成已发布能力。
 
 ---
 

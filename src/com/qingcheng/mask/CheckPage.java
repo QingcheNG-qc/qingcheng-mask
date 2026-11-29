@@ -401,6 +401,7 @@ final class CheckPage implements MainActivity.Page {
             out.add(new Item("HMA-OSS", !hs.hma.configured ? (hs.hma.modulePresent ? WARN : FAIL)
                             : (hs.hmaEffective ? OK : WARN), hs.hma.detail));
             out.add(new Item("内核级隐藏", hs.kernel.configured ? OK : WARN, hs.kernel.detail));
+            out.add(new Item("qc-hide KPM", hs.kpmEffective ? OK : WARN, hs.kpmDetail));
             out.add(new Item("KSU SELinux 隐藏", level(hs.selinuxHide, hs.selinuxHideEffective),
                     hs.selinuxHideDetail));
             out.add(new Item("KSU mount_hide", level(hs.mountHide, hs.mountHideEffective),
@@ -444,9 +445,12 @@ final class CheckPage implements MainActivity.Page {
         }
 
         int targets = DetectCatalog.installedCount(a);
-        out.add(new Item("检测应用", targets == 0 ? OK : WARN,
-                targets == 0 ? "本机未安装 20 个目标检测应用"
-                        : "本机已安装 " + targets + " 个，建议逐个启动验证隐藏效果"));
+        int games = DetectCatalog.installedGameCount(a);
+        out.add(new Item("检测应用 / 游戏", targets == 0 ? OK : WARN,
+                targets == 0 ? "本机未安装 " + DetectCatalog.allPackages(a).size()
+                        + " 个固定检测/游戏目标"
+                        : "本机已安装 " + targets + " 个（含游戏 " + games
+                        + " 个），逐个启动只验证环境视图，不代表通过反作弊"));
         return out;
     }
 
@@ -489,7 +493,13 @@ final class CheckPage implements MainActivity.Page {
                 + "SUSFS 未打包、KSU 自带 mount hide 不等于 SUSFS；KSU 管理器 APK 必须装且被 HMA 藏，"
                 + "会与「工作中」要求的「无已知管理器」冲突，状态可能停在寄生/LKM；"
                 + "KMI 不匹配回退 Boot 注入（日志标明回退）；zygote / read fault / isolated baseline /"
-                + " Play Integrity 两代都不解决。\n");
+                + " Play Integrity 两代都不解决。\n"
+                + "口径：本项目改善的是 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），"
+                + "不保证通过任何具体游戏反作弊。\n"
+                + "腾讯 ACE、FairGuard/NProtect、Maple 的主要判据包含大量运行时完整性、反注入、"
+                + "硬件证明、服务端行为内容，本项目不覆盖。\n"
+                + "PC 端 Vanguard / EAC / BattlEye 属于 Windows 内核/固件/硬件信任链体系，"
+                + "本项目完全不适用。\n");
         return sb.toString();
     }
 

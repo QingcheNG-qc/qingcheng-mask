@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.20.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.21.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.20.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.21.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,22 +34,22 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="21"') {
-    throw 'AndroidManifest.xml versionCode must be 21 for this release'
+if ($manifest -notmatch 'android:versionCode="22"') {
+    throw 'AndroidManifest.xml versionCode must be 22 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.20"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.20 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.21"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.21 for this release'
 }
-if ($Out -ne 'qingcheng-mask-v1.0.20.apk') {
-    throw 'output APK name must be exactly qingcheng-mask-v1.0.20.apk for this release'
+if ($Out -ne 'qingcheng-mask-v1.0.21.apk') {
+    throw 'output APK name must be exactly qingcheng-mask-v1.0.21.apk for this release'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Encoding UTF8 -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.20"') {
-    throw 'UpdateManager.VERSION must be 1.0.20'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.21"') {
+    throw 'UpdateManager.VERSION must be 1.0.21'
 }
 $settingsSrc = Get-Content "$root\src\com\qingcheng\mask\SettingsPage.java" -Encoding UTF8 -Raw
-if ($settingsSrc -notmatch 'versionCode 21') {
-    throw 'SettingsPage about text must say versionCode 21'
+if ($settingsSrc -notmatch 'versionCode 22') {
+    throw 'SettingsPage about text must say versionCode 22'
 }
 if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
     throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'
@@ -75,6 +75,8 @@ if ($assetFiles -notcontains 'notice.txt') {
 $requiredPatchAssets = @(
     'patch/kpimg',
     'patch/kpimg.version',
+    'patch/qc-hide.kpm',
+    'patch/qc_props.sh',
     'fonts/qc_cute.ttf',
     'fonts/OFL.txt',
     'fonts/qc_tsundere.ttf',
@@ -100,6 +102,8 @@ $expectedAssetHashes = @{
     'patch/util_functions.sh' = '92eef02d5494b0131b2c18836640db8ecc60c2de8a288d9c639247e2c47f0cdd'
     'patch/kpimg' = '7a7aa4b930d1a9d684cbb426a3999f75cb2e2cead26673dcbbc5f70871f01141'
     'patch/kpimg.version' = '6f526d896102934f3e682b8f1f8713a8544dc2427b723981bdafcf524ed877d6'
+    'patch/qc-hide.kpm' = '45515d8225759a71798bf45c8f118be3aca3a3c99992c8f9e230fd7724d36319'
+    'patch/qc_props.sh' = '5d0695d04ecd76547ecd4aa951a5ebcc499b8005831d4dd549b9a795d7ee3f1f'
     'fonts/OFL.txt' = '538078469839b4a2e7ad22bef4ebe41681a4e53749bb2a072144024f1d6d703d'
     'fonts/qc_cute.ttf' = '812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d'
     'fonts/OFL-tsundere.txt' = 'd7bdb1cee215b689e23c2f95672a6084c790542170648267a55114103d756a08'
@@ -118,6 +122,10 @@ foreach ($rel in $expectedAssetHashes.Keys) {
     $actual = (Get-FileHash -Algorithm SHA256 $p).Hash.ToLowerInvariant()
     if ($actual -ne $expectedAssetHashes[$rel]) { throw "asset hash mismatch: $rel" }
 }
+$hideSrc = Get-Content "$root\src\com\qingcheng\mask\HideManager.java" -Encoding UTF8 -Raw
+if ($hideSrc -notmatch '45515d8225759a71798bf45c8f118be3aca3a3c99992c8f9e230fd7724d36319') {
+    throw 'HideManager.KPM_SHA256 must match the pinned qc-hide.kpm asset hash'
+}
 $bgRel = 'res/drawable-nodpi/mask_page_bg.jpg'
 $bgHash = 'ee7500e897387645160686b64f18f318b2073ccf2e0d82dd9d7106b45d3835a6'
 $bgActual = (Get-FileHash -Algorithm SHA256 (Join-Path $root ($bgRel.Replace('/', '\')))).Hash.ToLowerInvariant()
@@ -135,6 +143,12 @@ if ((Get-FileHash -Algorithm SHA256 $kptools).Hash.ToLowerInvariant() -ne
 if ((Get-FileHash -Algorithm SHA256 $ksud).Hash.ToLowerInvariant() -ne
     '5114fd945752b6e22a74761053dc314173f85992d7694de68384186dc890f2e4') {
     throw 'libksud.so must be the KernelSU-Next ksud with Qingcheng KMI modules and the Qingcheng manager activity'
+}
+$qckpmctl = Join-Path $root 'lib\arm64-v8a\libqckpmctl.so'
+if (-not (Test-Path $qckpmctl)) { throw 'missing lib/arm64-v8a/libqckpmctl.so' }
+if ((Get-FileHash -Algorithm SHA256 $qckpmctl).Hash.ToLowerInvariant() -ne
+    'c98514c88694b2682150c07f61c8c851921db32720f305784816daf82670c52b') {
+    throw 'libqckpmctl.so must be the checked-in static PIE supercall client'
 }
 $managerHash = 'fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2'
 foreach ($f in (Get-ChildItem (Join-Path $assetRoot 'patch\kernelsu') -Filter *.ko)) {
@@ -223,7 +237,8 @@ foreach ($rel in $assetFiles) {
 # Native toolchain: store uncompressed so Android can execute it in-place.
 $nativeTools = @(
     [pscustomobject]@{ Src = $kptools; Name = 'lib/arm64-v8a/libkptools.so' },
-    [pscustomobject]@{ Src = $ksud; Name = 'lib/arm64-v8a/libksud.so' }
+    [pscustomobject]@{ Src = $ksud; Name = 'lib/arm64-v8a/libksud.so' },
+    [pscustomobject]@{ Src = $qckpmctl; Name = 'lib/arm64-v8a/libqckpmctl.so' }
 )
 foreach ($tool in $nativeTools) {
     $entry = $zip.CreateEntry($tool.Name, [System.IO.Compression.CompressionLevel]::NoCompression)
@@ -327,7 +342,7 @@ if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unex
 
 # The published Release body must carry this exact digest. Rebuilding with changed sources must
 # update this guard, README.md, DELIVERY.md and the Release body together before publishing.
-$expectedApkHash = '944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815'
+$expectedApkHash = '41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44'
 $actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
 if ($actualApkHash -ne $expectedApkHash) {
     throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"

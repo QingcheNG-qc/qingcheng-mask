@@ -431,8 +431,10 @@ final class SettingsPage implements MainActivity.Page {
     private void renderCustomTargets() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，本地自定义检测目标", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "20 个固定目标之外可自填包名，只存本机并与固定列表一起下发到"
+        card.addView(AppUi.text(a, "20 个固定目标（含 Key Attestation；Ruru 与 Applist Detector 同包去重）"
+                        + " + 20 个内置游戏目标之外可自填包名，只存本机并与固定列表一起下发到"
                         + " DenyList / PathHide / HMA / TrickyStore。"
+                        + "游戏目标只用于环境视图一致性，不是作弊/反作弊绕过工具。"
                         + "Ommega 远程 TEE 转发不走这份 target.txt：它读自己的 config 软链，"
                         + "且与 TrickyStore / TEESimulator / oh_my_keymint 互斥，不可同开。Native / 内核痕迹层"
                         + "（maps、SUS mount、AVC、Kprobe、zygote 探针）不在移植范围，"
@@ -712,7 +714,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 21）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 22）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"
@@ -985,7 +987,7 @@ final class SettingsPage implements MainActivity.Page {
             }
             body.append("echo '已写入 ").append(markerLabel(feature)).append(" 标记'\n");
             if ("fp_umount".equals(feature)) {
-                body.append(DetectCatalog.umountPathScript())
+                body.append(DetectCatalog.umountPathScript(a))
                         .append("echo \"UmountPATH 条目：$(grep -c . /data/adb/ap/UmountPATH 2>/dev/null || echo 0)\"\n");
             }
             if ("fp_pathhide".equals(feature)) {
