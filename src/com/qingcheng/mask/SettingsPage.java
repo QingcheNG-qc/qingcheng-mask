@@ -216,8 +216,8 @@ final class SettingsPage implements MainActivity.Page {
                 stealth ? AppUi.WARN : AppUi.OK, stealth ? AppUi.WARN_TINT : AppUi.OK_TINT));
         card.addView(top);
 
-        card.addView(AppUi.text(a, "这里只控制进入应用时的伪装页，不是面具页的「越狱模式」。\n"
-                        + "越狱模式由外部提权状态自动检测，无法手动切换。\n\n"
+        card.addView(AppUi.text(a, "这里只控制进入应用时的伪装页，不是面具页的「LKM 模式」。\n"
+                        + "LKM 模式由内核模块 / 外部提权状态自动检测，无法手动切换。\n\n"
                         + "开启后，再次进入倾城只会显示「应用未安装」伪装页；"
                         + "模块、功能页全部隐藏。桌面图标保持可见。\n\n"
                         + "恢复：在伪装页连点 7 次后输入字母密码（默认 qingcheng）。"
@@ -712,7 +712,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 20）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 21）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"

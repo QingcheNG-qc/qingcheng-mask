@@ -150,7 +150,7 @@ final class MaskPage implements MainActivity.Page {
     private static String modeName(int mode) {
         if (mode == StealthManager.MODE_PARASITIC) return "寄生模式";
         if (mode == StealthManager.MODE_WORKING) return "工作中";
-        if (mode == StealthManager.MODE_JAILBREAK) return "越狱模式";
+        if (mode == StealthManager.MODE_LKM) return "LKM 模式";
         return "未安装";
     }
 
@@ -159,8 +159,8 @@ final class MaskPage implements MainActivity.Page {
             return "寄生模式 · 由外部管理器授予 Root";
         if (mode == StealthManager.MODE_WORKING)
             return "工作中 · 已刷入镜像的内核级 Root";
-        if (mode == StealthManager.MODE_JAILBREAK)
-            return "越狱模式 · 外部提权工具提供临时 Root，不内置漏洞";
+        if (mode == StealthManager.MODE_LKM)
+            return "LKM 模式 · 内核模块 / 外部提权链路提供 Root，不内置漏洞";
         return "未安装 · 等待检测 Root 或选择修补 / 安装";
     }
 
@@ -638,8 +638,8 @@ final class MaskPage implements MainActivity.Page {
                 StealthManager.MODE_PARASITIC, current);
         addModeCard(3, "工作中", "倾城修补镜像已经刷好，内核级 Root 稳稳的——哼，满意了吧。",
                 StealthManager.MODE_WORKING, current);
-        addModeCard(4, "越狱模式", "DF / GhostLock 等外部提权暂时把 Root 借给本小姐；记得在提权工具里选倾城当 SU 管理器哦。",
-                StealthManager.MODE_JAILBREAK, current);
+        addModeCard(4, "LKM 模式", "ksud 报告 lkm / late-load，或 DF / GhostLock 等外部链路把 Root 借给本小姐；记得在提权工具里选倾城当 SU 管理器哦。",
+                StealthManager.MODE_LKM, current);
         AppUi.add(col, AppUi.text(a,
                 "模式由 Root 状态自动判定，想手动切？本小姐不允许。\n"
                         + "“应用未安装”伪装页是另一个开关，去设置页偷偷打开吧。",
@@ -698,15 +698,28 @@ final class MaskPage implements MainActivity.Page {
         }
 
         LinearLayout row1 = AppUi.row(a);
-        TextView temp = AppUi.smallAction(a, "哼，临时 root 隐藏（本小姐来）", AppUi.ACCENT);
+        TextView temp = AppUi.smallAction(a, "哼，临时 root 隐藏", AppUi.ACCENT);
         temp.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                confirmTempRootHide();
+                confirmHidePreset(HidePresetManager.PRESET_TEMP);
             }
         });
         row1.addView(temp, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView perm = AppUi.smallAction(a, "哼，永久 root 隐藏", AppUi.ACCENT);
+        perm.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmHidePreset(HidePresetManager.PRESET_PERM);
+            }
+        });
+        row1.addView(perm, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(row1, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
+
+        LinearLayout rowCfg = AppUi.row(a);
         TextView config = AppUi.smallAction(a, "哼，一键配置隐藏，乖", AppUi.ACCENT);
         config.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -714,9 +727,9 @@ final class MaskPage implements MainActivity.Page {
                 a.runOneTapHide();
             }
         });
-        row1.addView(config, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
-        card.addView(row1, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+        rowCfg.addView(config, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(rowCfg, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
 
         LinearLayout row2 = AppUi.row(a);
@@ -742,52 +755,56 @@ final class MaskPage implements MainActivity.Page {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
 
         card.addView(AppUi.text(a,
-                "「临时 root 隐藏」= 本小姐从云端依次下载并刷入 Zygisk Next、HMA-OSS、FuseHide；"
-                        + "在原生 Root 管理器删掉这三个模块就能恢复，哼。",
+                "「临时 / 永久 root 隐藏」= 本小姐按选中路线从云端依次下载并刷入 5 个模块；"
+                        + "临时路线偏轻，永久路线含 TrickyStore++ 与 BL / KeyMint 伪装。"
+                        + "在原生 Root 管理器删掉这五个模块就能恢复，哼。",
                 10f, AppUi.FAINT, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 9), 0, 0));
         AppUi.add(col, card, 8);
     }
 
-    private void confirmTempRootHide() {
+    private void confirmHidePreset(final int preset) {
         RootManager.Info info = a.root();
         if (info == null || !info.granted) {
             a.showText("需要 Root，笨蛋",
-                    "临时 root 隐藏得先拿到 Root 授权，本小姐又不是变魔术的。\n\n"
+                    HidePresetManager.label(preset) + "得先拿到 Root 授权，本小姐又不是变魔术的。\n\n"
                             + "先让外部提权工具完成授权，或者改用「选择并修补一个文件」刷入修补镜像。");
             return;
         }
-        if (!TempRootManager.supported()) {
+        if (!HidePresetManager.supported()) {
             a.showText("哼，系统版本不支持，笨蛋",
-                    "临时 root 隐藏需要 Android 10 及以上，本小姐也没办法绕过 HMA-OSS 的 Zygisk 限制。");
+                    HidePresetManager.label(preset) + "需要 Android 10 及以上，本小姐也没办法绕过 HMA-OSS 的 Zygisk 限制。");
             return;
         }
-        a.confirm("临时 root 隐藏（本小姐再确认一遍）",
-                "本小姐要从云端依次下载并刷入三个模块：\n\n"
-                        + "1. Zygisk Next（Zygisk 环境）\n"
-                        + "2. HMA-OSS（应用隐藏后端）\n"
-                        + "3. Zygisk - FuseHide（/sdcard 路径隐藏）\n\n"
-                        + "自动识别 Magisk / KernelSU / APatch；重启后生效。\n"
-                        + "不想用了就在原生 Root 管理器删掉这三个模块，哼。\n\n"
+        String[] names = HidePresetManager.names(preset);
+        StringBuilder steps = new StringBuilder();
+        for (int i = 0; i < names.length; i++) {
+            steps.append(i + 1).append(". ").append(names[i]).append('\n');
+        }
+        a.confirm(HidePresetManager.label(preset) + "（本小姐再确认一遍）",
+                "本小姐要从云端依次下载并刷入 5 个模块：\n\n" + steps
+                        + "\n自动识别 Magisk / KernelSU / APatch；重启后生效。\n"
+                        + "不想用了就在原生 Root 管理器删掉这五个模块，哼。\n\n"
                         + "下载完成后模块可离线使用。凑近点，继续吗？",
                 new Runnable() {
                     @Override
                     public void run() {
-                        runTempRootHide();
+                        runHidePreset(preset);
                     }
                 });
     }
 
-    private void runTempRootHide() {
+    private void runHidePreset(final int preset) {
         final RootManager.Info info = a.root();
         if (info == null || !info.granted) return;
-        final MainActivity.ProgressHandle ph = a.showProgress("哼，临时 root 隐藏", "本小姐准备下载隐藏模块…");
+        final MainActivity.ProgressHandle ph = a.showProgress("哼，" + HidePresetManager.label(preset),
+                "本小姐准备下载隐藏模块…");
         a.runBg(new Runnable() {
             @Override
             public void run() {
-                final TempRootManager.Result r = TempRootManager.apply(a, info,
-                        new TempRootManager.Progress() {
+                final HidePresetManager.Result r = HidePresetManager.apply(a, info, preset,
+                        new HidePresetManager.Progress() {
                             @Override
                             public void step(String line) {
                                 ph.setMessage(line);
@@ -798,8 +815,8 @@ final class MaskPage implements MainActivity.Page {
                     @Override
                     public void run() {
                         if (!a.alive()) return;
-                        if (r.ok) LogStore.add(a, "临时 root 隐藏模块已刷入");
-                        showTempResult(r);
+                        if (r.ok) LogStore.add(a, HidePresetManager.label(preset) + "模块已刷入");
+                        showPresetResult(r, preset);
                         refresh();
                     }
                 });
@@ -807,7 +824,7 @@ final class MaskPage implements MainActivity.Page {
         });
     }
 
-    private void showTempResult(final TempRootManager.Result r) {
+    private void showPresetResult(final HidePresetManager.Result r, final int preset) {
         if (!a.alive() || StealthManager.isStealth(a)) return;
         TextView body = AppUi.text(a, r.log, 11f, AppUi.TEXT, false);
         body.setTextIsSelectable(true);
@@ -815,14 +832,15 @@ final class MaskPage implements MainActivity.Page {
         sv.setPadding(AppUi.dp(a, 18), AppUi.dp(a, 8), AppUi.dp(a, 18), AppUi.dp(a, 8));
         sv.addView(body);
         AlertDialog.Builder b = new AlertDialog.Builder(a, R.style.QcDialog)
-                .setTitle(r.ok ? "哼，临时隐藏模块已提交，别慌" : "哼，临时隐藏失败了……才不是本小姐的错")
+                .setTitle(r.ok ? "哼，" + HidePresetManager.label(preset) + "已提交，别慌"
+                        : "哼，" + HidePresetManager.label(preset) + "失败了……才不是本小姐的错")
                 .setView(sv)
                 .setNegativeButton("稍后", null);
         if (r.ok) {
             b.setPositiveButton("立即重启", new DialogInterface.OnClickListener() {
                 @Override
                 public void onClick(DialogInterface dialog, int which) {
-                    a.toast("哼，重启后那三个模块才会挂载生效，乖乖等着，别乱动。");
+                    a.toast("哼，重启后这五个模块才会挂载生效，乖乖等着，别乱动。");
                     RebootManager.confirmAndRun(a, RebootManager.NORMAL_REBOOT);
                 }
             });
@@ -885,7 +903,7 @@ final class MaskPage implements MainActivity.Page {
                 "• 真正的内核 Root 只来自启动镜像内核注入，或 KMI 精确匹配的 LKM/ramdisk 注入；本小姐不编故事。\n"
                         + "• 不内置提权漏洞，也不绕过 Bootloader / FRP / 企业锁，哼。\n"
                         + "• 拨号盘密令已经删掉了；伪装页只能用密码恢复，笨蛋。\n"
-                        + "• 越狱模式由外部提权自动检测，想手动切？不允许。\n"
+                        + "• LKM 模式由内核模块 / 外部提权自动检测，想手动切？不允许。\n"
                         + "• 刷入前先备份原分区，刷错可能开不了机——到时可别抱着本小姐哭。",
                 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,

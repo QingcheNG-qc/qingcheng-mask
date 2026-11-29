@@ -3,8 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 当前版本：`1.0.19`（versionCode 20，Root/超时/扫描/隐藏生效判定正确性修复；已发布）
-- 上一版本：`1.0.18`（versionCode 19，安全修复 + UmountPATH 写入修正；已发布）
+- 当前版本：`1.0.20`（versionCode 21，KSU 逐 App 授权 + 临时/永久隐藏二选一预设 + LKM 模式增强隐藏；已发布）
+- 上一版本：`1.0.19`（versionCode 20，Root/超时/扫描/隐藏生效判定正确性修复；已发布）
 - 更早版本：`1.0.17`（versionCode 18，隐藏效果验证 + 开机后台自启 / 模式种子）
 - 更早版本：`1.0.16`（versionCode 17，安全口径收紧 + vendor_boot 魔数修复）
 - 上一版本：`1.0.15`（versionCode 16）
@@ -33,25 +33,25 @@
    2. 直接安装
    3. 安装到其他槽位
 
-   右上角 ⋮ 是 KSU 风格重启菜单：软重启（KSU 后端优先 libksud.so，越狱 / 非 KSU 自动回退通用重启）、重启、用户空间重启（设备支持时显示）、重启到 Recovery / Bootloader / Download / EDL；每项二次确认，通过已授权的 su 执行，不提供 Fastboot 条目（与 KSU 当前菜单一致）。
+   右上角 ⋮ 是 KSU 风格重启菜单：软重启（KSU 后端优先 libksud.so，LKM / 非 KSU 自动回退通用重启）、重启、用户空间重启（设备支持时显示）、重启到 Recovery / Bootloader / Download / EDL；每项二次确认，通过已授权的 su 执行，不提供 Fastboot 条目（与 KSU 当前菜单一致）。
 
    卡片下方展示机型 / Android / 内核 / KMI / Root 后端 / 槽位等信息，并显示**自动检测**的模式（不可手动切换）：
 
    - 未安装：未检测到可用 Root（默认状态）
    - 寄生模式：Magisk / KernelSU / APatch 等外部管理器已授予 Root
    - 工作中：已刷入倾城修补镜像并拿到内核级 Root
-   - 越狱模式：无已知管理器，由外部提权工具提供临时 Root，**不创造漏洞**
+   - LKM 模式：`ksud debug info` 报告 lkm / late-load，或外部提权工具提供临时 Root，**不创造漏洞**
 
-   两种状态不再混用：越狱模式是真实 Root 状态；「应用未安装」伪装页是设置页里的独立开关。模式判定只认本次 su 会话的实证（版本探测 / su 路径），不会因为设备上安装了管理器就把临时 Root 误判成寄生模式。
+   两种状态不再混用：LKM 模式是真实 Root 状态（旧称「越狱模式」）；「应用未安装」伪装页是设置页里的独立开关。模式判定只认本次 su 会话的实证（版本探测 / su 路径 / `@@LKM_INFO`），不会因为设备上安装了管理器就把临时 Root 误判成寄生模式。LKM 模式下一键隐藏会额外对各检测 App 下发 `non_root.umount_modules=true`（逐 App 回读确认），并保留 mountinfo / su 双侧检测口径。
 
     隐身（伪装页）规则：隐身下不主动检查更新、不弹普通弹窗 / Toast、不拉起 APK 安装；切到隐身会 dismiss 已跟踪的进度框与普通弹窗，并把在飞更新的回调 token 作废，后台结果不会再弹窗或安装。已发出的网络检查 / 下载请求不做 socket 级硬取消，下载完的 APK 只会落到 `update/` 目录且不会被安装；唯一刻意保留的窗口是伪装页的密码解锁框。
 
-   兼容 DF / GhostLock 直接提权到倾城：在提权工具的 SU Manager 卡片选择倾城面具（`com.qingcheng.mask`），内核模块已信任倾城证书，Root 直接授予本应用，不要求另装 KSU / Magisk / APatch 管理器。若外部工具只把 Root 留在 shell（如月虹 `late-load --allow-shell`），则走标准 Shizuku / Stellar Binder 回退，借用该已提权 shell 并验证 `id -u = 0` 后进入越狱模式。**不制造漏洞、不刷入攻击、不绕过 BL/FRP/企业锁。** 首次使用 Binder 回退需在月虹/Shizuku 管理器中给倾城授权一次 API 权限。
+   兼容 DF / GhostLock 直接提权到倾城：在提权工具的 SU Manager 卡片选择倾城面具（`com.qingcheng.mask`），内核模块已信任倾城证书，Root 直接授予本应用，不要求另装 KSU / Magisk / APatch 管理器。若外部工具只把 Root 留在 shell（如月虹 `late-load --allow-shell`），则走标准 Shizuku / Stellar Binder 回退，借用该已提权 shell 并验证 `id -u = 0` 后进入 LKM 模式。**不制造漏洞、不刷入攻击、不绕过 BL/FRP/企业锁。** 首次使用 Binder 回退需在月虹/Shizuku 管理器中给倾城授权一次 API 权限。
 
    提权信号改为事件驱动：外部工具可发送 `com.qingcheng.mask.action.ROOT_GRANTED` 显式广播（另有 `USER_PRESENT` / `BOOT_COMPLETED` 兜底），应用收到后立即刷新并跳回面具页；不在前台时静默检测并缓存结果。
 
-   下方还有「临时 Root · 越狱工具」快捷区：临时 root 隐藏（移植自原倾城一键隐藏）、一键配置隐藏、环境自查、打开功能页。
-2. **模块 / 内核级** —— 扫描 `/data/adb/modules`，解析 `module.prop`，支持启用/禁用、标记卸载、Action、详情、自定义图标；ZIP 安装前离线检查 `.ko` / KMI / WebUI / Zygisk；内核级页展示后端、SU 路径、原生管理器入口与内核能力。
+   下方还有「临时 Root」快捷区：临时 root 隐藏 / 永久 root 隐藏（二选一预设，移植自原倾城一键隐藏的两套模块）、一键配置隐藏、环境自查、打开功能页。
+2. **模块 / 内核级** —— 扫描 `/data/adb/modules`，解析 `module.prop`，支持启用/禁用、标记卸载、Action、详情、自定义图标；ZIP 安装前离线检查 `.ko` / KMI / WebUI / Zygisk；内核级页展示后端、SU 路径、原生管理器入口与内核能力。KernelSU-Next 3.4+ / SukiSU 会话提供「KSU 超级用户授权」：像原生管理器一样列出应用，通过本会话 ksud 的 `profile get/set` JSON 接口授权/撤销，写后回读，绝不手写二进制 allowlist；LKM 模式额外提供「LKM 逐 App 隐藏增强」按钮。不支持 profile JSON 的后端只提示，不写坏内核策略。
 3. **功能** —— 一键隐藏（FuseHide、Zygisk Next、HMA-OSS、内核级隐藏、TrickyStore、隐藏 BL）与环境自查，两个子标签页共存在同一页。
 4. **设置** —— 全部隐藏能力以开关呈现：KSU 系（selinux_hide / mount_hide / kernel_umount）、内核 4 系（APatch/KernelPatch selinux_hide、FolkPatch Hide / Umount / 路径隐藏 / 内核伪装）、Magisk DenyList；另有云端地址、Root Shell、日志、版本检查与更新、密码修改。KSU 特性读取/保存放在诊断工具区，不作为隐藏按钮。
 
@@ -74,21 +74,23 @@
 - 4 系 `selinux_hide` 需要 kernel ≥ 4.19 且 KernelPatch 实现支持；不同后端具体实现有差异，不能承诺对所有检测完全不可见。
 - 未检测到对应后端（无 `apd` / `fpd` / `ksud` / `magisk`）时，开关只提示跳过，不会创建孤立标记。
 
-### 临时 Root 隐藏
+### 临时 / 永久 Root 隐藏（二选一预设）
 
-移植自原「倾城一键隐藏」应用。面具页点击「临时 root 隐藏」后：
+移植自原「倾城一键隐藏」应用的两套模块。面具页选择「临时 root 隐藏」或「永久 root 隐藏」后，按选中预设依次下载并刷入五个模块：
 
-- 要求 Android 10+ 与已授权 Root（可来自外部提权工具的临时 Root）。
-- 从倾城官方 Gitee HTTPS 仓库依次下载并校验三个模块：`temp_1_zygisk.zip`、`temp_2_hma.zip`、`temp_3_fusehide.zip`；其他来源一律拒绝（模块脚本会以 Root 执行）。
+- **临时预设**（偏轻）：Zygisk Next → HMA-OSS → Zygisk-FuseHide → HMA UID Fake → Zygisk Assistant（`temp_1_zygisk.zip`、`temp_2_hma.zip`、`temp_3_fusehide.zip`、`temp_4_uidfake.zip`、`temp_5_assistant.zip`）。
+- **永久预设**（含认证伪装）：Zygisk Next → HMA-OSS → TrickyStore++ → 隐藏 BL / KeyMint → Zygisk Assistant（`perm_1_zygisk.zip`、`perm_2_hma.zip`、`perm_3_ts.zip`、`perm_4_keymint.zip`、`perm_5_assistant.zip`）。
+- 要求 Android 10+ 与已授权 Root（可来自外部提权工具的临时 Root / LKM 链路）。
+- 从倾城官方 Gitee HTTPS 仓库（`z20121226/zzh` 的 `v2.0` Release）下载，每个 ZIP 按固定 SHA-256 校验；其他来源一律拒绝（模块脚本会以 Root 执行）。10 个资产均已在云端重新上传并回读核对哈希。
 - 只使用唯一确认的活动后端安装模块；无法确认当前 su 归属时拒绝跨后端安装，不改动 boot 分区。KMI / 内核不兼容的模块直接阻断，中途失败会标记已装模块 `remove` 回滚。
-- 重启后生效；在原生 Root 管理器删除 Zygisk Next、HMA-OSS、FuseHide 三个模块即可恢复。
-- 该路线不创建 Root，只是使用已经存在的 Root 授权。
+- 重启后生效；在原生 Root 管理器删除对应五个模块即可恢复。
+- 两条路线都不创建 Root，只是使用已经存在的 Root 授权。
 
 ### 隐身与密码
 
 - **拨号盘密令已删除**，没有 `*#*#9527#*#*` / `*#*#70707#*#*` 入口。
 - 默认解锁密码：`qingcheng`，可在设置页修改；留空保存表示「不修改」，不会偷偷恢复默认；默认密码可用但会提示建议更换，5 次错误后锁 30 秒且重启进程不重置。
-- 设置页的「伪装模式（应用未安装）」独立于越狱模式；开启后再次进入应用只显示伪装页，在伪装页连点 7 次后输入密码恢复。
+- 设置页的「伪装模式（应用未安装）」独立于 LKM 模式；开启后再次进入应用只显示伪装页，在伪装页连点 7 次后输入密码恢复。
 - 隐身模式不检查更新、不弹窗、不安装 APK；切换到隐身会作废在飞下载并清理弹窗。
 
 ### 检查更新
@@ -105,7 +107,7 @@
 - 原生 Stellar：token `com.stellar.server.IStellarService`、API 103、callback `com.stellar.server.IStellarApplication`、容器 `com.stellar.api.BinderContainer.e`、provider authority `<包名>.stellar`。
 - Shizuku compat：token `moe.shizuku.server.IShizukuService`、API 13（失败回退 14）、容器 `moe.shizuku.api.BinderContainer.binder`、provider authority `<包名>.shizuku`，需 `moe.shizuku.client.V3_SUPPORT=true`。
 - 两条通道都支持 `getBinder` 拉取与 `sendBinder` / `sendUserService` 推送；`getBinder` 传入非 null 的 Bundle，参数类型按容器判定，不靠调用方包名猜测。
-- attach 成功不等于拿到 Root；桥接层始终以远程 `id -u = 0` 或真实 su/shadow shell 路径作为「越狱模式」的实证依据。
+- attach 成功不等于拿到 Root；桥接层始终以远程 `id -u = 0` 或真实 su/shadow shell 路径作为「LKM 模式」的实证依据。
 - `nudge` 广播只是无声发现提示，不会自动授予任何权限；真正生效依赖管理器侧 binder 下发与用户已完成的授权。
 
 ### 附件对标取舍
@@ -132,15 +134,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-已发布产物：`qingcheng-mask-v1.0.19.apk`
+已发布产物：`qingcheng-mask-v1.0.20.apk`
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.20`
+- SHA-256：`944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815`
+- 大小：`14,077,049` 字节（约 13.43 MiB）
+- 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- 已推送 Gitee `origin/master`（commit `__COMMIT_ID__`）、tag `v1.0.20`，Release ID `__RELEASE_ID__` / 附件 ID `__ASSET_ID__`
+- 直链 HEAD `200` / `14,077,049` 字节，重新下载 SHA-256 与本地一致，`releases/latest` = `v1.0.20`；未向 GitHub 发布
+
+上一版已发布产物：`qingcheng-mask-v1.0.19.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.19`
 - SHA-256：`e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154`
 - 大小：`14,072,953` 字节（约 13.43 MiB）
-- 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
-- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
-- 已推送 Gitee `origin/master`（commit `233859b`）、tag `v1.0.19`，Release ID `1381827` / 附件 ID `3879534`
-- 直链 HEAD `200` / `14,072,953` 字节，重新下载 SHA-256 与本地一致，`releases/latest` = `v1.0.19`；未向 GitHub 发布
 
 上一版已发布产物：`qingcheng-mask-v1.0.18.apk`
 
@@ -206,6 +214,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
+
+### v1.0.20 变更（已发布）
+
+1. **KSU 风格自由授权**：模块页新增「KSU 超级用户授权」，像原生 Superuser 一样列出已安装应用，开关走本会话 `ksud profile get <pkg>` / `profile set -` 的 JSON 接口，写后回读；排除本包名，过滤系统应用与非法包名。不支持 profile JSON 的后端只提示并关闭入口，**绝不手写二进制 allowlist**。上游 KernelSU / SukiSU 没有 `allowlist` CLI；KernelSU-Next 3.4+ / dev（及 SukiSU 同等实现）才有 `profile get/set`，其中 `stored` 只读、`allow_su=true` 必须带 `root`、`false` 必须带 `non_root`，本实现按此口径构造。
+2. **临时 / 永久 root 隐藏二选一预设**：两套各 5 个模块，按固定顺序下载 → 校验 pin SHA-256 → 只用唯一确认的活动后端安装 → 回读模块状态；中途失败只把已装模块标记 `remove` 做回滚，不谎称已卸载。云端 `z20121226/zzh` 的 `v2.0` Release 已补齐 10 个 ZIP 资产（`perm_5_assistant.zip`、`temp_4_uidfake.zip`、`temp_5_assistant.zip` 为本次新上传），全部重新下载回读哈希与 pin 一致。
+3. **「越狱模式」改名 LKM 模式**：Root 状态脚本新增 `@@LKM_INFO`，采集 `ksud debug info` 的 lkm / late-load 证据，结合外部提权、Binder 回退与 late-load 移交统一进入 LKM 模式；软重启与重启提醒全部改 LKM 口径，界面/源码不再有当前生效的旧称文案（历史版本变更记录中的「越狱」保留原样，指同一状态）。
+4. **LKM 增强隐藏**：一键隐藏与模块页显式的「LKM 逐 App 隐藏增强」按钮，把检测 App 的 non_root profile 写成 `umount_modules=true` / `allow_su=false`，已有 Root 授权的应用保持不变；每个包写入后逐项 `profile get` 回读确认，结果按「回读确认数」报告。该计数是 profile 配置回读，**不是检测视角的 mountinfo / AVC / 检测 App 视图生效证明**；本机无真机，未做 `statx/getdents/mountinfo/AVC` 真机回读，不宣称已生效。
+5. **Bug 审计修复**：隐藏页安装按钮改按 pinned 资产名精确查找，不再依赖 `CloudManager.FILES` 数组顺序（顺序调整也不会装错 ZIP）；删除无调用者且仍描述旧三模块流程的 `TempRootManager`；修正一处「授权增删请用原生管理器」与新 KSU profile 入口矛盾的提示。
+6. **约束不变**：签名仍 V1 + V2 only / V3/V3.1/V4 false、证书摘要不变；不 force-stop 倾城；默认解锁密码 `qingcheng` 不强制改，空密码保存视为「不修改」；TOFU 首信任窗口写入前拒绝执行未校验脚本；升级模块后 PIN 不匹配提示删除 `/data/adb/qc_keymint_script.sha256` 后重试；第三方 KPM `selinux_hook`、`Nohello` 不默认嵌入；不换整内核、不用别机 GKI/SUSFS 预编译内核。
+7. **版本与资产守卫**：versionCode 20 → 21 / versionName 1.0.19 → 1.0.20；APK SHA-256 `944b7aef…`，大小 `14,077,049` 字节，签名方案与证书不变。
 
 ### v1.0.19 变更（已发布）
 

@@ -12,8 +12,11 @@ final class StealthManager {
     static final int MODE_PARASITIC = 0;
     /** This app's patched image is installed and owns kernel-level Root. */
     static final int MODE_WORKING = 1;
-    /** Root granted by an external escalation tool; outranks any installed manager label. */
-    static final int MODE_JAILBREAK = 2;
+    /**
+     * LKM mode: Root comes from a dynamically loaded KernelSU module / late-load hand-off,
+     * or from an external escalation tool, with no known manager driving this su session.
+     */
+    static final int MODE_LKM = 2;
 
     private static final String PREFS = "qingcheng_prefs";
     private static final String KEY_STEALTH = "stealth_enabled";
@@ -108,24 +111,29 @@ final class StealthManager {
 
     /**
      * Derive the operating mode from the live Root state. The mode is never chosen by the user:
-     * "越狱模式" is a real detected state, while the "应用未安装" facade is an independent
+     * "LKM 模式" is a real detected state, while the "应用未安装" facade is an independent
      * camouflage toggle handled by {@link #isStealth(Context)}.
      */
     static int mode(Context c, RootManager.Info info) {
         if (info == null || !info.granted) return MODE_UNINSTALLED;
-        // External privilege evidence always wins. A DF/GhostLock/GhostKey hand-off is jailbreak
-        // mode even when a KSU Next / SukiSU / Magisk app is installed, because the Root in this
-        // session came from the escalation tool, not from that manager. A real Stellar/Shizuku
-        // root shell is equally definitive.
-        if (info.externalBridge || info.externalEscalation) return MODE_JAILBREAK;
+        // External privilege evidence always wins. A DF/GhostLock/GhostKey hand-off or a borrowed
+        // Stellar/Shizuku root shell is LKM mode even when a manager app is installed, because the
+        // Root in this session came from the escalation/late-load path, not from that manager.
+        if (info.externalBridge || info.externalEscalation) return MODE_LKM;
+        // A live `ksud debug info` report of lkm/late_load plus this session's own kernel Root,
+        // with no known manager driving it, is the precise LKM signature. A flashed patched image
+        // without LKM evidence stays "工作中".
+        if ((info.lkm || info.lateLoad) && info.ownKernelRoot && !info.hasKnownManager()) {
+            return MODE_LKM;
+        }
         // "工作中" needs all three at once: our patched image was flashed into the active slot,
         // a live kernel Root version probe (ksud for 5/6 系, apd/kpimg for 4 系), and no known
         // manager app driving this su session. Dropping any one of them lets an external root
         // masquerade as our own kernel Root.
         if (kernelInstalled(c) && info.ownKernelRoot && !info.hasKnownManager()) return MODE_WORKING;
-        // A hidden/renamed manager still drives an active backend; do not mislabel it as jailbreak
-        // just because its package is not in our canonical list.
-        if (!info.hasActiveBackend()) return MODE_JAILBREAK;
+        // A hidden/renamed manager still drives an active backend; do not mislabel it as LKM just
+        // because its package is not in our canonical list.
+        if (!info.hasActiveBackend()) return MODE_LKM;
         return MODE_PARASITIC;
     }
 

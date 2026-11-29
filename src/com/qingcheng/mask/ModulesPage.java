@@ -476,11 +476,13 @@ final class ModulesPage implements MainActivity.Page {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
         AppUi.add(col, card, 12);
 
+        renderKsuGrant(info);
+
         LinearLayout note = AppUi.card(a);
         note.addView(AppUi.text(a, "哼，授权列表与 App Profile", 14f, AppUi.TEXT, true));
-        note.addView(AppUi.text(a, "KernelSU / APatch 的 allowlist 存在内核中，第三方应用不能安全地直接改写；"
-                        + "Magisk 的授权记录保存在 magisk.db。\n\n"
-                        + "倾城提供统一的 Root Shell 与内核功能开关，授权增删请使用原生管理器，避免把内核策略写坏。",
+        note.addView(AppUi.text(a, "KernelSU / APatch 的二进制 allowlist 存在内核中，倾城绝不手写它；"
+                        + "上方的 KSU 授权走本会话 ksud 的 profile JSON 接口，写后回读。\n\n"
+                        + "Magisk / APatch 的授权增删仍请使用原生管理器，避免把内核策略写坏。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
         TextView magisk = AppUi.smallAction(a, "哼，读取 Magisk 授权记录", AppUi.ACCENT);
@@ -510,6 +512,149 @@ final class ModulesPage implements MainActivity.Page {
         kernel.addView(go, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
         AppUi.add(col, kernel, 12);
+    }
+
+    /** KernelSU-style Superuser sheet: read the kernel profile and toggle it through ksud. */
+    private void renderKsuGrant(final RootManager.Info info) {
+        if (!KsuGrantManager.reachable(info)) return;
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "哼，KSU 超级用户授权", 14f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "像 KernelSU 的 Superuser 一样列出已安装应用；开关走本会话 ksud 的 "
+                + "profile JSON 接口，写后回读，不会手写二进制 allowlist。",
+                10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+        TextView open = AppUi.action(a, "哼，打开授权列表", true);
+        open.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openKsuGrant(info);
+            }
+        });
+        card.addView(open, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
+        if (a.currentMaskMode() == StealthManager.MODE_LKM) {
+            TextView harden = AppUi.smallAction(a, "哼，LKM 逐 App 隐藏增强", AppUi.ACCENT_DEEP);
+            harden.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    runLkmHarden(info);
+                }
+            });
+            card.addView(harden, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+            card.addView(AppUi.text(a, "把检测 App 的 non_root profile 设为 umount_modules=true，"
+                    + "有 Root 授权的应用保持不变；下发后会逐项回读。",
+                    10f, AppUi.FAINT, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+        }
+        card.addView(AppUi.text(a, "需要 KernelSU-Next 3.4+ / SukiSU 同等 profile JSON 实现；"
+                + "不支持时本小姐只提示，不会手写二进制 allowlist。", 10f, AppUi.FAINT, false),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+        AppUi.add(col, card, 12);
+    }
+
+    private void runLkmHarden(final RootManager.Info info) {
+        final MainActivity.ProgressHandle ph = a.showProgress("哼，LKM 隐藏增强", "正在逐 App 下发并回读 profile…");
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                final String summary = KsuGrantManager.hardenDetectors(a, info);
+                ph.dismiss();
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!a.alive()) return;
+                        LogStore.add(a, "LKM 隐藏增强：" + summary);
+                        a.showText("哼，LKM 隐藏增强结果", summary);
+                    }
+                });
+            }
+        });
+    }
+
+    private void openKsuGrant(final RootManager.Info info) {
+        final MainActivity.ProgressHandle ph = a.showProgress("哼，读取授权列表", "正在向 ksud 询问 App Profile…");
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                final List<KsuGrantManager.App> apps = KsuGrantManager.list(a, info);
+                ph.dismiss();
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (a.alive()) showKsuGrantDialog(info, apps);
+                    }
+                });
+            }
+        });
+    }
+
+    private void showKsuGrantDialog(final RootManager.Info info, final List<KsuGrantManager.App> apps) {
+        if (apps.isEmpty()) {
+            a.showText("哼，没有可授权的应用",
+                    "还没有已安装的第三方应用，或者本次 ksud 会话读不到 profile。先去 KSU 管理器确认后端。");
+            return;
+        }
+        final LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(AppUi.dp(a, 14), AppUi.dp(a, 6), AppUi.dp(a, 14), AppUi.dp(a, 6));
+        for (final KsuGrantManager.App app : apps) {
+            LinearLayout row = AppUi.row(a);
+            LinearLayout meta = AppUi.column(a);
+            TextView name = AppUi.text(a, app.label, 12f, AppUi.TEXT, true);
+            name.setMaxLines(1);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            meta.addView(name);
+            String state = !app.readable ? "读取失败" : (app.allowed ? "已授权 Root" : "未授权");
+            meta.addView(AppUi.text(a, app.pkg + " · " + state
+                    + (app.uid >= 0 ? " · UID " + app.uid : ""), 9f, AppUi.FAINT, false));
+            row.addView(meta, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            TextView toggle = AppUi.smallAction(a, app.allowed ? "撤销" : "授权",
+                    app.allowed ? AppUi.DANGER : AppUi.ACCENT);
+            toggle.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    toggleGrant(info, app.pkg, !app.allowed);
+                }
+            });
+            row.addView(toggle, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+            box.addView(row, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+        }
+        ScrollView sv = new ScrollView(a);
+        sv.addView(box);
+        AlertDialog d = new AlertDialog.Builder(a, R.style.QcDialog)
+                .setTitle("哼，KSU Superuser")
+                .setMessage("只改你点过的那一个 App；授权后需要那个 App 重新启动 su 才会拿到 Root。")
+                .setView(sv)
+                .setNegativeButton("关闭", null)
+                .create();
+        a.trackDialog(d);
+        d.show();
+    }
+
+    private void toggleGrant(final RootManager.Info info, final String pkg, final boolean allow) {
+        final MainActivity.ProgressHandle ph = a.showProgress("哼，正在改授权", pkg);
+        a.runBg(new Runnable() {
+            @Override
+            public void run() {
+                final KsuGrantManager.Result r = KsuGrantManager.setGrant(a, info, pkg, allow);
+                ph.dismiss();
+                a.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!a.alive()) return;
+                        a.toast(r.ok ? "哼，" + (allow ? "授权" : "撤销") + "成功了。"
+                                : "笨蛋，授权没改成：" + r.message);
+                        LogStore.add(a, "KSU 授权 " + pkg + " -> " + allow + "：" + r.message);
+                        openKsuGrant(info);
+                    }
+                });
+            }
+        });
     }
 
     private void pickZip() {

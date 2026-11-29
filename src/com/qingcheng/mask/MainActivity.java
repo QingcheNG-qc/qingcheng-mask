@@ -111,7 +111,7 @@ public class MainActivity extends Activity {
     private long lastRootDetectAt;
     /** Stale Root detections must never overwrite a newer one (same pattern as SettingsPage). */
     private long detectGeneration;
-    /** A confirmed jailbreak needs two consecutive failures before it drops to "未安装". */
+    /** A confirmed LKM state needs two consecutive failures before it drops to "未安装". */
     private int consecutiveLostRoot;
     /** Pending-reboot rechecks are bounded: late mounts need a retry, but never a toast storm. */
     private boolean hideRecheckDone;
@@ -452,10 +452,10 @@ public class MainActivity extends Activity {
     private void applyDetectedMode(RootManager.Info info) {
         int next = StealthManager.mode(this, info);
         // A transient su/Binder failure right after an external grant must not immediately
-        // undo a confirmed jailbreak (to 未安装, 寄生 or 工作中). Require two consecutive
-        // differing detections before leaving the jailbreak state.
-        if (modeKnown && currentMode == StealthManager.MODE_JAILBREAK
-                && next != StealthManager.MODE_JAILBREAK) {
+        // undo a confirmed LKM state (to 未安装, 寄生 or 工作中). Require two consecutive
+        // differing detections before leaving the LKM state.
+        if (modeKnown && currentMode == StealthManager.MODE_LKM
+                && next != StealthManager.MODE_LKM) {
             if (++consecutiveLostRoot < 2) return;
         } else {
             consecutiveLostRoot = 0;
@@ -480,7 +480,7 @@ public class MainActivity extends Activity {
     private static String modeLabel(int mode) {
         if (mode == StealthManager.MODE_PARASITIC) return "寄生模式";
         if (mode == StealthManager.MODE_WORKING) return "工作中";
-        if (mode == StealthManager.MODE_JAILBREAK) return "越狱模式";
+        if (mode == StealthManager.MODE_LKM) return "LKM 模式";
         return "未安装";
     }
 
@@ -505,7 +505,7 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------
-    // Stealth / fake-KSU jailbreak facade
+    // Stealth / fake-KSU camouflage facade
     // ------------------------------------------------------------------
 
     private void showFakeGate() {

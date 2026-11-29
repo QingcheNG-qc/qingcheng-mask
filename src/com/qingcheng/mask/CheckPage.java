@@ -487,7 +487,7 @@ final class CheckPage implements MainActivity.Page {
                 + "5/6 系边界：mount_hide / selinux_hide 是内核态，对春秋 mountinfo / Maple policy"
                 + " oracle 有机会改善，但 feature check 返回 unsupported 会静默跳过（看内核 config）；"
                 + "SUSFS 未打包、KSU 自带 mount hide 不等于 SUSFS；KSU 管理器 APK 必须装且被 HMA 藏，"
-                + "会与「工作中」要求的「无已知管理器」冲突，状态可能停在寄生/越狱；"
+                + "会与「工作中」要求的「无已知管理器」冲突，状态可能停在寄生/LKM；"
                 + "KMI 不匹配回退 Boot 注入（日志标明回退）；zygote / read fault / isolated baseline /"
                 + " Play Integrity 两代都不解决。\n");
         return sb.toString();

@@ -66,6 +66,10 @@ final class RootManager {
          * version probe on either one counts. A generic su with no version probe never does.
          */
         boolean ownKernelRoot;
+        /** `ksud debug info` reported lkm=true: the kernel root was loaded as a module. */
+        boolean lkm;
+        /** `ksud debug info` reported late_load=true: post-boot LKM hand-off. */
+        boolean lateLoad;
         int moduleCount;
         String raw = "";
         String error = "";
@@ -90,7 +94,7 @@ final class RootManager {
         /**
          * True only when the su session itself shows an active known backend. A manager that is
          * merely installed on the device must NOT make an unrelated escalation tool's Root look
-         * like "寄生模式", otherwise "越狱模式" can never be reached.
+         * like "寄生模式", otherwise "LKM 模式" can never be reached.
          */
         boolean hasActiveBackend() {
             return magiskActive || ksuActive || apatchActive;
@@ -283,6 +287,13 @@ final class RootManager {
         // being mislabeled as 工作中, while no longer depending on ksud alone.
         info.ownKernelRoot = info.ksuActive || info.apatchActive;
 
+        // LKM evidence comes only from the same su session's working ksud. A stale file or a
+        // manager app cannot turn a built-in GKI root into "LKM 模式".
+        String lkmInfo = section(info.raw, "@@LKM_INFO").toLowerCase(Locale.ROOT);
+        info.lkm = lkmInfo.contains("lkm: true") || lkmInfo.contains("lkm=true");
+        info.lateLoad = lkmInfo.contains("late_load: true") || lkmInfo.contains("late_load=true");
+        info.raw = "lkm=" + info.lkm + "\nlate_load=" + info.lateLoad + "\n" + info.raw;
+
         if (info.apatchActive) {
             info.backend = info.apdPath.contains("folk") ? "FolkPatch" : "APatch";
             info.version = apdVersion;
@@ -327,7 +338,7 @@ final class RootManager {
                 || hints.contains("ghostlock") || hints.contains("df.root");
         boolean toolFileHint = strongExternalHint || weakToolHint;
         // A manager allowlist entry alone is not proof of escalation: on a normal KSU device the
-        // user grants us Root and lands in that file too. Only treat it as jailbreak evidence when
+        // user grants us Root and lands in that file too. Only treat it as LKM evidence when
         // there is no active local manager, or when this session already has tool/Binder evidence.
         boolean allowlistEvidence = hints.contains("qingcheng_su_manager_allowlist")
                 && (!knownManagerLocal || info.externalBridge || executedExternal);
@@ -509,6 +520,12 @@ final class RootManager {
                 + "echo '@@KSUD_EXEC'\n"
                 + "for x in $QC_KSUD_BINS; do if [ -x \"$x\" ] && \"$x\" -V >/dev/null 2>&1; then echo \"$x\"; break; fi; done\n"
                 + "command -v ksud >/dev/null 2>&1 && ksud -V >/dev/null 2>&1 && command -v ksud\n"
+                + "echo '@@LKM_INFO'\n"
+                + "QC_LKM_DONE=0\n"
+                + "for x in $QC_KSUD_BINS; do if [ \"$QC_LKM_DONE\" -eq 0 ] && [ -x \"$x\" ] "
+                + "&& \"$x\" -V >/dev/null 2>&1; then \"$x\" debug info 2>/dev/null; QC_LKM_DONE=1; fi; done\n"
+                + "if [ \"$QC_LKM_DONE\" -eq 0 ] && command -v ksud >/dev/null 2>&1 "
+                + "&& ksud -V >/dev/null 2>&1; then ksud debug info 2>/dev/null; fi\n"
                 + "echo '@@APD_VER'\n"
                 + "for x in $QC_APD_BINS; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
                 + "command -v apd >/dev/null 2>&1 && apd -V 2>/dev/null\n"

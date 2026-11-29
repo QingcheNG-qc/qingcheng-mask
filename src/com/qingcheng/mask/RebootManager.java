@@ -57,10 +57,10 @@ final class RebootManager {
     }
 
     static final Option SOFT_REBOOT = new Option("哼，软重启",
-            "哼，KSU 后端优先走 libksud.so；越狱 / 非 KSU 环境自动改用通用重启，才不会静默装死。",
+            "哼，KSU 后端优先走 libksud.so；LKM / 非 KSU 环境自动改用通用重启，才不会静默装死。",
             "__KSUD_SOFT_REBOOT__", null, true);
     static final Option NORMAL_REBOOT = new Option("哼，重启",
-            "哼，正常重启设备。越狱模式下会额外提醒重启后可能失去临时 Root。",
+            "哼，正常重启设备。LKM 模式下会额外提醒重启后可能失去临时 Root。",
             rebootCommand(""));
     static final Option USERSPACE_REBOOT = new Option("哼，用户空间重启",
             "哼，只重启用户空间（Android 11+ 支持时显示）。", rebootCommand("userspace"));
@@ -95,7 +95,7 @@ final class RebootManager {
     }
 
     /**
-     * Jailbreak / non-KSU kernels have no matching KernelSU UAPI, and ksud then returns 0 while
+     * LKM / non-KSU kernels have no matching KernelSU UAPI, and ksud then returns 0 while
      * only writing "skip soft_reboot" to logcat. Android 11+ has a real userspace reboot; older
      * devices get an emulated Framework stop/start route without needing a KernelSU driver.
      */
@@ -104,9 +104,9 @@ final class RebootManager {
         return "/system/bin/setprop sys.boot_completed 0; /system/bin/stop; /system/bin/start";
     }
 
-    /** Only a live KSU backend in non-jailbreak mode can make ksud soft-reboot meaningful. */
+    /** Only a live KSU backend in non-LKM mode can make ksud soft-reboot meaningful. */
     private static boolean softUseKsud(MainActivity a) {
-        if (a == null || a.currentMaskMode() == StealthManager.MODE_JAILBREAK) return false;
+        if (a == null || a.currentMaskMode() == StealthManager.MODE_LKM) return false;
         RootManager.Info info = a.root();
         return info != null && info.isKsu();
     }
@@ -247,9 +247,9 @@ final class RebootManager {
             return;
         }
         String message = option.desc;
-        if (a.currentMaskMode() == StealthManager.MODE_JAILBREAK) {
-            message += "\n\n笨蛋，当前越狱模式的 Root 由外部工具临时提供；"
-                    + "任何重启都可能失去 Root，开机后需要重新越狱。";
+        if (a.currentMaskMode() == StealthManager.MODE_LKM) {
+            message += "\n\n笨蛋，当前 LKM 模式的 Root 由内核模块 / 外部工具临时提供；"
+                    + "任何重启都可能失去 Root，开机后需重新走 LKM / 提权链路。";
         }
         if (option.soft) {
             message += softUseKsud(a)

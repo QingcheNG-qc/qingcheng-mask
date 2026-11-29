@@ -535,6 +535,14 @@ final class HideManager {
                 say(progress, log, "✘ " + names[i] + " 未完成");
             }
         }
+        // LKM hardening: per-app non_root profile umount_modules for all detector UIDs.
+        // This is an additional config write, not a substitute for the honest effect readback.
+        if (StealthManager.mode(ctx, info) == StealthManager.MODE_LKM) {
+            say(progress, log, "\n[LKM 增强] 逐 App 加固检测 App 的 non_root profile …");
+            String hardening = KsuGrantManager.hardenDetectors(ctx, info);
+            log.append(hardening).append('\n');
+            say(progress, log, hardening);
+        }
         String tail = "\n实际完成 " + ok + "/7 步（必做 " + requiredOk + "/" + requiredTotal
                 + "）；跳过 " + skipped + " 步；失败 " + failed
                 + " 步。只有真正执行的步骤才计入成功。\n"
@@ -960,7 +968,11 @@ final class HideManager {
                 + "if [ -n \"$KSUD\" ]; then\n"
                 + "  echo \"内核后端: $KSUD\"\n"
                 + "  SET_FEATURES=''\n"
-                + "  for f in selinux_hide mount_hide kernel_umount; do\n"
+                + "  LKM_EVIDENCE=$((\"$KSUD\" debug info 2>/dev/null) | tr '\\n' ' ')\n"
+                + "  case \"$(printf '%s' \"$LKM_EVIDENCE\" | tr 'A-Z' 'a-z')\" in\n"
+                + "    *lkm*|*late_load*) echo \"LKM 模式证据: $LKM_EVIDENCE\" ;;\n"
+                + "  esac\n"
+                + "  for f in selinux_hide mount_hide kernel_umount umount_modules; do\n"
                 + "    CHK=$(\"$KSUD\" feature check \"$f\" 2>&1)\n"
                 + "    echo \"$f check: $CHK\"\n"
                 + "    CHK=$(printf '%s' \"$CHK\" | tr 'A-Z' 'a-z')\n"

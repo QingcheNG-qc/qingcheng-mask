@@ -481,14 +481,27 @@ final class HidePage implements MainActivity.Page {
     }
 
     private void installFor(int step) {
-        int index;
+        // Map by pinned asset name, not by FILES array position — reordering the cloud list must
+        // never install the wrong ZIP into a hide step. Index 3 / 6 have no cloud install button.
+        String file;
         switch (step) {
-            case 1: index = 0; break;
-            case 2: index = 1; break;
-            case 4: index = 3; break;
-            case 5: index = 4; break;
-            default: index = 2; break;
+            case 0: file = "temp_3_fusehide.zip"; break;  // FuseHide
+            case 1: file = "temp_1_zygisk.zip"; break;    // Zygisk Next
+            case 2: file = "temp_2_hma.zip"; break;       // HMA-OSS
+            case 4: file = "perm_3_ts.zip"; break;        // TrickyStore
+            case 5: file = "perm_4_keymint.zip"; break;   // 隐藏 BL / KeyMint
+            default:
+                a.showText("本小姐找不到这一步的模块", "这个步骤不通过云端 ZIP 安装，请确认步骤说明。");
+                return;
         }
-        a.installCloud(CloudManager.FILES[index]);
+        CloudManager.FileDef def = null;
+        for (CloudManager.FileDef d : CloudManager.FILES) {
+            if (file.equals(d.file)) { def = d; break; }
+        }
+        if (def == null) {
+            a.showText("云端清单缺少模块", file + " 不在受信任清单中，已停止，绝不安装未知 ZIP。");
+            return;
+        }
+        a.installCloud(def);
     }
 }

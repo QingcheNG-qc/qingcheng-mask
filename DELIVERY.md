@@ -2,13 +2,14 @@
 
 ## 产物
 
-- 发布 APK：`qingcheng-mask-v1.0.19.apk`（versionCode 20；已推送 Gitee `origin/master`，commit `233859b`，tag `v1.0.19`，Release ID `1381827` / 附件 ID `3879534`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.19`；直链 HEAD `200` / `14,072,953` 字节，重新下载 SHA-256 `e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154` 与本地一致，`releases/latest` = `v1.0.19`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
-- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.19.apk` 存在
-- 上一版发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）
+- 发布 APK：`qingcheng-mask-v1.0.20.apk`（versionCode 21；已推送 Gitee `origin/master`，commit `__COMMIT_ID__`，tag `v1.0.20`，Release ID `__RELEASE_ID__` / 附件 ID `__ASSET_ID__`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.20`；直链 HEAD `200` / `14,077,049` 字节，重新下载 SHA-256 `944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815` 与本地一致，`releases/latest` = `v1.0.20`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
+- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.20.apk` 存在
+- 上一版发布 APK：`qingcheng-mask-v1.0.19.apk`（已推送 Gitee `origin/master`，commit `233859b`，tag `v1.0.19`，Release ID `1381827` / 附件 ID `3879534`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.19`；直链 HEAD `200` / `14,072,953` 字节，重新下载 SHA-256 `e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154` 与本地一致；未向 GitHub 发布）
+- 更上一版发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本地候选版本：`1.0.19`（versionCode 20），minSdk 24 / targetSdk 34
-- 本地候选 SHA-256：`e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154`
-- 本地候选大小：`14,072,953` 字节
+- 本地候选版本：`1.0.20`（versionCode 21），minSdk 24 / targetSdk 34
+- 本地候选 SHA-256：`944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815`
+- 本地候选大小：`14,077,049` 字节
 - 更早版本：`1.0.17`（versionCode 18，已发布），SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`，Gitee Release ID `1379663` / 附件 ID `3868177`
 - 更早版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
 - 更早版本：`1.0.15`（versionCode 16），SHA-256 `de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`，大小 `14,036,089` 字节
@@ -40,6 +41,18 @@
 - 代价是每次切换要一次 fastboot + 重启；换来的是 App 内任何隐藏技巧都做不到的「原厂干净」——这是满分方案，不是认输。
 - 强检测 App 放另一台未改设备（专机专用）成本最低。
 - 切到 stock 槽（无 Root）后 App 落「未安装 / 寄生」是预期行为，自查报告照实显示，不假装「工作中」。
+
+---
+
+## v1.0.20 变更（已发布）
+
+1. **KSU 风格自由授权**：模块页「KSU 超级用户授权」列出已安装非系统应用，走本会话 `ksud profile get <pkg>` / `profile set -` JSON 授权与撤销，写后回读；排除本包名。不支持 profile JSON 的后端只提示、关闭入口，绝不手写 `/data/adb/ksu/.allowlist` 二进制 allowlist。上游 KernelSU / SukiSU 无 allowlist CLI；KernelSU-Next 3.4+ / dev 与 SukiSU 的 `temporary-root apply` 是 manager 写路径，本实现只依赖公开可查的 KSUN `profile get/set`（`stored` 只读，`allow_su=true` 带 `root`、`false` 带 `non_root`）。
+2. **临时 / 永久 root 隐藏二选一**：各 5 个模块，按序下载 → pin SHA-256 校验 → 唯一活动后端安装 → 回读状态；失败仅把已装模块标记 `remove` 回滚，不谎称卸载成功。云端 `v2.0` Release 补齐 10 个 ZIP，新增 `perm_5_assistant.zip` / `temp_4_uidfake.zip` / `temp_5_assistant.zip`，12 个现有资产重下回读哈希全部一致。
+3. **「越狱模式」改名 LKM 模式**：新增 `@@LKM_INFO`（`ksud debug info` 的 lkm / late-load）与外部提权、Binder 回退证据统一进入 LKM 模式；软重启与提醒改 LKM 口径。历史变更记录里的「越狱」保留原样，指同一状态。
+4. **LKM 增强隐藏**：一键隐藏及模块页显式按钮对检测 App 下发 `non_root.umount_modules=true` / `allow_su=false`，已有 Root 授权应用不变，逐项 `profile get` 回读后按确认数报告；这是配置回读计数，不是检测视角 mountinfo / AVC / 检测 App 视图的生效证明。本机无真机，未做 `statx/getdents/mountinfo/AVC` 真机回读，不宣称已生效。
+5. **审计修复**：隐藏页安装按钮改按 pinned 文件名查找，去掉 `CloudManager.FILES` 数组顺序耦合；删除无调用者的旧三模块 `TempRootManager`；修正授权入口与「请用原生管理器」旧提示的矛盾。
+6. **约束不变**：签名 V1 + V2 only / V3/V3.1/V4 false、证书摘要不变；不 force-stop 倾城；默认解锁密码 `qingcheng` 不强制改，空密码保存视为「不修改」；TOFU 首信任窗口拒绝执行未校验脚本；升级模块后 PIN 不匹配提示删除 `/data/adb/qc_keymint_script.sha256` 重试；第三方 KPM `selinux_hook`、`Nohello` 不默认嵌入；不换整内核、不用别机 GKI/SUSFS 预编译内核。
+7. **版本与资产守卫**：versionCode 20 → 21 / versionName 1.0.19 → 1.0.20；APK SHA-256 `944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815`，大小 `14,077,049` 字节，签名方案与证书不变。
 
 ---
 
@@ -229,8 +242,11 @@
   - FolkPatch：Hide（`hide_service`）、Umount（`umount_service` + `UmountPATH`）、路径隐藏（`pathhide/enabled` + 按检测 App UID 的 `uid_mode/paths/uids`）、内核伪装（`uts_enable`），兼容 `/data/adb/fp/` 与 `/data/adb/.hide_*` 旧路径。
   - 启动属性：Checker / 落叶 / Chunqiu 等读取的 `ro.boot.flash.locked`、`ro.boot.verifiedbootstate`、`ro.secureboot.lockstate`、`ro.boot.vbmeta.device_state` 用 `resetprop` 伪装；不声称能改变 Key Attestation / Play Integrity / SafetyNet 服务端结果。
   - Magisk：DenyList 启用并加入 20 个包名。
-- **临时 root 隐藏（移植自原倾城一键隐藏）**：面具页「临时 root 隐藏」按钮依次下载并刷入 `temp_1_zygisk.zip`、`temp_2_hma.zip`、`temp_3_fusehide.zip`（Zygisk Next / HMA-OSS / FuseHide）；自动回退 Magisk / KernelSU / APatch 安装命令；要求 Android 10+ 和已授权 Root；完成后可选择重启，删除这三个模块即可恢复。该路线不创建 Root，只使用外部工具已经给出的临时 Root。
-- 伪装模式（应用未安装）：由设置页独立开关控制，显示「应用未安装」，模块/功能页不可见，桌面图标保持可见；**仅**在伪装页连点 7 次后输入密码恢复。默认密码 `qingcheng`，可修改；留空保存表示不修改，错误 5 次锁 30 秒且重启进程不重置。它与自动检测的「越狱模式」互不触发。
+- **临时 / 永久 root 隐藏二选一预设（移植自原倾城一键隐藏的两套模块）**：面具页选择「临时 root 隐藏」或「永久 root 隐藏」，按序下载并刷入各 5 个模块。
+  - 临时：`temp_1_zygisk.zip`、`temp_2_hma.zip`、`temp_3_fusehide.zip`、`temp_4_uidfake.zip`、`temp_5_assistant.zip`（Zygisk Next / HMA-OSS / Zygisk-FuseHide / HMA UID Fake / Zygisk Assistant）。
+  - 永久：`perm_1_zygisk.zip`、`perm_2_hma.zip`、`perm_3_ts.zip`、`perm_4_keymint.zip`、`perm_5_assistant.zip`（Zygisk Next / HMA-OSS / TrickyStore++ / 隐藏 BL·KeyMint / Zygisk Assistant）。
+  - 10 个 ZIP 均从官方 Gitee `v2.0` Release 下载并按 pin SHA-256 校验；只使用唯一确认的活动后端安装，要求 Android 10+ 与已授权 Root；失败只标记已装模块 `remove` 回滚；完成后可选择重启，删除对应五个模块即可恢复。两条路线都不创建 Root。
+- 伪装模式（应用未安装）：由设置页独立开关控制，显示「应用未安装」，模块/功能页不可见，桌面图标保持可见；**仅**在伪装页连点 7 次后输入密码恢复。默认密码 `qingcheng`，可修改；留空保存表示不修改，错误 5 次锁 30 秒且重启进程不重置。它与自动检测的 LKM 模式互不触发。
 - 隐身模式下不检查/不提示更新，不安装 APK；切换隐身会清理弹窗并作废在飞下载。
 
 ---
