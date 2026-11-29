@@ -114,7 +114,8 @@ final class BootAutoCheck {
         LogStore.add(c, "开机后台自启：" + safeBackend(info) + " 就绪，隐藏复查 "
                 + (pending.isEmpty() ? "无待复查项（不据此宣称生效）。"
                     : ((pending.size() - done.size()) + "/" + pending.size()
-                        + (still ? " 项仍待生效（延迟挂载需真机确认）。" : " 项全部生效。"))));
+                        + (still ? " 项仍待视图层达标（延迟挂载需真机确认）。"
+                                : " 项视图层判定达标，真机仍待确认。"))));
     }
 
     private static String safeBackend(RootManager.Info info) {

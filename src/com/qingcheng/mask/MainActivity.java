@@ -1449,8 +1449,8 @@ public class MainActivity extends Activity {
                         // more (bounded by hideRecheckAttempts / 30-minute interval).
                         if (stillPending) hideRecheckDone = false;
                         toast(stillPending
-                                ? "哼，上次隐藏配置还没全部生效，去设置页看看状态吧。"
-                                : "哼，上次隐藏配置这次真的生效了，笨蛋。");
+                                ? "哼，上次隐藏配置还没全部视图层达标，去设置页看看状态吧。"
+                                : "哼，上次隐藏配置视图层复查达标了，真机仍待确认，笨蛋。");
                     }
                 });
             }

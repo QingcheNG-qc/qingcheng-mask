@@ -18,8 +18,12 @@ if [ ! -d /data/user/0/$PKG ]; then
   exit 1
 fi
 
-# 防止管理器内存中的 SharedPreferences 缓存覆盖我们写入的磁盘文件
-am force-stop "$PKG" 2>/dev/null || true
+# 防止管理器内存中的 SharedPreferences 缓存覆盖我们写入的磁盘文件。
+# force-stop 失败会让旧内存配置在原子写入后再刷回磁盘，必须中止而不是继续报成功。
+if ! am force-stop "$PKG" 2>/dev/null; then
+  echo "FuseHide 强制停止失败，拒绝写入（内存缓存可能覆盖磁盘配置）" >&2
+  exit 1
+fi
 
 RND=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "$$")
 TOKEN=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "qc-$$")

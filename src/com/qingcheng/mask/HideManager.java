@@ -20,7 +20,7 @@ final class HideManager {
 
     /** Pinned SHA-256 of assets/patch/qc-hide.kpm; must match build.ps1 hash guard. */
     private static final String KPM_SHA256 =
-            "572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13";
+            "6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f";
 
     interface Progress {
         void step(String line);
@@ -1094,7 +1094,7 @@ final class HideManager {
             if (sel.ok() && sel.out != null) dir = RootManager.firstLine(sel.out);
             if (!dir.isEmpty()) {
                 Shell.Result cur = Shell.run("cat " + Shell.quote(dir + "/config.json") + "\n", 15000L);
-                if (cur.ok() && cur.out != null && cur.out.contains("\"configVersion\":")) {
+                if (cur.ok() && cur.out != null && configVersion(cur.out) > 0) {
                     base = cur.out.trim();
                     existingVer = configVersion(base);
                 }
@@ -1123,7 +1123,7 @@ final class HideManager {
         if (merged == null) return new StepResult(false,
                 "HMA 配置合并失败（scope 克隆不平衡），已放弃写入，原配置未改动");
         int newVer = Math.max(existingVer + 1, builtinVer);
-        merged = merged.replaceFirst("\"configVersion\":\\s*[0-9]+",
+        merged = merged.replaceFirst("\"configVersion\"\\s*:\\s*[0-9]+",
                 "\"configVersion\":" + newVer);
         if (configVersion(merged) != newVer) return new StepResult(false, "HMA configVersion 重写失败");
 
@@ -1143,11 +1143,17 @@ final class HideManager {
                 + "cat > \"$TMPCFG\" <<'QC_HMA_JSON_EOF'\n"
                 + merged + "\n"
                 + "QC_HMA_JSON_EOF\n"
-                + "grep -q '\"configVersion\":'\"$NEWVER\" \"$TMPCFG\" || { echo 'HMA configVersion 校验失败'; exit 3; }\n"
+                + "V=$(sed -n 's/.*\"configVersion\"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' \"$TMPCFG\" | head -n1)\n"
+                + "[ \"$V\" = \"$NEWVER\" ] || { echo 'HMA configVersion 校验失败'; exit 3; }\n"
+                + "FLAT=$(tr -d '\\n\\r' < \"$TMPCFG\")\n"
+                + "AL=$(printf '%s' \"$FLAT\" | grep -o '\"appList\":\\[[^]]*\\]' | tr -d '\\n' || true)\n"
+                + "SC=$(printf '%s' \"$FLAT\" | sed -n 's/.*\"scope\":{\\(.*\\)/\\1/p' | head -n1)\n"
                 + "MISS=0\n"
                 + "for p in " + pkgs + "; do\n"
-                + "  N=$(grep -Fo \"\\\"$p\\\"\" \"$TMPCFG\" 2>/dev/null | wc -l)\n"
-                + "  [ \"$N\" -ge 2 ] || { echo \"缺少：$p（出现 $N 次，需同时在 appList 与 scope）\"; MISS=$((MISS+1)); }\n"
+                + "  A=0; S=0\n"
+                + "  if printf '%s' \"$AL\" | grep -Fq \"\\\"$p\\\"\"; then A=1; fi\n"
+                + "  if printf '%s' \"$SC\" | grep -Fq \"\\\"$p\\\"\"; then S=1; fi\n"
+                + "  [ \"$A$S\" = 11 ] || { echo \"缺少：$p（appList=$A scope=$S）\"; MISS=$((MISS+1)); }\n"
                 + "done\n"
                 + "[ \"$MISS\" -eq 0 ] || { echo \"HMA 隐藏目标缺失 $MISS / " + total + "\"; exit 3; }\n"
                 + hmaDirScript()
@@ -1213,7 +1219,7 @@ final class HideManager {
     private static int configVersion(String json) {
         if (json == null) return 0;
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("\"configVersion\":\\s*([0-9]+)").matcher(json);
+                .compile("\"configVersion\"\\s*:\\s*([0-9]+)").matcher(json);
         if (!m.find()) return 0;
         try {
             return Integer.parseInt(m.group(1));
@@ -1474,6 +1480,8 @@ final class HideManager {
                 + "BEST=-1\n"
                 + "for d in /data/misc/hide_my_applist_*; do\n"
                 + "  [ -f \"$d/config.json\" ] || continue\n"
+                + "  grep -q '\"scope\":{' \"$d/config.json\" || continue\n"
+                + "  grep -q '\"appList\":[' \"$d/config.json\" || continue\n"
                 + "  V=$(sed -n 's/.*\"configVersion\"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' \"$d/config.json\" | head -n1)\n"
                 + "  [ -n \"$V\" ] || V=0\n"
                 + "  if [ \"$V\" -gt \"$BEST\" ]; then BEST=\"$V\"; DIR=\"$d\"; fi\n"
@@ -1702,8 +1710,11 @@ final class HideManager {
                 + "D=\"$DIR\"\n"
                 + "if [ -n \"$D\" ] && [ -f \"$D/config.json\" ]; then\n"
                 + "  HMC=0\n"
+                + "  J=$(tr -d '\\n\\r' < \"$D/config.json\")\n"
+                + "  SAL=$(printf '%s' \"$J\" | grep -o '\"appList\":\\[[^]]*\\]' | tr -d '\\n' || true)\n"
+                + "  SSC=$(printf '%s' \"$J\" | sed -n 's/.*\"scope\":{\\(.*\\)/\\1/p' | head -n1)\n"
                 + "  for p in " + DetectCatalog.packageListShell(ctx) + " " + DetectCatalog.hideManagerListShell() + "; do\n"
-                + "    grep -Fq \"\\\"$p\\\"\" \"$D/config.json\" && HMC=$((HMC+1))\n"
+                + "    if printf '%s' \"$SAL\" | grep -Fq \"\\\"$p\\\"\" && printf '%s' \"$SSC\" | grep -Fq \"\\\"$p\\\"\"; then HMC=$((HMC+1)); fi\n"
                 + "  done\n"
                 + "  echo \"$HMC\"\n"
                 + "else echo 0; fi\n"

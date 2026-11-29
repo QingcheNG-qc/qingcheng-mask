@@ -8,7 +8,7 @@ v1.0.22 已发布并补齐完整性、失败回滚与状态门禁修复，但真
 ## 当前状态（2026-11-29）
 
 1. `kpm/qc-hide/qc_hide.c` 已用本机 LLVM clang 编译成功，产物
-   `assets/patch/qc-hide.kpm`（19,936 字节，SHA-256 `572be18b…`）已入资产树。
+   `assets/patch/qc-hide.kpm`（20,200 字节，SHA-256 `6540a26f…`）已入资产树。
    源码若再改，必须重编并重算 SHA-256。
 2. `HideManager.applyKpm()` 已接一键链：解资产 → SHA 校验 → 查 KALLSYMS →
    写 FP/AP autoload → `libqckpmctl.so` 通过 supercall 回读 CTL0 status。
@@ -38,10 +38,10 @@ assets/patch/qc-hide.kpm         # 编译产物，不是源码
 
 - `$requiredPatchAssets` 加 `'patch/qc-hide.kpm'`
 - `$expectedAssetHashes` 加
-  `'patch/qc-hide.kpm' = '572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13'`
+  `'patch/qc-hide.kpm' = '6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f'`
   （2026-11-29 修 getdents64 arg1/arg2 + compat 号 217 + statx TOCTOU +
   copy_to_user 返回值，并加私有 slot / UID 原子发布 / filter_err / 失败回滚 /
-  4.x-only mountinfo 后本机 clang 实测产物，19,936 字节；真机验证后若重编必须重算）
+  4.x-only mountinfo 后本机 clang 实测产物，20,200 字节；真机验证后若重编必须重算）
   **旧产物 `38cda22b…` / `3952048c…` / `935ef058…` / `d5aa6e6f…` 均已作废**，
   `38cda22b…` 的 getdents64 过滤完全失效、`d5aa6e6f…` 的 compat 挂错 syscall 号，
   禁止发布。

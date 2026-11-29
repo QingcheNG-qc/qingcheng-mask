@@ -102,7 +102,7 @@ $expectedAssetHashes = @{
     'patch/util_functions.sh' = 'ae21852953498bd4da0367281a78cb3598a4e6c5370a8f6e411c405ec411ba55'
     'patch/kpimg' = '7a7aa4b930d1a9d684cbb426a3999f75cb2e2cead26673dcbbc5f70871f01141'
     'patch/kpimg.version' = '6f526d896102934f3e682b8f1f8713a8544dc2427b723981bdafcf524ed877d6'
-    'patch/qc-hide.kpm' = '572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13'
+    'patch/qc-hide.kpm' = '6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f'
     'patch/qc_props.sh' = '67f72af158bbef1493fb85e41f971ce0ab757a1b328461e1232cdb039644f843'
     'fonts/OFL.txt' = '538078469839b4a2e7ad22bef4ebe41681a4e53749bb2a072144024f1d6d703d'
     'fonts/qc_cute.ttf' = '812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d'
@@ -123,7 +123,7 @@ foreach ($rel in $expectedAssetHashes.Keys) {
     if ($actual -ne $expectedAssetHashes[$rel]) { throw "asset hash mismatch: $rel" }
 }
 $hideSrc = Get-Content "$root\src\com\qingcheng\mask\HideManager.java" -Encoding UTF8 -Raw
-if ($hideSrc -notmatch '572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13') {
+if ($hideSrc -notmatch '6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f') {
     throw 'HideManager.KPM_SHA256 must match the pinned qc-hide.kpm asset hash'
 }
 
@@ -148,9 +148,9 @@ if ($ctlSrc -notmatch 'detect_version' -or $ctlSrc -notmatch 'QC_KP_VERSION_FALL
 # Bind each native source revision to the exact binary shipped in this build. A changed source
 # with an unchanged asset (or vice versa) must fail here, not silently ship a stale KPM/.so.
 $hideSourceHash = (Get-FileHash -Algorithm SHA256 (Join-Path $root 'kpm\qc-hide\qc_hide.c')).Hash.ToLowerInvariant()
-if ($hideSourceHash -ne 'c13c5e895a8c1f1e1a94116c43b6c532e361b01f10aec378a35bde564e074d9b' -or
+if ($hideSourceHash -ne '9e57a002c12f7f0b30f47b26bf3e8f8abda2689b942d465b3405c677a6362920' -or
     $expectedAssetHashes['patch/qc-hide.kpm'] -ne
-    '572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13') {
+    '6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f') {
     throw 'qc_hide.c source hash / qc-hide.kpm binary hash pair is stale; rebuild both together'
 }
 $ctlSourceHash = (Get-FileHash -Algorithm SHA256 (Join-Path $root 'tools\qckpmctl\qc_kpmctl.c')).Hash.ToLowerInvariant()
@@ -373,7 +373,7 @@ if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unex
 
 # The published Release body must carry this exact digest. Rebuilding with changed sources must
 # update this guard, README.md, DELIVERY.md and the Release body together before publishing.
-$expectedApkHash = 'b57642b493560de48e38d43a411ca30e489b1bc48fb25587c297884dea02041b'
+$expectedApkHash = '1a9f2786d16856638085ef883361c293f51037bf5c8cc4318c91a5e91bd37587'
 $actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
 if ($actualApkHash -ne $expectedApkHash) {
     throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"

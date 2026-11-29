@@ -449,7 +449,7 @@ final class MaskPage implements MainActivity.Page {
         card.addView(AppUi.text(a,
                 "分区：" + lastPatch.part + "\n内核：" + lastPatch.kernel
                         + "\n文件：" + lastPatch.output.getAbsolutePath()
-                        + "\nSHA-256：" + PatchEngine.sha256(lastPatch.output),
+                        + "\nSHA-256: " + PatchEngine.sha256(lastPatch.output),
                 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));

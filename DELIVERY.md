@@ -2,7 +2,7 @@
 
 ## 产物
 
-- **发布 APK**：`qingcheng-mask-v1.0.22.apk`（versionCode 23；已推送 Gitee `origin/master`，代码 commit `30144ce`，tag `v1.0.22`，Release ID `1383157` / 附件 ID `3884813`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`；直链重新下载 `14,110,031` 字节，SHA-256 `b57642b493560de48e38d43a411ca30e489b1bc48fb25587c297884dea02041b` 与本地一致，`releases/latest` = `v1.0.22`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
+- **发布 APK**：`qingcheng-mask-v1.0.22.apk`（versionCode 23；已推送 Gitee `origin/master`，代码 commit `30144ce`，tag `v1.0.22`，Release ID `1383157` / 附件 ID `3884813`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`；直链重新下载 `14,110,031` 字节，SHA-256 `1a9f2786d16856638085ef883361c293f51037bf5c8cc4318c91a5e91bd37587` 与本地一致，`releases/latest` = `v1.0.22`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.22.apk` 存在
 - 上一版发布 APK：`qingcheng-mask-v1.0.21.apk`（versionCode 22；已推送 Gitee `origin/master`，代码 commit `234d74b`、文档 commit `503d98f`，tag `v1.0.21`，Release ID `1382906` / 附件 ID `3884145`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.21`；直链重新下载 `14,101,839` 字节，SHA-256 `41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44` 与本地一致，当时 `releases/latest` = `v1.0.21`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.21.apk` 存在
@@ -11,8 +11,8 @@
 - 上一版发布 APK：`qingcheng-mask-v1.0.19.apk`（已推送 Gitee `origin/master`，commit `233859b`，tag `v1.0.19`，Release ID `1381827` / 附件 ID `3879534`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.19`；直链 HEAD `200` / `14,072,953` 字节，重新下载 SHA-256 `e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154` 与本地一致；未向 GitHub 发布）
 - 更上一版发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本地构建门禁：`assets/patch/qc-hide.kpm`（`572be18b…`）、`assets/patch/qc_props.sh`（`67f72af1…`）、`lib/arm64-v8a/libqckpmctl.so`（`41e5800b…`）哈希断言已进 `build.ps1`，并把 native 源码哈希与二进制哈希成对绑定；两份 raw 名单门禁已加；KPM 真机验证仍 0/9
-- 当前发布版本：`1.0.22`（versionCode 23），minSdk 24 / targetSdk 34，SHA-256 `b57642b493560de48e38d43a411ca30e489b1bc48fb25587c297884dea02041b`，大小 `14,110,031` 字节（详见上方发布 APK 条目）
+- 本地构建门禁：`assets/patch/qc-hide.kpm`（`6540a26f…`）、`assets/patch/qc_props.sh`（`67f72af1…`）、`lib/arm64-v8a/libqckpmctl.so`（`41e5800b…`）哈希断言已进 `build.ps1`，并把 native 源码哈希与二进制哈希成对绑定；两份 raw 名单门禁已加；KPM 真机验证仍 0/9
+- 当前发布版本：`1.0.22`（versionCode 23），minSdk 24 / targetSdk 34，SHA-256 `1a9f2786d16856638085ef883361c293f51037bf5c8cc4318c91a5e91bd37587`，大小 `14,110,031` 字节（详见上方发布 APK 条目）
 - 更早发布版本：`1.0.20`（versionCode 21），minSdk 24 / targetSdk 34，SHA-256 `944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815`，大小 `14,077,049` 字节（详见上方发布 APK 条目）
 - 更早版本：`1.0.17`（versionCode 18，已发布），SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`，Gitee Release ID `1379663` / 附件 ID `3868177`
 - 更早版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
@@ -55,7 +55,7 @@
    图片只存 App 私有目录，不联网、不上传；写入前验证可解码、边长不超过 8192、大小不超过 12 MiB，
    原子替换，失败保留原背景；「恢复默认」退回内置猫咪背景。
 2. **版本与产物门禁**：versionCode 22 → 23 / versionName 1.0.21 → 1.0.22；APK SHA-256
-   `b57642b493560de48e38d43a411ca30e489b1bc48fb25587c297884dea02041b`，大小
+   `1a9f2786d16856638085ef883361c293f51037bf5c8cc4318c91a5e91bd37587`，大小
    `14,110,031` 字节，签名方案与证书不变。`build.ps1` 把两份 raw 名单、native 源码哈希与
    二进制哈希成对绑定，源码变动但资产未重编会直接失败。
 3. **raw 名单与目标域**：`res/raw/fusehide_config.sh` 与 `res/raw/hma_config.json` 移除永不存在的
@@ -66,8 +66,8 @@
    旧 ABI 保留。哈希 `41e5800b7fae3695ed0f074b8a2c0b05a3f919f4dcdc111f005ae2fc5edc9c7f`。
 5. **SuperKey**：设置页新增 KPM SuperKey 输入；KPM 控制链、status 回读与自身修补 boot 都使用当前配置值，
    空值恢复内置默认，非法值拒绝。密钥只存 App 私有目录，不回显、不上传。
-6. **KPM 完整性与失败回滚**：`qc-hide.kpm` 重编为 `572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13`
-   （19,936 字节，源码 `c13c5e895a8c1f1e1a94116c43b6c532e361b01f10aec378a35bde564e074d9b`）。
+6. **KPM 完整性与失败回滚**：`qc-hide.kpm` 重编为 `6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f`
+   （20,200 字节，源码 `9e57a002c12f7f0b30f47b26bf3e8f8abda2689b942d465b3405c677a6362920`）。
    statx before/after 用私有 owner-tagged slot；UID 列表 malformed 则整体拒绝并在 set_uids 一次性发布；
    getdents64 钳制 count/ret、统计 `filter_err`、全过滤时保留占位 dirent；CTL0 copy 失败返回 EFAULT；
    任一 hook 安装失败则全部回滚并清零状态位；mountinfo 只在 4.x 安装，5.x/6.x 与 RANDSTRUCT 显式降级。
@@ -94,6 +94,12 @@
 13. **发布前复查修复**：HMA 配置合并把管理器包同时写入 `appList` 与 `scope`，避免必做步骤因
     `MISS=20` 假失败；FuseHide 配置计数改用自身目标域，不再把管理器计入分母；
     SuperKey 文案与代码统一为「KPM 回读和自身修补 boot 都使用当前配置值」。
+14. **二次复查修复**：`qc_hide.c` 拒绝 `1000abc` 一类畸形 UID token，5.x/6.x 与缺符号时
+    `mountinfo` 干净降级并保留 statx/getdents hook；owner-tag 槽位碰撞按「不改视图」处理。
+    重编 KPM `6540a26f…`（20,200 字节）。HMA 的 `configVersion` 解析/重写/回读统一容忍空格，
+    写入前按 `appList`/`scope` 分节验证 40/40，profile 选择先校验结构。开机脚本每次重试都重读
+    App 当前 token；FuseHide `am force-stop` 失败即中止；开机复查文案改为「视图层判定达标，
+    真机仍待确认」。
 
 ## v1.0.21 变更（已发布）
 

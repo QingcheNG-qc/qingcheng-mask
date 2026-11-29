@@ -91,8 +91,8 @@ Get-FileHash -Algorithm SHA256 qc-hide.kpm
 
 ```text
 文件:     qc-hide.kpm
-大小:     19,936 字节
-SHA-256:  572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13
+大小:     20,200 字节
+SHA-256:  6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f
 ELF:      elf64-littleaarch64, Type=Relocatable, Machine=EM_AARCH64 (0xB7)
 Sections: .kpm.info / .kpm.init / .kpm.ctl0 / .kpm.exit 全部存在
 元数据:   name=qc-hide, version=0.1.0, license=GPL v2, author=qingcheng
@@ -182,9 +182,11 @@ Load 立即生效但重启丢失，不能替代 Embed。
 走通 A 或 B 且 `statx/getdents/mountinfo` 三层自洽实测通过，
 4 系 D 维度可到 7.5~8；AVC 维度需另加 `selinux_hook`。
 **只是把 .kpm 文件放进去而没有回读 status，不算支持**。
-已知降级点：一批 `getdents64` 全部被过滤时返回 0 字节，用户态 `readdir()`
-会当成目录结束，后续批次里的可见项不再枚举；after-hook 无法安全补齐，
-需在真机验证时一并记录。真 TEE Key Attestation 仍不可伪造，F 维度保持 7。
+已知降级点：一批 `getdents64` 全部被过滤时现在会保留一个占位 dirent 并累计
+`filter_err`，避免用户态 `readdir()` 把 0 字节误判为目录结束；占位项不含真实包名，
+仍需在真机验证时记录过滤批次与 `filter_err` 计数。5.x/6.x 与 RANDSTRUCT 环境下
+`mountinfo` 视图融合显式降级（`mountinfo=0`），statx/getdents hook 保持安装。
+真 TEE Key Attestation 仍不可伪造，F 维度保持 7。
 
 ## 第三方补充模块
 

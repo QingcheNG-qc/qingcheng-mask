@@ -70,8 +70,9 @@ extern unsigned int kver;
 
 /* fargs->local is SHARED by every hook in the chain (KernelPatch inline-hook.md
  * 87-92) and there is no chain priority. Use private slots passed via udata,
- * indexed by the current task and protected by preemption disable, so another
- * KPM on the same statx chain cannot overwrite our before/after handoff. */
+ * indexed by the current task and tagged with `current`; a slot held by another
+ * task is skipped so a collision degrades to "no view change" instead of applying
+ * the wrong task's path. Neither hook takes a lock. */
 #define QC_PATH_CAP 56
 #define QC_SLOT_NR 32
 #define QC_SLOT_MASK (QC_SLOT_NR - 1)
@@ -160,6 +161,11 @@ static int parse_uid_args_to(const char *args, uid_t *out, int *cnt, int *ovf)
             v = v * 10UL + digit;
             p++;
             any = 1;
+        }
+        if (*p && *p != ',' && *p != ' ' && *p != '\t' && *p != ';') {
+            /* "1000abc" must never be accepted as UID 1000: reject the whole update. */
+            while (*p && *p != ',' && *p != ' ' && *p != '\t' && *p != ';') p++;
+            return -1;
         }
         if (bad || v > (unsigned long)(uid_t)-1) {
             *ovf = 1; /* a wrapped token could alias UID 0; never install it */
@@ -464,13 +470,17 @@ static int install_mountinfo(int major)
      * show_mountinfo signature and RANDSTRUCT can move fields; fail closed instead of
      * reporting a green mountinfo bit from a wrong d_path(). */
     if (major > 4) {
-        pr_warn("qc-hide: mountinfo view fusion is 4.x-only (running %d.x); skipped\n", major);
-        return -1;
+        pr_warn("qc-hide: mountinfo view fusion is 4.x-only (running %d.x); "
+                "skipped, statx/getdents hooks stay installed\n", major);
+        return 0; /* clean degradation, not a hook failure */
     }
     addr = (void *)kallsyms_lookup_name("show_mountinfo");
     if (!addr || !qc_d_path) {
-        pr_warn("qc-hide: show_mountinfo/d_path missing; mountinfo filtering unavailable\n");
-        return -1;
+        /* RANDSTRUCT or a different show_mountinfo signature: do not install a
+         * wrong d_path() hook. Report mountinfo=0 but keep the other hooks. */
+        pr_warn("qc-hide: show_mountinfo/d_path missing; mountinfo filtering unavailable, "
+                "other hooks stay installed\n");
+        return 0;
     }
     if (hook_wrap2(addr, before_show_mountinfo, NULL, NULL) == HOOK_NO_ERR) {
         qc_mountinfo_addr = addr; /* cache: exit must never re-resolve NULL */

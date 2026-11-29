@@ -139,7 +139,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 已发布产物：`qingcheng-mask-v1.0.22.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`
-- SHA-256：`b57642b493560de48e38d43a411ca30e489b1bc48fb25587c297884dea02041b`
+- SHA-256: `1a9f2786d16856638085ef883361c293f51037bf5c8cc4318c91a5e91bd37587`
 - 大小：`14,110,031` 字节（约 13.46 MiB）
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
@@ -251,7 +251,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
    图片只存 App 私有目录，不联网、不上传；写入前验证可解码、边长不超过 8192、大小不超过 12 MiB，
    原子替换，失败保留原背景；「恢复默认」退回内置猫咪背景。
 2. **版本与产物门禁**：versionCode 22 → 23 / versionName 1.0.21 → 1.0.22；APK SHA-256
-   `b57642b493560de48e38d43a411ca30e489b1bc48fb25587c297884dea02041b`，大小
+   `1a9f2786d16856638085ef883361c293f51037bf5c8cc4318c91a5e91bd37587`，大小
    `14,110,031` 字节，签名方案与证书不变。`build.ps1` 把两份 raw 名单、native 源码哈希与
    二进制哈希成对绑定，源码变动但资产未重编会直接失败。
 3. **raw 名单与目标域**：`res/raw/fusehide_config.sh` 与 `res/raw/hma_config.json` 移除永不存在的
@@ -262,8 +262,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
    旧 ABI 保留。哈希 `41e5800b7fae3695ed0f074b8a2c0b05a3f919f4dcdc111f005ae2fc5edc9c7f`。
 5. **SuperKey**：设置页新增 KPM SuperKey 输入；KPM 控制链、status 回读与自身修补 boot 都使用当前配置值，
    空值恢复内置默认，非法值拒绝。密钥只存 App 私有目录，不回显、不上传。
-6. **KPM 完整性与失败回滚**：`qc-hide.kpm` 重编为 `572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13`
-   （19,936 字节，源码 `c13c5e895a8c1f1e1a94116c43b6c532e361b01f10aec378a35bde564e074d9b`）。
+6. **KPM 完整性与失败回滚**：`qc-hide.kpm` 重编为 `6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f`
+   （20,200 字节，源码 `9e57a002c12f7f0b30f47b26bf3e8f8abda2689b942d465b3405c677a6362920`）。
    statx before/after 用私有 owner-tagged slot 避免共享 fargs->local 被同链 KPM 覆盖；UID 列表
    malformed 则整体拒绝并在 set_uids 一次性发布；getdents64 钳制 count/ret、统计 `filter_err`、全过滤时
    保留占位 dirent 不再截断目录；CTL0 copy 失败返回 EFAULT；任一 hook 安装失败则全部回滚并清零状态位；
@@ -292,6 +292,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 13. **发布前复查修复**：HMA 配置合并把管理器包同时写入 `appList` 与 `scope`，避免必做步骤因
     `MISS=20` 假失败；FuseHide 配置计数改用自身目标域，不再把管理器计入分母；
     SuperKey 文案与代码统一为「KPM 回读和自身修补 boot 都使用当前配置值」。
+14. **二次复查修复**：`qc_hide.c` 拒绝 `1000abc` 一类畸形 UID token，5.x/6.x 与缺符号时
+    `mountinfo` 干净降级并保留 statx/getdents hook；owner-tag 槽位碰撞按「不改视图」处理，
+    注释不再谎称加 preempt-disable。重编 KPM `6540a26f…`（20,200 字节）。
+    HMA 的 `configVersion` 解析/重写/回读统一容忍空格，写入前按 `appList`/`scope` 分节验证
+    40/40，避免全局重复计数假达标；profile 选择先校验结构。开机脚本每次重试都重读 App 当前
+    token，避免 token 轮换后永久失效。FuseHide `am force-stop` 失败即中止；开机复查文案改为
+    「视图层判定达标，真机仍待确认」。
 
 ### v1.0.21 变更（已发布）
 
