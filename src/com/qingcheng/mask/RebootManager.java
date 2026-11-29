@@ -178,20 +178,22 @@ final class RebootManager {
         // from an earlier fallback command. A timeout is genuinely ambiguous, never a definite
         // failure — checking broad error text first would auto-run a second reboot.
         if (out.startsWith("TIMEOUT")) return REBOOT_UNCERTAIN;
-        if (hasRebootError(out)) return REBOOT_FAILED;
-        if (!out.contains(REBOOT_SENT)) return REBOOT_FAILED;
-        if (out.contains(REBOOT_DONE)) {
-            // A shell that exits 0 after issuing the reboot (svc/userspace/recovery/
-            // download/EDL, or ksud soft-reboot) is delivered, not failed. Only a
-            // ksud soft-reboot that explicitly says it skipped needs the fallback.
-            String rc = exitCode(out);
-            if (!"0".equals(rc)) return REBOOT_FAILED;
-            if (ksudSoftCommand(cmd)) {
-                return cleanOutput(out).toLowerCase(Locale.ROOT).contains("skip soft_reboot")
-                        ? REBOOT_FAILED : REBOOT_DELIVERED;
+        boolean sent = out.contains(REBOOT_SENT);
+        boolean done = out.contains(REBOOT_DONE);
+        String rc = done ? exitCode(out) : "";
+        // A successful `svc ... || reboot` fallback often prints "Error: ... not found" from the
+        // failed first command. When the done marker and rc=0 prove delivery, treat that text as
+        // diagnostics only; never fail (and never re-issue a reboot) on it.
+        if (sent && done && "0".equals(rc)) {
+            if (ksudSoftCommand(cmd)
+                    && cleanOutput(out).toLowerCase(Locale.ROOT).contains("skip soft_reboot")) {
+                return REBOOT_FAILED;
             }
             return REBOOT_DELIVERED;
         }
+        if (hasRebootError(out)) return REBOOT_FAILED;
+        if (!sent) return REBOOT_FAILED;
+        if (done) return REBOOT_FAILED; // done marker present but non-zero rc
         return REBOOT_DELIVERED;
     }
 

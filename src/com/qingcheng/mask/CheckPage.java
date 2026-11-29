@@ -418,7 +418,8 @@ final class CheckPage implements MainActivity.Page {
             out.add(new Item("内核伪装", level(hs.fpSpoof, hs.fpSpoofEffective), hs.fpSpoofDetail));
             // Never render a green verdict from a single lucky feature while others are still
             // written-but-unverified. Every configured feature needs detection-view evidence.
-            out.add(new Item("检测视角对比", HideManager.allEffective(hs) ? OK : WARN,
+            out.add(new Item("检测视角对比",
+                    hs.effectReadable && HideManager.allEffective(hs) ? OK : WARN,
                     hs.effectDetail));
             // Two keystore2 hooks running together is a hard conflict, not a yellow note. Put the
             // reason in front of every affected row so the user cannot read a stale green.
@@ -494,12 +495,10 @@ final class CheckPage implements MainActivity.Page {
                 + "会与「工作中」要求的「无已知管理器」冲突，状态可能停在寄生/LKM；"
                 + "KMI 不匹配回退 Boot 注入（日志标明回退）；zygote / read fault / isolated baseline /"
                 + " Play Integrity 两代都不解决。\n"
-                + "口径：本项目改善的是 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），"
+                + "口径：本项目改善 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），"
                 + "不保证通过任何具体游戏反作弊。\n"
-                + "腾讯 ACE、FairGuard/NProtect、Maple 的主要判据包含大量运行时完整性、反注入、"
-                + "硬件证明、服务端行为内容，本项目不覆盖。\n"
-                + "PC 端 Vanguard / EAC / BattlEye 属于 Windows 内核/固件/硬件信任链体系，"
-                + "本项目完全不适用。\n");
+                + "腾讯 ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖。\n"
+                + "PC 端 Vanguard / EAC / BattlEye 完全不适用。\n");
         return sb.toString();
     }
 

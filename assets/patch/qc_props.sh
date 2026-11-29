@@ -32,6 +32,7 @@ stock_value() {
   grep -h "^$1=" $STOCK_SOURCES 2>/dev/null | tail -n 1 | cut -d= -f2-
 }
 
+FAIL=0
 for p in persist.logd.size persist.logd.size.main persist.logd.size.system \
          persist.logd.size.crash persist.logd.size.kernel \
          dalvik.vm.dex2oat-flags \
@@ -47,6 +48,7 @@ for p in persist.logd.size persist.logd.size.main persist.logd.size.system \
     echo "$p: 已恢复出厂值"
   else
     echo "$p: resetprop 失败，保留原值"
+    FAIL=1
   fi
 done
 
@@ -64,5 +66,9 @@ else
   echo 'ro.magisk.version: 不存在'
 fi
 
+if [ "$FAIL" -ne 0 ]; then
+  echo '属性卫生存在写入失败，不能算达标；未修改 ro.boot.* 启动证明属性'
+  exit 1
+fi
 echo '属性卫生完成；未修改 ro.boot.* 启动证明属性，未清理属性区空洞'
 exit 0

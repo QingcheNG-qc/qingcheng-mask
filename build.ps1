@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.21.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.22.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.21.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.22.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,22 +34,22 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="22"') {
-    throw 'AndroidManifest.xml versionCode must be 22 for this release'
+if ($manifest -notmatch 'android:versionCode="23"') {
+    throw 'AndroidManifest.xml versionCode must be 23 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.21"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.21 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.22"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.22 for this release'
 }
-if ($Out -ne 'qingcheng-mask-v1.0.21.apk') {
-    throw 'output APK name must be exactly qingcheng-mask-v1.0.21.apk for this release'
+if ($Out -ne 'qingcheng-mask-v1.0.22.apk') {
+    throw 'output APK name must be exactly qingcheng-mask-v1.0.22.apk for this release'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Encoding UTF8 -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.21"') {
-    throw 'UpdateManager.VERSION must be 1.0.21'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.22"') {
+    throw 'UpdateManager.VERSION must be 1.0.22'
 }
 $settingsSrc = Get-Content "$root\src\com\qingcheng\mask\SettingsPage.java" -Encoding UTF8 -Raw
-if ($settingsSrc -notmatch 'versionCode 22') {
-    throw 'SettingsPage about text must say versionCode 22'
+if ($settingsSrc -notmatch 'versionCode 23') {
+    throw 'SettingsPage about text must say versionCode 23'
 }
 if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
     throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'
@@ -97,13 +97,13 @@ foreach ($r in $requiredPatchAssets) {
 $expectedAssetHashes = @{
     'notice.txt' = '4a81cca21e5f40ba53e05ca037b69c15ce7bea8e915e237d9de0f31d53fc44c6'
     'patch/boot_extract.sh' = 'e2d58f11af1d3820f97272621e675551662ac45cfb0f8074f5161da6e4bc95c7'
-    'patch/boot_patch.sh' = 'f9c57f725d1cebaffcd083945bb8f58456e4788d3604ea81b6c3843c7565c7a6'
-    'patch/boot_unpatch.sh' = 'b1a2d695df3468ba9a4e92a6713a97cd5f94eb99a3b73635db463de549d5f971'
-    'patch/util_functions.sh' = '92eef02d5494b0131b2c18836640db8ecc60c2de8a288d9c639247e2c47f0cdd'
+    'patch/boot_patch.sh' = '325ed49e45bf3f39a5777a0029514f565f039039b2286e9d8c9d7cd838bd5164'
+    'patch/boot_unpatch.sh' = 'b4933e6cafb768290c64ba528c858c1fa2680ca3dffc96137e52bae61b5f74be'
+    'patch/util_functions.sh' = 'ae21852953498bd4da0367281a78cb3598a4e6c5370a8f6e411c405ec411ba55'
     'patch/kpimg' = '7a7aa4b930d1a9d684cbb426a3999f75cb2e2cead26673dcbbc5f70871f01141'
     'patch/kpimg.version' = '6f526d896102934f3e682b8f1f8713a8544dc2427b723981bdafcf524ed877d6'
-    'patch/qc-hide.kpm' = '45515d8225759a71798bf45c8f118be3aca3a3c99992c8f9e230fd7724d36319'
-    'patch/qc_props.sh' = '5d0695d04ecd76547ecd4aa951a5ebcc499b8005831d4dd549b9a795d7ee3f1f'
+    'patch/qc-hide.kpm' = '572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13'
+    'patch/qc_props.sh' = '67f72af158bbef1493fb85e41f971ce0ab757a1b328461e1232cdb039644f843'
     'fonts/OFL.txt' = '538078469839b4a2e7ad22bef4ebe41681a4e53749bb2a072144024f1d6d703d'
     'fonts/qc_cute.ttf' = '812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d'
     'fonts/OFL-tsundere.txt' = 'd7bdb1cee215b689e23c2f95672a6084c790542170648267a55114103d756a08'
@@ -123,8 +123,39 @@ foreach ($rel in $expectedAssetHashes.Keys) {
     if ($actual -ne $expectedAssetHashes[$rel]) { throw "asset hash mismatch: $rel" }
 }
 $hideSrc = Get-Content "$root\src\com\qingcheng\mask\HideManager.java" -Encoding UTF8 -Raw
-if ($hideSrc -notmatch '45515d8225759a71798bf45c8f118be3aca3a3c99992c8f9e230fd7724d36319') {
+if ($hideSrc -notmatch '572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13') {
     throw 'HideManager.KPM_SHA256 must match the pinned qc-hide.kpm asset hash'
+}
+
+# The shipped raw configs must use the same target domain as DetectCatalog.APPS.
+$fuseRaw = Get-Content "$root\res\raw\fusehide_config.sh" -Encoding UTF8 -Raw
+$hmaRaw = Get-Content "$root\res\raw\hma_config.json" -Encoding UTF8 -Raw
+foreach ($raw in @(@('fusehide_config.sh', $fuseRaw), @('hma_config.json', $hmaRaw))) {
+    if ($raw[1] -match 'com\.byxiaorun\.detector') {
+        throw "$($raw[0]) still carries the retired byxiaorun detector"
+    }
+    if ($raw[1] -notmatch 'io\.github\.vvb2060\.keyattestation') {
+        throw "$($raw[0]) is missing the Key Attestation target"
+    }
+}
+if ($fuseRaw -notmatch 'QC_EXTRA_PKGS') {
+    throw 'fusehide_config.sh must accept runtime-injected game/custom targets'
+}
+$ctlSrc = Get-Content "$root\tools\qckpmctl\qc_kpmctl.c" -Encoding UTF8 -Raw
+if ($ctlSrc -notmatch 'detect_version' -or $ctlSrc -notmatch 'QC_KP_VERSION_FALLBACK') {
+    throw 'qc_kpmctl.c must probe the KernelPatch wire version instead of pinning one release'
+}
+# Bind each native source revision to the exact binary shipped in this build. A changed source
+# with an unchanged asset (or vice versa) must fail here, not silently ship a stale KPM/.so.
+$hideSourceHash = (Get-FileHash -Algorithm SHA256 (Join-Path $root 'kpm\qc-hide\qc_hide.c')).Hash.ToLowerInvariant()
+if ($hideSourceHash -ne 'c13c5e895a8c1f1e1a94116c43b6c532e361b01f10aec378a35bde564e074d9b' -or
+    $expectedAssetHashes['patch/qc-hide.kpm'] -ne
+    '572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13') {
+    throw 'qc_hide.c source hash / qc-hide.kpm binary hash pair is stale; rebuild both together'
+}
+$ctlSourceHash = (Get-FileHash -Algorithm SHA256 (Join-Path $root 'tools\qckpmctl\qc_kpmctl.c')).Hash.ToLowerInvariant()
+if ($ctlSourceHash -ne '4e3307e1f038c745de7c11134ca140ac48151a1702fd95baca7bc091fc9489b3') {
+    throw 'qc_kpmctl.c source hash changed; rebuild libqckpmctl.so and update the pair'
 }
 $bgRel = 'res/drawable-nodpi/mask_page_bg.jpg'
 $bgHash = 'ee7500e897387645160686b64f18f318b2073ccf2e0d82dd9d7106b45d3835a6'
@@ -147,7 +178,7 @@ if ((Get-FileHash -Algorithm SHA256 $ksud).Hash.ToLowerInvariant() -ne
 $qckpmctl = Join-Path $root 'lib\arm64-v8a\libqckpmctl.so'
 if (-not (Test-Path $qckpmctl)) { throw 'missing lib/arm64-v8a/libqckpmctl.so' }
 if ((Get-FileHash -Algorithm SHA256 $qckpmctl).Hash.ToLowerInvariant() -ne
-    'c98514c88694b2682150c07f61c8c851921db32720f305784816daf82670c52b') {
+    '41e5800b7fae3695ed0f074b8a2c0b05a3f919f4dcdc111f005ae2fc5edc9c7f') {
     throw 'libqckpmctl.so must be the checked-in static PIE supercall client'
 }
 $managerHash = 'fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2'
@@ -342,7 +373,7 @@ if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unex
 
 # The published Release body must carry this exact digest. Rebuilding with changed sources must
 # update this guard, README.md, DELIVERY.md and the Release body together before publishing.
-$expectedApkHash = '41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44'
+$expectedApkHash = '5cdf70df3456ff65020848655f0b180afce278bffb940f0a5672052b91ac400f'
 $actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
 if ($actualApkHash -ne $expectedApkHash) {
     throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"

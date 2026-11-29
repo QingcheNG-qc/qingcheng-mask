@@ -61,7 +61,11 @@ fi
 
 if [  $(./kptools -i kernel -l | grep patched=false) ]; then
 	echo "- Backing boot.img "
-  cp "$BOOTIMAGE" "ori.img" >/dev/null 2>&1
+  cp "$BOOTIMAGE" "ori.img" >/dev/null 2>&1 || { >&2 echo "- Backup failed, refusing to patch"; exit 1; }
+  # Bind the backup to THIS image and active slot so boot_unpatch.sh cannot flash a stale
+  # ori.img from another slot into the current boot partition.
+  command -v sha256sum >/dev/null 2>&1 && sha256sum ori.img > ori.img.sha256 2>/dev/null || true
+  getprop ro.boot.slot_suffix 2>/dev/null > ori.img.slot || true
 fi
 
 mv kernel kernel.ori
@@ -97,8 +101,9 @@ if [ $repack_rc -ne 0 ]; then
 fi
 
 if [ "$FLASH_TO_DEVICE" = "true" ]; then
-  # flash
-  if [ -b "$BOOTIMAGE" ] || [ -c "$BOOTIMAGE" ] && [ -f "new-boot.img" ]; then
+  # Group the device test: && binds tighter than ||, so the old form matched
+  # (block) || (char && patched output) and could flash without new-boot.img.
+  if { [ -b "$BOOTIMAGE" ] || [ -c "$BOOTIMAGE" ]; } && [ -f "new-boot.img" ]; then
     echo "- Flashing new boot image"
     flash_image new-boot.img "$BOOTIMAGE"
     flash_rc=$?
@@ -106,8 +111,10 @@ if [ "$FLASH_TO_DEVICE" = "true" ]; then
       >&2 echo "- Flash error: $flash_rc"
       exit $flash_rc
     fi
+  else
+    >&2 echo "- No flashable target or new-boot.img; refusing to claim a flash"
+    exit 1
   fi
-
   echo "- Successfully Flashed!"
 else
   echo "- Successfully Patched!"

@@ -8,11 +8,12 @@
  * `qc-hide` status readback instead of trusting opaque shell helpers.
  */
 #define QC_SUPERCALL_NR 45
-#define QC_KP_VERSION 0x0D09 /* 0.13.9, assets/patch/kpimg.version */
+#define QC_KP_VERSION_FALLBACK 0x0D09 /* 0.13.9, assets/patch/kpimg.version; probe below is authoritative */
 #define QC_KP_MAGIC16 0x1158
 #define QC_HELLO_MAGIC 0x11581158L
 
 #define SUPERCALL_HELLO 0x1000
+#define SUPERCALL_KERNELPATCH_VER 0x1008
 #define SUPERCALL_KPM_LOAD 0x1020
 #define SUPERCALL_KPM_UNLOAD 0x1021
 #define SUPERCALL_KPM_CONTROL 0x1022
@@ -88,9 +89,38 @@ static void outkv(const char *k, long v)
     out(k); outl(v); out("\n");
 }
 
+static long detected_version = QC_KP_VERSION_FALLBACK;
+
+static long encoded_for(long version, long cmd)
+{
+    return ((long)version << 32) | ((long)QC_KP_MAGIC16 << 16) | (cmd & 0xFFFF);
+}
+
 static long encoded(long cmd)
 {
-    return ((long)QC_KP_VERSION << 32) | ((long)QC_KP_MAGIC16 << 16) | (cmd & 0xFFFF);
+    return encoded_for(detected_version, cmd);
+}
+
+static long hello_for(const char *key, long version)
+{
+    return sys6(QC_SUPERCALL_NR, (long)key, encoded_for(version, SUPERCALL_HELLO),
+                0, 0, 0, 0);
+}
+
+/*
+ * KernelPatch's HELLO handler only masks cmd & 0xFFFF; it does NOT validate the
+ * version field, so brute-forcing versions with HELLO is both useless and noisy
+ * (14,784 kernel log lines on the legacy ABI). Identify the ABI with one HELLO,
+ * then ask the kernel for its real version via SUPERCALL_KERNELPATCH_VER.
+ * The fallback remains the wire header when the query is unsupported.
+ */
+static long detect_version(const char *key)
+{
+    long v = sys6(QC_SUPERCALL_NR, (long)key,
+                  encoded_for(QC_KP_VERSION_FALLBACK, SUPERCALL_KERNELPATCH_VER),
+                  0, 0, 0, 0);
+    if (v <= 0 || v > 0x00FFFFFFL) return 0;
+    return v;
 }
 
 /*
@@ -99,8 +129,11 @@ static long encoded(long cmd)
  */
 static int abi_new(const char *key)
 {
-    return sys6(QC_SUPERCALL_NR, (long)key, encoded(SUPERCALL_HELLO),
-                0, 0, 0, 0) == QC_HELLO_MAGIC;
+    long v;
+    if (hello_for(key, QC_KP_VERSION_FALLBACK) != QC_HELLO_MAGIC) return 0;
+    v = detect_version(key);
+    if (v) detected_version = v;
+    return 1;
 }
 
 static int abi_old(const char *key)
@@ -170,11 +203,12 @@ long qc_main(unsigned long argc, char **argv)
     modern = abi_new(key);
     if (!modern && !abi_old(key)) {
         out("err=no_kp\n");
-        outkv("hello_new", sys6(QC_SUPERCALL_NR, (long)key, encoded(SUPERCALL_HELLO), 0, 0, 0, 0));
+        outkv("hello_new", hello_for(key, detected_version));
         outkv("hello_old", sys6(QC_SUPERCALL_NR, SUPERCALL_HELLO, 0, 0, 0, 0, (long)key));
         return 3;
     }
     outkv("abi", modern ? 1 : 2);
+    outkv("kpver", detected_version);
 
     if (!ucmp(cmd, "hello")) {
         outkv("hello", call_supercall(modern, key, SUPERCALL_HELLO, 0, 0, 0, 0));

@@ -269,7 +269,9 @@ final class RootManager {
         int pathHints = (pathApatch ? 1 : 0) + (pathKsu ? 1 : 0) + (pathMagisk ? 1 : 0);
         int probes = (!apdVersion.isEmpty() ? 1 : 0) + (!ksudVersion.isEmpty() ? 1 : 0)
                 + (!magiskVersion.isEmpty() ? 1 : 0);
-        if (pathHints == 1) {
+        // A path hint alone is only a candidate. Without a live version probe it must not drive
+        // ownKernelRoot/MODE_WORKING: a leftover su binary can still sit in a ksu/apd-named path.
+        if (pathHints == 1 && probes >= 1) {
             info.apatchActive = pathApatch;
             info.ksuActive = pathKsu;
             info.magiskActive = pathMagisk;
@@ -285,7 +287,7 @@ final class RootManager {
         // Our patched image exposes ksud (5/6 系) or apd via kpimg (4 系); neither installs a
         // Manager app. Requiring one of the two version probes keeps a bare "su exists" from
         // being mislabeled as 工作中, while no longer depending on ksud alone.
-        info.ownKernelRoot = info.ksuActive || info.apatchActive;
+        info.ownKernelRoot = (info.ksuActive || info.apatchActive) && probes >= 1;
 
         // LKM evidence comes only from the same su session's working ksud. A stale file or a
         // manager app cannot turn a built-in GKI root into "LKM 模式".

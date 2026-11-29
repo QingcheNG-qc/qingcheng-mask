@@ -252,32 +252,54 @@ find_boot_image() {
 }
 
 flash_image() {
-  local CMD1
-  case "$1" in
-    *.gz) CMD1="gzip -d < '$1' 2>/dev/null";;
-    *)    CMD1="cat '$1'";;
+  local SRC="$1" DST="$2" rc=0 PAYLOAD="$1" tmp=''
+  [ -f "$SRC" ] || { >&2 echo "- flash_image: source missing: $SRC"; return 1; }
+
+  # /system/bin/sh has no pipefail: a pipeline returns the RIGHT side's status, so a broken
+  # gzip/cat could be masked by a successful dd. Decompress to a verified temp file first and
+  # stream from that. Also avoids eval + literal single quotes (injection if $1 contains a quote).
+  case "$SRC" in
+    *.gz)
+      if command -v mktemp >/dev/null 2>&1; then
+        PAYLOAD=$(mktemp "${TMPDIR:-/data/local/tmp}/qc_flash.XXXXXX" 2>/dev/null) || return 1
+      else
+        PAYLOAD="${TMPDIR:-/data/local/tmp}/qc_flash.$$"
+        rm -f "$PAYLOAD" 2>/dev/null
+        ( umask 077; set -C; : > "$PAYLOAD" ) || return 1
+      fi
+      tmp=1
+      if ! gzip -dc "$SRC" > "$PAYLOAD" 2>/dev/null; then
+        >&2 echo "- flash_image: decompress failed: $SRC"
+        rm -f "$PAYLOAD"
+        return 1
+      fi
+      ;;
   esac
-  local rc=0
-  if [ -b "$2" ]; then
-      local img_sz=$(stat -c '%s' "$1")
-      local blk_sz=$(blockdev --getsize64 "$2")
-      local blk_bs=$(blockdev --getbsz "$2")
-      [ "$img_sz" -gt "$blk_sz" ] && return 1
-      blockdev --setrw "$2"
-      local blk_ro=$(blockdev --getro "$2")
-      [ "$blk_ro" -eq 1 ] && return 2
-      eval "$CMD1" | dd of="$2" bs="$blk_bs" iflag=fullblock conv=notrunc,fsync 2>/dev/null || rc=$?
-      sync
-      return $rc
-  elif [ -c "$2" ]; then
-      flash_eraseall "$2" >&2 || return $?
-      eval "$CMD1" | nandwrite -p "$2" - >&2 || rc=$?
-      return $rc
+
+  if [ -b "$DST" ]; then
+      local img_sz blk_sz blk_bs blk_ro
+      img_sz=$(stat -c '%s' "$PAYLOAD")
+      blk_sz=$(blockdev --getsize64 "$DST")
+      blk_bs=$(blockdev --getbsz "$DST")
+      if [ "$img_sz" -gt "$blk_sz" ]; then rc=1
+      else
+        blockdev --setrw "$DST"
+        blk_ro=$(blockdev --getro "$DST")
+        if [ "$blk_ro" -eq 1 ]; then rc=2
+        else
+          dd if="$PAYLOAD" of="$DST" bs="$blk_bs" iflag=fullblock conv=notrunc,fsync 2>/dev/null || rc=$?
+          sync
+        fi
+      fi
+  elif [ -c "$DST" ]; then
+      flash_eraseall "$DST" >&2 || rc=$?
+      [ $rc -ne 0 ] || nandwrite -p "$DST" "$PAYLOAD" >&2 || rc=$?
   else
       echo "- Not block or char device, storing image"
-      eval "$CMD1" > "$2" 2>/dev/null || rc=$?
-      return $rc
+      cat "$PAYLOAD" > "$DST" 2>/dev/null || rc=$?
   fi
+  [ -n "$tmp" ] && rm -f "$PAYLOAD"
+  return $rc
 }
 
 setup_mntpoint() {
@@ -411,20 +433,25 @@ get_flags() {
 install_apatch() {
   cd $MAGISKBIN
 
-  # Source the boot patcher
+  # boot_patch.sh contract is <superkey> <bootimage> <flash_to_device> [kptools args...].
+  # Pass an explicit no-flash so this wrapper remains the only flasher.
   SOURCEDMODE=true
-  . ./boot_patch.sh "$BOOTIMAGE"
+  . ./boot_patch.sh "${SUPERKEY:-su}" "$BOOTIMAGE" false || return $?
   ui_print "- Flashing new boot image"
   flash_image new-boot.img "$BOOTIMAGE"
   case $? in
+    0) ;;
     1)
       abort "! Insufficient partition size"
       ;;
     2)
       abort "! $BOOTIMAGE is read only"
       ;;
+    *)
+      abort "! Flash failed with unknown code"
+      ;;
   esac
-  
+
   rm -f new-boot.img
 
   run_migrations

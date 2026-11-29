@@ -109,8 +109,10 @@ final class KsuGrantManager {
             StringBuilder cmd = new StringBuilder("BIN=").append(Shell.quote(bin)).append('\n');
             for (int i = start; i < end; i++) {
                 cmd.append("echo 'QC_APP|").append(out.get(i).pkg).append("'\n");
+                // tr removes newlines but does not append one; without the trailing echo the next
+                // QC_APP marker is glued onto this JSON line and every later app is skipped.
                 cmd.append("\"$BIN\" profile get '").append(out.get(i).pkg)
-                        .append("' 2>/dev/null | tr '\\n' ' '\n");
+                        .append("' 2>/dev/null | tr '\\n' ' '; echo\n");
             }
             Shell.Result r = Shell.run(cmd.toString(), 25000L);
             if (!r.ok() || r.out == null) continue;
@@ -252,7 +254,7 @@ final class KsuGrantManager {
             for (int i = start; i < end; i++) {
                 cmd.append("echo 'QC_APP|").append(targets.get(i)).append("'\n");
                 cmd.append("\"$BIN\" profile get '").append(targets.get(i))
-                        .append("' 2>/dev/null | tr '\\n' ' '\n");
+                        .append("' 2>/dev/null | tr '\\n' ' '; echo\n");
             }
             Shell.Result r = Shell.run(cmd.toString(), 25000L);
             if (r.out == null) continue;

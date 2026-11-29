@@ -91,16 +91,16 @@ Get-FileHash -Algorithm SHA256 qc-hide.kpm
 
 ```text
 文件:     qc-hide.kpm
-大小:     16,976 字节
-SHA-256:  45515d8225759a71798bf45c8f118be3aca3a3c99992c8f9e230fd7724d36319
+大小:     19,936 字节
+SHA-256:  572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13
 ELF:      elf64-littleaarch64, Type=Relocatable, Machine=EM_AARCH64 (0xB7)
 Sections: .kpm.info / .kpm.init / .kpm.ctl0 / .kpm.exit 全部存在
 元数据:   name=qc-hide, version=0.1.0, license=GPL v2, author=qingcheng
           description=per-UID statx/getdents64/mountinfo view fusion (4.x)
-变更:     修复 getdents64 参数 arg1/arg2（0-based）、compat hook 独立状态位、
-          AArch32 getdents64 号 217（旧 220 实为 madvise）、statx 路径改 before
-          hook 捕获消除 TOCTOU、compat_copy_to_user 返回值判断纠正、UID 解析
-          防 64 位环绕、d_name 上限 255、EFAULT 语义、RANDSTRUCT 降级标注
+变更:     上述修复 + statx before/after 改用私有 owner-tagged slot，避免共享 fargs->local
+           被链上其他 KPM 覆盖；UID 列表 malformed 整体拒绝并在 set_uids 一次性发布；
+           getdents64 钳制 count/ret、filter_err 计数、全过滤保留占位 dirent 不再截断目录；
+           CTL0 回读 filter_err、copy 失败 EFAULT、失败回滚清 hook 位、mountinfo 仅 4.x。
 注意:     以上仅为「结构正确 + 已知逻辑错误已修」，仍未真机回读，0/9 验证未完成
 ```
 

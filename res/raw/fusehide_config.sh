@@ -1,14 +1,14 @@
 #!/system/bin/sh
-# v14 一键配置模块环境：把 20 个检测应用加入 FuseHide 隐藏列表
+# v15 一键配置模块环境：20 个固定检测应用 + 倾城运行时注入的游戏/自定义目标
 # 基于 FuseHide 1.x 内部格式逆向：SharedPreferences 主配置 + device-protected 快照 + RELOAD 广播
 set -e
 
 PKG=io.github.xiaotong6666.fusehide
 MAIN=/data/user/0/$PKG/shared_prefs/hide_config.xml
 SNAP=/data/user_de/0/$PKG/shared_prefs/hide_config_snapshot.xml
-TMP=/data/local/tmp/qc_fuse_edit.$$
-TMP2=/data/local/tmp/qc_fuse_edit2.$$
-
+# /data/local/tmp is world-writable and $$ is predictable: a local app could pre-plant a
+# symlink and make this root script overwrite an arbitrary file. Keep temps inside the
+# already-installed app's private shared_prefs, with a kernel-random suffix, and refuse symlinks.
 umask 077
 
 # 必须已安装 FuseHide：如果在这里预创建 /data/user/0/$PKG，目录会属于 root，
@@ -21,7 +21,17 @@ fi
 # 防止管理器内存中的 SharedPreferences 缓存覆盖我们写入的磁盘文件
 am force-stop "$PKG" 2>/dev/null || true
 
-TOKEN=$(cat /proc/sys/kernel/random/uuid)
+RND=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "$$")
+TOKEN=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "qc-$$")
+TDIR=/data/user/0/$PKG/shared_prefs
+mkdir -p "$TDIR" /data/user_de/0/$PKG/shared_prefs
+TMP="$TDIR/.qc_fuse_edit.$RND"
+TMP2="$TDIR/.qc_fuse_edit2.$RND"
+DEST_TMP="$TMP2.qc.dest"
+SNAP_TMP="${SNAP}.qc.$RND"
+for t in "$TMP" "$TMP2" "$DEST_TMP" "$SNAP_TMP"; do
+  [ -L "$t" ] && rm -f "$t"
+done
 
 NEW_PKGS='
 com.anycheck.app
@@ -37,7 +47,7 @@ io.github.vvb2060.mahoshojo
 com.reveny.nativecheck
 icu.nullptr.nativetest
 gr.nikolasspyr.integritycheck
-com.byxiaorun.detector
+io.github.vvb2060.keyattestation
 com.henrikherzig.playintegritychecker
 rikka.safetynetchecker
 com.chunqiunativecheck
@@ -45,6 +55,17 @@ org.akanework.checker
 com.tsng.applistdetector
 com.example.myapplication
 '
+
+# 游戏与本地自定义目标由倾城在运行时从 DetectCatalog.allPackages() 注入。
+# 这里只做合并去重；脚本自身不保存也未注入任何云同步数据。
+for p in ${QC_EXTRA_PKGS:-}; do
+  [ -n "$p" ] || continue
+  case " $NEW_PKGS " in
+    *" $p "*) ;;
+    *) NEW_PKGS="$NEW_PKGS
+$p" ;;
+  esac
+done
 
 # 读取现有隐藏列表，把 &#10; 还原为换行
 CUR=''
@@ -78,8 +99,6 @@ done
 # sed 替换里 '&' 有特殊含义，必须转义
 SED_VALUE=$(printf '%s' "$VALUE" | sed 's/&/\\&/g')
 
-mkdir -p /data/user/0/$PKG/shared_prefs /data/user_de/0/$PKG/shared_prefs
-
 write_cfg() {
   f=$1
   if [ -f "$f" ]; then
@@ -106,7 +125,7 @@ write_cfg() {
     exit 1
   fi
   # 同目录临时文件 + mv 原子替换，避免中途失败留下损坏的 XML
-  DEST_TMP="$f.tmp.$$"
+  [ -L "$DEST_TMP" ] && rm -f "$DEST_TMP"
   cat "$TMP2" > "$DEST_TMP"
   chmod 600 "$DEST_TMP"
   mv -f "$DEST_TMP" "$f"
@@ -121,7 +140,7 @@ if grep -q 'name="snapshot_version"' "$SNAP"; then
 else
   sed 's|</map>|<int name="snapshot_version" value="1" /></map>|' "$SNAP" > "$TMP"
 fi
-SNAP_TMP="$SNAP.tmp.$$"
+[ -L "$SNAP_TMP" ] && rm -f "$SNAP_TMP"
 cat "$TMP" > "$SNAP_TMP"
 chmod 600 "$SNAP_TMP"
 mv -f "$SNAP_TMP" "$SNAP"
@@ -135,18 +154,25 @@ for d in /data/user/0/$PKG /data/user_de/0/$PKG; do
     if [ -n "$o" ] && [ "$o" != '0:0' ]; then OWN="$o"; break; fi
   fi
 done
+FIXFAIL=0
 if [ -n "$OWN" ]; then
-  chown -R "$OWN" /data/user/0/$PKG/shared_prefs /data/user_de/0/$PKG/shared_prefs 2>/dev/null || true
+  chown -R "$OWN" /data/user/0/$PKG/shared_prefs /data/user_de/0/$PKG/shared_prefs 2>/dev/null || FIXFAIL=1
+else
+  FIXFAIL=1
 fi
-chmod 600 "$MAIN" "$SNAP" 2>/dev/null || true
+chmod 600 "$MAIN" "$SNAP" 2>/dev/null || FIXFAIL=1
 # 关键：root/su 新建的文件会带 app_data_file 但缺该 App 的 MCS category，
 # enforcing 下 App 仍读不到。恢复目录/文件的 SELinux 上下文（有 restorecon 时才执行）。
 if command -v restorecon >/dev/null 2>&1; then
-  restorecon -R /data/user/0/$PKG/shared_prefs /data/user_de/0/$PKG/shared_prefs 2>/dev/null || true
+  restorecon -R /data/user/0/$PKG/shared_prefs /data/user_de/0/$PKG/shared_prefs 2>/dev/null || FIXFAIL=1
 fi
 
 sync
-rm -f "$TMP" "$TMP2" "$MAIN.tmp.$$" "$SNAP.tmp.$$"
+rm -f "$TMP" "$TMP2" "$DEST_TMP" "$SNAP_TMP"
+if [ "$FIXFAIL" -ne 0 ]; then
+  echo "配置已写入，但属主/SELinux 修复失败，FuseHide 可能读不到；本次不算达标" >&2
+  exit 1
+fi
 
 # 通知两个可能的 MediaProvider 重载（只有一个会真正存在/接收）
 for mp in com.android.providers.media.module com.google.android.providers.media.module; do

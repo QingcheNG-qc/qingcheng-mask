@@ -37,9 +37,10 @@ assets/patch/qc-hide.kpm         # 编译产物，不是源码
 
 - `$requiredPatchAssets` 加 `'patch/qc-hide.kpm'`
 - `$expectedAssetHashes` 加
-  `'patch/qc-hide.kpm' = '45515d8225759a71798bf45c8f118be3aca3a3c99992c8f9e230fd7724d36319'`
+  `'patch/qc-hide.kpm' = '572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13'`
   （2026-11-29 修 getdents64 arg1/arg2 + compat 号 217 + statx TOCTOU +
-  copy_to_user 返回值后本机 clang 实测产物，16,976 字节；真机验证后若重编必须重算）
+  copy_to_user 返回值，并加私有 slot / UID 原子发布 / filter_err / 失败回滚 /
+  4.x-only mountinfo 后本机 clang 实测产物，19,936 字节；真机验证后若重编必须重算）
   **旧产物 `38cda22b…` / `3952048c…` / `935ef058…` / `d5aa6e6f…` 均已作废**，
   `38cda22b…` 的 getdents64 过滤完全失效、`d5aa6e6f…` 的 compat 挂错 syscall 号，
   禁止发布。

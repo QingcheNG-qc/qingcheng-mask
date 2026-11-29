@@ -38,8 +38,24 @@ fi
 if ! ./kptools -i kernel -l | grep -q 'patched=false'; then
 	echo "- kernel has been patched "
   # new-boot.img is the PATCHED output, NOT a stock backup. Never flash it as a recovery image.
-  if [ -f "ori.img" ]; then
-    echo "- found original backup ori.img, use it for recovery"
+  if [ -f "ori.img" ] && [ ! -L "ori.img" ]; then
+    # Never trust a bare cwd file: it may be a stale backup or from the other A/B slot.
+    OK=0
+    if [ -f "ori.img.sha256" ] && [ -f "ori.img.slot" ] \
+       && command -v sha256sum >/dev/null 2>&1; then
+      sha256sum -c ori.img.sha256 >/dev/null 2>&1 \
+        && [ "$(cat ori.img.slot 2>/dev/null)" = "$(getprop ro.boot.slot_suffix 2>/dev/null)" ] \
+        && OK=1
+    fi
+    case "$(head -c 8 ori.img 2>/dev/null)" in
+      ANDROID!*|VNDRBOOT*) ;;
+      *) OK=0 ;;
+    esac
+    if [ $OK -ne 1 ]; then
+      >&2 echo "- ori.img has no valid SHA/slot/magic binding; refusing to flash it"
+      exit 1
+    fi
+    echo "- found verified original backup ori.img, use it for recovery"
     flash_image ori.img "$BOOTIMAGE" || { >&2 echo "- Flash original backup failed"; exit 1; }
     echo "- Flash successful (stock backup restored)"
     exit 0

@@ -19,7 +19,7 @@ final class HideManager {
 
     /** Pinned SHA-256 of assets/patch/qc-hide.kpm; must match build.ps1 hash guard. */
     private static final String KPM_SHA256 =
-            "45515d8225759a71798bf45c8f118be3aca3a3c99992c8f9e230fd7724d36319";
+            "572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13";
 
     interface Progress {
         void step(String line);
@@ -40,6 +40,7 @@ final class HideManager {
 
     static final class Status {
         boolean available;
+        boolean effectReadable;
         String message = "";
         Step fuse = new Step("FuseHide", "按 UID 隐藏 /sdcard 路径");
         Step hma = new Step("HMA-OSS", "检测软件视角隐藏面具/管理器");
@@ -119,6 +120,7 @@ final class HideManager {
                 && !er.out.trim().startsWith("TIMEOUT")
                 && !er.out.trim().startsWith("EXEC_ERROR");
         String effectOut = effectReadable ? er.out : "";
+        s.effectReadable = effectReadable;
         String rootEffect = RootManager.section(effectOut, "@@ROOT_EFFECT");
         String userEffect = RootManager.section(effectOut, "@@APP_EFFECT");
         String allUids = RootManager.section(effectOut, "@@ALL_UIDS");
@@ -288,18 +290,29 @@ final class HideManager {
                 + "\n本项只判定 mount / path 视角；密钥 / 证明类状态请看「远程 TEE 转发」项"
                 + "\n属性卫生：" + (props.isEmpty() ? "未读取到 service.d 状态" : props)
                 + "（只恢复白名单出厂值，不碰 ro.boot.*，不清零属性区空洞）";
+        if (!effectReadable) {
+            // The empty probe above must never be rendered as "无有效探测/仍可见". Keep the
+            // explicit READ failure and mark every comparison below as unknown.
+            s.effectDetail = "隐藏效果读取失败：" + (er.out == null ? "无输出" : er.out.trim())
+                    + "。本次没有可用探测数据，不能据此判定隐藏未生效；请确认 Root 后重试。";
+        }
         s.detectTargets = DetectCatalog.installedCount(ctx);
 
-        int targets = s.detectTargets;
+        // Config-count probes (FuseHide XML / TrickyStore target.txt) cover the FULL configured
+        // set, not just packages installed on this device. Keep one consistent denominator so we
+        // never print "已隐藏 40 / 1"; installedCount is reported separately as a fact.
+        int configTargetCount = DetectCatalog.allPackages(ctx).size() + DetectCatalog.HIDE_MANAGERS.length;
+        int configTsCount = DetectCatalog.allPackages(ctx).size();
         int fuseN = parseCount(fuseCount);
         s.fuse.modulePresent = mods.contains("zygisk_fusehide") || "1".equals(fuseApp);
-        s.fuse.configured = targets > 0 && fuseN > 0 && fuseN >= targets;
+        s.fuse.configured = configTargetCount > 0 && fuseN > 0 && fuseN >= configTargetCount;
         s.fuse.detail = s.fuse.modulePresent
-                ? ("已隐藏 " + fuseN + " / " + targets + " 个已安装目标")
+                ? ("已隐藏 " + fuseN + " / " + configTargetCount + " 个配置目标"
+                        + "（本机已安装 " + s.detectTargets + " 个；配置命中不等于通过游戏反作弊）")
                 : "未检测到 FuseHide 模块";
 
         int hmaN = parseCount(hmaCount);
-        int targetCount = DetectCatalog.allPackages(ctx).size() + DetectCatalog.HIDE_MANAGERS.length;
+        int targetCount = configTargetCount;
         s.hma.modulePresent = mods.contains("hma_oss_zygisk") || !hmaDir.isEmpty();
         s.hma.configured = !hmaDir.isEmpty() && hmaN >= targetCount;
         s.hma.detail = hmaDir.isEmpty()
@@ -313,8 +326,10 @@ final class HideManager {
 
         KpmState kpmState = parseKpm(out);
         s.kpm.modulePresent = kpmState.present;
-        s.kpm.configured = kpmState.present && kpmState.uids > 0;
+        // "Configured" for KPM can only mean the full status readback passed; a loaded module
+        // with unverified hooks must never light up the card or the aggregate hide gate.
         s.kpmEffective = kpmState.verified();
+        s.kpm.configured = s.kpmEffective;
         StringBuilder kd2 = new StringBuilder();
         kd2.append(kpmState.ctl ? "CTL0 可调用" : "CTL0 不可用（未找到 KernelPatch/supercall）");
         if (!kpmState.raw.isEmpty()) kd2.append("\n回读：").append(kpmState.raw);
@@ -374,8 +389,11 @@ final class HideManager {
         s.fpPathHide = "1".equals(fpPathVal.trim());
         String fpPathCount = RootManager.firstLine(RootManager.section(out, "@@FP_PATH_COUNT"));
         s.fpPathHideDetail = s.fpPathHide
-                ? (s.fpPathHideEffective ? "已按检测 UID 生效，检测视角看不到 su 路径（实测生效）"
-                    : "已启用标记，但检测视角仍可见 su（待重启或未生效）")
+                ? (s.fpPathHideEffective
+                    ? "已按检测 UID 写入路径隐藏；su domain 探测看不到 su 路径"
+                            + "（仅 su domain 视图，不等于真实检测 App domain；"
+                            + "不能替代 Maple SelinuxPolicyOracleService 实测）"
+                    : "已启用标记，但 su domain 探测仍可见 su（待重启或未生效）")
                 : "未启用 FolkPatch 路径隐藏";
         if (!fpPathCount.isEmpty()) s.fpPathHideDetail += "\n" + fpPathCount;
         s.fpSpoof = "1".equals(fpSpoofVal.trim());
@@ -505,11 +523,12 @@ final class HideManager {
 
         int tsN = parseCount(tsCount);
         s.tricky.modulePresent = trickyId || teesimPresent;
-        s.tricky.configured = !omProven && targets > 0 && tsN > 0 && tsN >= targets;
+        s.tricky.configured = !omProven && configTsCount > 0 && tsN > 0 && tsN >= configTsCount;
         s.tricky.detail = omProven
                 ? "检测到已配置的 Ommega：TrickyStore / TEESimulator 互斥，按未启用处理"
                 : (s.tricky.modulePresent
-                    ? ("target " + tsN + " / " + targets + " 个已安装目标")
+                    ? ("target " + tsN + " / " + configTsCount + " 个配置目标"
+                            + "（本机已安装 " + s.detectTargets + " 个）")
                     : "未检测到 TrickyStore / TEESimulator");
 
         s.keymint.modulePresent = keymintId || effectValue(key, "present").equals("1");
@@ -536,6 +555,7 @@ final class HideManager {
         int ok = 0;
         int skipped = 0;
         int failed = 0;
+        boolean kpmOk = false; // optional step, but reported separately from the required chain
         // Remote TEE forwarding is an OPTIONAL tactical path: the App only reads local state and
         // never touches a relay. Its absence must not fail an otherwise complete base hide chain.
         // Only a FULLY CONFIGURED Ommega route suppresses TrickyStore / oh_my_keymint: a flashed
@@ -559,6 +579,7 @@ final class HideManager {
             } else if (r.ok) {
                 ok++;
                 if (!optional) requiredOk++;
+                if (i == 7) kpmOk = true;
                 say(progress, log, "✔ " + names[i] + " 完成");
             } else {
                 failed++;
@@ -576,6 +597,9 @@ final class HideManager {
         String tail = "\n实际完成 " + ok + "/8 步（必做 " + requiredOk + "/" + requiredTotal
                 + "）；跳过 " + skipped + " 步；失败 " + failed
                 + " 步。只有真正执行的步骤才计入成功。\n"
+                + "qc-hide KPM（可选）本次"
+                + (kpmOk ? "已回读 status 达标（仅内核环境视图）" : "未回读达标，不算 KPM 生效")
+                + "；「必做 " + requiredOk + "/" + requiredTotal + "」达标不代表 KPM 生效。\n"
                 + "Ommega 是可选远程证明路径，只做本地校验、本 App 不连接 relay；未安装或 B 端未实证"
                 + "不影响基础隐藏，本地 TrickyStore / KeyMint 继续接管。\n"
                 + "qc-hide KPM 只在 KernelPatch/supercall 可用时执行，必须回读到全部 hook 位才算"
@@ -586,7 +610,8 @@ final class HideManager {
         log.append(tail);
         say(progress, log, tail);
         LogStore.add(ctx, "一键隐藏：必做 " + requiredOk + "/" + requiredTotal
-                + " 完成，跳过 " + skipped + " 步");
+                + " 完成，跳过 " + skipped + " 步；qc-hide KPM "
+                + (kpmOk ? "已回读达标" : "未回读达标"));
         // The one-click flow writes 4-series markers / kernel features that only take full effect
         // after a reboot. Without a pending bit MainActivity never rechecks the detection view.
         // Step 7 (Ommega) is read-only local validation; step 8 writes KPM + autoload config.
@@ -651,11 +676,13 @@ final class HideManager {
         int compatStatx;
         int compatGetdents;
         int mountinfo;
+        int filterErr = -1;
         boolean truncated;
 
         boolean hooksOk() {
             return present && uids > 0 && statx == 1 && getdents == 1
                     && compatStatx == 1 && compatGetdents == 1 && mountinfo == 1
+                    && filterErr == 0
                     && raw.contains("avc=off(external)") && !truncated;
         }
 
@@ -679,6 +706,7 @@ final class HideManager {
         st.compatStatx = parseCount(tokenValue(st.raw, "compat_statx"));
         st.compatGetdents = parseCount(tokenValue(st.raw, "compat_getdents"));
         st.mountinfo = parseCount(tokenValue(st.raw, "mountinfo"));
+        st.filterErr = st.raw.contains("filter_err=") ? parseCount(tokenValue(st.raw, "filter_err")) : -1;
         st.truncated = st.raw.contains("WARN");
         return st;
     }
@@ -924,18 +952,18 @@ final class HideManager {
                     + "RC=0\n"
                     + "CTL=" + Shell.quote(ctl.getAbsolutePath()) + "\n"
                     + "SRC=" + Shell.quote(kpm.getAbsolutePath()) + "\n"
-                    + "KEY=" + Shell.quote(PatchEngine.DEFAULT_SUPERKEY) + "\n"
+                    + "KEY=" + Shell.quote(PatchEngine.superkey(ctx)) + "\n"
                     + "UIDS=" + Shell.quote(uids) + "\n"
                     + "EXPECT=" + Shell.quote(actual) + "\n"
-                    + "[ -x \"$CTL\" ] || { echo '缺少 libqckpmctl.so，无法回读 KPM status'; exit 2; }\n"
+                    + "[ -x \"$CTL\" ] || { echo '缺少 libqckpmctl.so，无法回读 KPM status'; exit 3; }\n"
                     + "command -v sha256sum >/dev/null 2>&1 "
-                    + "|| { echo '缺少 sha256sum，拒绝部署未校验 KPM'; exit 2; }\n"
+                    + "|| { echo '缺少 sha256sum，拒绝部署未校验 KPM'; exit 3; }\n"
                     + "CFG=''\n"
                     + "if [ -r /proc/config.gz ]; then CFG=$(zcat /proc/config.gz 2>/dev/null); fi\n"
                     + "if [ -z \"$CFG\" ]; then for f in /boot/config-$(uname -r 2>/dev/null) "
                     + "/vendor/config.gz; do [ -r \"$f\" ] && CFG=$(cat \"$f\" 2>/dev/null) && break; done; fi\n"
                     + "printf '%s\\n' \"$CFG\" | grep -q '^CONFIG_KALLSYMS=y' "
-                    + "|| { echo '未读到 CONFIG_KALLSYMS=y；qc-hide 依赖 kallsyms，跳过加载'; exit 2; }\n"
+                    + "|| { echo '未读到 CONFIG_KALLSYMS=y；qc-hide 依赖 kallsyms，硬阻断'; exit 3; }\n"
                     + "RAND=0\n"
                     + "printf '%s\\n' \"$CFG\" | grep -q '^CONFIG_GCC_PLUGIN_RANDSTRUCT=y' && RAND=1\n"
                     + "ACT=$(sha256sum \"$SRC\" 2>/dev/null | cut -d' ' -f1)\n"
@@ -980,7 +1008,8 @@ final class HideManager {
                     + "done\n"
                     + "printf '%s\\n' \"$ST\" | grep -q '^uids=[1-9][0-9]*' || RC=1\n"
                     + "printf '%s\\n' \"$ST\" | grep -q 'avc=off(external)' || RC=1\n"
-                    + "case \"$ST\" in *WARN*) echo '检测到 WARN（UID 截断），按未达标处理'; RC=1 ;; esac\n"
+                    + "case \"$ST\" in *WARN*) echo '检测到 WARN，按未达标处理'; RC=1 ;; esac\n"
+                    + "case \" $ST \" in *\" filter_err=0 \"*) ;; *) echo 'filter_err 非零：分配/拷贝失败，目录未被完整过滤'; RC=1 ;; esac\n"
                     + "if [ \"$RAND\" -eq 1 ]; then\n"
                     + "  echo '警告：RANDSTRUCT=y，mountinfo 字段偏移假设可能静默失效；status=1 也不算完整证据'\n"
                     + "  RC=1\n"
@@ -988,7 +1017,14 @@ final class HideManager {
                     + "[ \"$RC\" -eq 0 ] && echo 'qc-hide KPM status 回读达标（仅内核视图层）'\n"
                     + "exit $RC\n";
             Shell.Result r = Shell.run(cmd, 60000L);
-            return fromShell(r);
+            StepResult res = fromShell(r);
+            // exit 3 = hard prerequisite absent (ctl / sha256sum / CONFIG_KALLSYMS). That is an
+            // honest skip for an optional path, never a failed required step and never a green bit.
+            if (r.code == 3) {
+                return new StepResult(true, res.log
+                        + "\n硬前置条件缺失，qc-hide KPM 按跳过处理（不计失败，也不算生效）", true);
+            }
+            return res;
         } catch (Exception e) {
             return new StepResult(false, "部署 qc-hide KPM 异常：" + e.getMessage());
         }
@@ -996,7 +1032,21 @@ final class HideManager {
 
     private StepResult applyFuseHide() {
         File script = writeRaw(R.raw.fusehide_config, "fusehide_config.sh");
-        Shell.Result r = Shell.run("sh " + Shell.quote(script.getAbsolutePath()), 45000L);
+        // The raw script carries the 20 fixed detectors. Games and local custom targets are
+        // injected at runtime so FuseHide sees the same set as HMA / PathHide / TrickyStore.
+        StringBuilder extra = new StringBuilder();
+        for (String p : DetectCatalog.allPackages(ctx)) {
+            boolean baseline = false;
+            for (DetectCatalog.Entry e : DetectCatalog.APPS) {
+                if (e.pkg.equals(p)) { baseline = true; break; }
+            }
+            // Quote the whole value exactly once. Per-package quoting would survive shell word
+            // splitting and write literal quotes into the FuseHide XML as fake package names.
+            if (!baseline) extra.append(' ').append(p);
+        }
+        String cmd = "QC_EXTRA_PKGS=" + Shell.quote(extra.toString().trim()) + "\n"
+                + "sh " + Shell.quote(script.getAbsolutePath()) + "\n";
+        Shell.Result r = Shell.run(cmd, 45000L);
         return fromShell(r);
     }
 
@@ -1029,43 +1079,75 @@ final class HideManager {
         // Built-in HMA JSON predates Key Attestation and the game targets. Merge every target
         // (detectors + games + custom) into the blacklist and a cloned scope entry so the
         // verification below checks the same set that actually goes to HMA.
-        boolean merged = true;
+        // Never replace a higher-version profile with the built-in 94 snapshot. Read the current
+        // winner first, merge the authoritative target set into it, then publish at
+        // max(existing+1, builtin). A failed merge aborts before anything is written.
+        String dir = "";
+        String base = "";
+        int existingVer = 0;
         try {
-            String json = readAll(raw);
-            String withTargets = mergeHmaConfig(json, DetectCatalog.allPackages(ctx));
-            if (!withTargets.equals(json)) writeAll(raw, withTargets);
-        } catch (Exception e) {
-            merged = false;
+            Shell.Result sel = Shell.run(hmaDirScript() + "printf '%s\\n' \"$DIR\"\n", 15000L);
+            if (sel.ok() && sel.out != null) dir = RootManager.firstLine(sel.out);
+            if (!dir.isEmpty()) {
+                Shell.Result cur = Shell.run("cat " + Shell.quote(dir + "/config.json") + "\n", 15000L);
+                if (cur.ok() && cur.out != null && cur.out.contains("\"configVersion\":")) {
+                    base = cur.out.trim();
+                    existingVer = configVersion(base);
+                }
+            }
+        } catch (Exception ignored) {
+            dir = "";
         }
-        String detectors = merged ? DetectCatalog.packageListShell(ctx)
-                : DetectCatalog.packageListShell();
+        if (dir.isEmpty()) return new StepResult(false,
+                "未找到 HMA-OSS 数据目录，请先启动一次 HMA-OSS；拒绝新建可能选错的 profile");
+        String builtin;
+        try {
+            builtin = readAll(raw);
+        } catch (Exception e) {
+            return new StepResult(false, "内置 HMA 配置读取失败：" + e.getMessage());
+        }
+        int builtinVer = configVersion(builtin);
+        if (builtinVer <= 0) return new StepResult(false, "内置 HMA configVersion 读取失败");
+        String source = base.isEmpty() ? builtin : base;
+        String merged = mergeHmaConfig(source, DetectCatalog.allPackages(ctx));
+        if (merged == null) return new StepResult(false,
+                "HMA 配置合并失败（scope 克隆不平衡），已放弃写入，原配置未改动");
+        int newVer = Math.max(existingVer + 1, builtinVer);
+        merged = merged.replaceFirst("\"configVersion\":\\s*[0-9]+",
+                "\"configVersion\":" + newVer);
+        if (configVersion(merged) != newVer) return new StepResult(false, "HMA configVersion 重写失败");
+
+        String detectors = DetectCatalog.packageListShell(ctx);
         String pkgs = detectors + " " + DetectCatalog.hideManagerListShell();
         int total = DetectCatalog.allPackages(ctx).size() + DetectCatalog.HIDE_MANAGERS.length;
-        if (!merged) total = DetectCatalog.APPS.length + DetectCatalog.HIDE_MANAGERS.length;
         String cmd = ""
                 + "set -e\n"
-                + "SRC=" + Shell.quote(raw.getAbsolutePath()) + "\n"
-                + "[ -f \"$SRC\" ] || { echo '内置配置不存在'; exit 1; }\n"
-                + "VER=$(sed -n 's/.*\"configVersion\":\\([0-9][0-9]*\\).*/\\1/p' \"$SRC\" | head -n1)\n"
-                + "[ -n \"$VER\" ] || { echo 'HMA configVersion 读取失败'; exit 1; }\n"
+                + "NEWVER=" + newVer + "\n"
                 + hmaDirScript()
-                + "[ -n \"$DIR\" ] || { echo '未找到 HMA-OSS 数据目录，请先启动一次 HMA-OSS'; exit 2; }\n"
-                + "TMPCFG=\"$DIR/config.json.qc.$$\"\n"
+                + "SEL=\"$DIR\"\n"
+                + "EXP=" + Shell.quote(dir) + "\n"
+                + "[ \"$SEL\" = \"$EXP\" ] || { echo 'HMA 目标目录在写入期间发生变化，放弃写入'; exit 1; }\n"
+                + "TMPCFG=\"$SEL/config.json.qc.$$\"\n"
                 + "trap 'rm -f \"$TMPCFG\"' EXIT\n"
                 + "umask 077\n"
-                + "cp \"$SRC\" \"$TMPCFG\"\n"
-                + "grep -q '\"configVersion\":'\"$VER\" \"$TMPCFG\" || { echo 'HMA configVersion 校验失败'; exit 3; }\n"
+                + "cat > \"$TMPCFG\" <<'QC_HMA_JSON_EOF'\n"
+                + merged + "\n"
+                + "QC_HMA_JSON_EOF\n"
+                + "grep -q '\"configVersion\":'\"$NEWVER\" \"$TMPCFG\" || { echo 'HMA configVersion 校验失败'; exit 3; }\n"
                 + "MISS=0\n"
                 + "for p in " + pkgs + "; do\n"
-                + "  grep -Fq \"\\\"$p\\\"\" \"$TMPCFG\" || { echo \"缺少：$p\"; MISS=$((MISS+1)); }\n"
+                + "  N=$(grep -Fo \"\\\"$p\\\"\" \"$TMPCFG\" 2>/dev/null | wc -l)\n"
+                + "  [ \"$N\" -ge 2 ] || { echo \"缺少：$p（出现 $N 次，需同时在 appList 与 scope）\"; MISS=$((MISS+1)); }\n"
                 + "done\n"
                 + "[ \"$MISS\" -eq 0 ] || { echo \"HMA 隐藏目标缺失 $MISS / " + total + "\"; exit 3; }\n"
-                + "mv -f \"$TMPCFG\" \"$DIR/config.json\"\n"
-                + "chown -R system:system \"$DIR\" 2>/dev/null || true\n"
-                + "chmod u+rw \"$DIR/config.json\" 2>/dev/null || true\n"
-                + "command -v restorecon >/dev/null 2>&1 && restorecon -R \"$DIR\" 2>/dev/null || true\n"
-                + "echo \"HMA-OSS 配置已写入: $DIR（隐藏目标 " + total + "/" + total
-                + "，configVersion=$VER，重启后生效）\"\n";
+                + hmaDirScript()
+                + "[ \"$DIR\" = \"$EXP\" ] || { echo 'HMA 目录在提交前发生变化，放弃写入'; exit 1; }\n"
+                + "mv -f \"$TMPCFG\" \"$SEL/config.json\"\n"
+                + "chown -R system:system \"$SEL\" 2>/dev/null || true\n"
+                + "chmod u+rw \"$SEL/config.json\" 2>/dev/null || true\n"
+                + "command -v restorecon >/dev/null 2>&1 && restorecon -R \"$SEL\" 2>/dev/null || true\n"
+                + "echo \"HMA-OSS 配置已写入: $SEL（隐藏目标 " + total + "/" + total
+                + "，configVersion=$NEWVER，重启后生效）\"\n";
         Shell.Result r = Shell.run(cmd, 45000L);
         return fromShell(r);
     }
@@ -1118,27 +1200,37 @@ final class HideManager {
         return -1;
     }
 
+    private static int configVersion(String json) {
+        if (json == null) return 0;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\"configVersion\":\\s*([0-9]+)").matcher(json);
+        if (!m.find()) return 0;
+        try {
+            return Integer.parseInt(m.group(1));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** @return merged JSON, or null when any target could not be cloned into scope (fail closed). */
     private static String mergeHmaConfig(String json, List<String> custom) {
         for (String p : custom) {
             if (json.contains("\"" + p + "\"")) continue;
             int appList = json.indexOf("\"appList\":[");
-            if (appList >= 0) {
-                int at = appList + "\"appList\":[".length();
-                json = json.substring(0, at) + "\"" + p + "\"," + json.substring(at);
-            }
+            if (appList < 0) return null;
+            int at = appList + "\"appList\":[".length();
+            json = json.substring(0, at) + "\"" + p + "\"," + json.substring(at);
             int scope = json.indexOf("\"scope\":{");
-            if (scope >= 0) {
-                int open = scope + "\"scope\":".length();
-                int tpl = json.indexOf("\"com.anycheck.app\":{", open);
-                if (tpl >= 0) {
-                    int obj = tpl + "\"com.anycheck.app\"".length();
-                    int end = matchBrace(json, obj);
-                    if (end < obj) continue;
-                    String clone = json.substring(tpl, end + 1)
-                            .replace("\"com.anycheck.app\":", "\"" + p + "\":");
-                    json = json.substring(0, open + 1) + clone + "," + json.substring(open + 1);
-                }
-            }
+            if (scope < 0) return null;
+            int open = scope + "\"scope\":".length();
+            int tpl = json.indexOf("\"com.anycheck.app\":{", open);
+            if (tpl < 0) return null;
+            int obj = tpl + "\"com.anycheck.app\"".length();
+            int end = matchBrace(json, obj);
+            if (end < obj) return null;
+            String clone = json.substring(tpl, end + 1)
+                    .replace("\"com.anycheck.app\":", "\"" + p + "\":");
+            json = json.substring(0, open + 1) + clone + "," + json.substring(open + 1);
         }
         return json;
     }
@@ -1227,7 +1319,7 @@ final class HideManager {
                 + "mkdir -p /data/adb/service.d\n"
                 + "cp \"$QPROPS\" /data/adb/service.d/qc_props.sh || RC=1\n"
                 + "chmod 0755 /data/adb/service.d/qc_props.sh 2>/dev/null || true\n"
-                + "sh \"$QPROPS\" 2>&1 || echo '属性卫生脚本本次执行失败，详见 /data/adb/qc_props_last.log'\n"
+                + "sh \"$QPROPS\" 2>&1 || { echo '属性卫生脚本本次执行失败，详见 /data/adb/qc_props_last.log'; RC=1; }\n"
                 + "DID=1\n"
                 + "if command -v magisk >/dev/null 2>&1 || [ -x /data/adb/magisk/magisk ]; then\n"
                 + "  MG=$(command -v magisk 2>/dev/null); [ -z \"$MG\" ] && MG=/data/adb/magisk/magisk\n"
@@ -1366,7 +1458,7 @@ final class HideManager {
                 + "BEST=-1\n"
                 + "for d in /data/misc/hide_my_applist_*; do\n"
                 + "  [ -f \"$d/config.json\" ] || continue\n"
-                + "  V=$(sed -n 's/.*\"configVersion\":\\([0-9][0-9]*\\).*/\\1/p' \"$d/config.json\" | head -n1)\n"
+                + "  V=$(sed -n 's/.*\"configVersion\"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' \"$d/config.json\" | head -n1)\n"
                 + "  [ -n \"$V\" ] || V=0\n"
                 + "  if [ \"$V\" -gt \"$BEST\" ]; then BEST=\"$V\"; DIR=\"$d\"; fi\n"
                 + "done\n";
@@ -1650,10 +1742,10 @@ final class HideManager {
                 + "if [ -x \"$QCTL\" ]; then\n"
                 + "  echo ctl=1\n"
                 + "  if command -v timeout >/dev/null 2>&1; then\n"
-                + "    QOUT=$(timeout 8 \"$QCTL\" " + Shell.quote(PatchEngine.DEFAULT_SUPERKEY)
+                + "    QOUT=$(timeout 8 \"$QCTL\" " + Shell.quote(PatchEngine.superkey(ctx))
                 + " status 2>&1)\n"
                 + "  else\n"
-                + "    QOUT=$(\"$QCTL\" " + Shell.quote(PatchEngine.DEFAULT_SUPERKEY)
+                + "    QOUT=$(\"$QCTL\" " + Shell.quote(PatchEngine.superkey(ctx))
                 + " status 2>&1)\n"
                 + "  fi\n"
                 + "  printf '%s\\n' \"$QOUT\" | grep '^uids=' | tail -n1 | sed 's/^/status=/'\n"
@@ -1800,10 +1892,11 @@ final class HideManager {
      * detection-view evidence. An empty configuration must not render a green check.
      */
     static boolean allEffective(Status s) {
-        if (s == null || !s.available) return false;
+        if (s == null || !s.available || !s.effectReadable) return false;
+        // KPM CTL0 "status all 1" only proves the env-view hooks were installed; it is NOT a
+        // detection-view verdict and must not light up "检测视角对比" or clear one_click pending.
         boolean anyConfigured = s.selinuxHide || s.mountHide || s.kernelUmount || s.apatchHide
-                || s.fpHide || s.fpUmount || s.fpPathHide || s.fpSpoof || s.hmaEffective
-                || s.kpm.configured;
+                || s.fpHide || s.fpUmount || s.fpPathHide || s.fpSpoof || s.hmaEffective;
         if (!anyConfigured) return false;
         if (s.selinuxHide && !s.selinuxHideEffective) return false;
         if (s.mountHide && !s.mountHideEffective) return false;
@@ -1813,7 +1906,6 @@ final class HideManager {
         if (s.fpUmount && !s.fpUmountEffective) return false;
         if (s.fpPathHide && !s.fpPathHideEffective) return false;
         if (s.fpSpoof && !s.fpSpoofEffective) return false;
-        if (s.kpm.configured && !s.kpmEffective) return false;
         return true;
     }
 

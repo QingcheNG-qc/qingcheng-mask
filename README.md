@@ -3,7 +3,8 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 当前版本：`1.0.21`（versionCode 22，检测/游戏目标域 + qc-hide KPM status 回读 + 门控/门禁修复；本地构建，未发布）
+- 当前发布版本：`1.0.21`（versionCode 22，检测/游戏目标域 + qc-hide KPM status 回读 + 门控/门禁修复；已发布）
+- 本地候选：`1.0.22`（versionCode 23，自定义背景图 + raw 名单/KP 版本/SuperKey/KPM 完整性与失败回滚/Root 信号鉴权/HMA 合并/去 awk 修复；待发布）
 - 上一版本：`1.0.20`（versionCode 21，KSU 逐 App 授权 + 临时/永久隐藏二选一预设 + LKM 模式增强隐藏；已发布）
 - 更早版本：`1.0.19`（versionCode 20，Root/超时/扫描/隐藏生效判定正确性修复；已发布）
 - 更早版本：`1.0.17`（versionCode 18，隐藏效果验证 + 开机后台自启 / 模式种子）
@@ -135,6 +136,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
+本地构建产物（发布候选，发布信息见下方「已发布产物」）：`qingcheng-mask-v1.0.22.apk`
+
+- SHA-256：`5cdf70df3456ff65020848655f0b180afce278bffb940f0a5672052b91ac400f`
+- 大小：`14,110,031` 字节（约 13.46 MiB）
+- 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- 新增：设置页「外观 · 自定义背景图」，选择本地图片后只复制到 App 私有目录；恢复默认退回内置猫咪背景。图片不联网、不上传，解码失败或超过 12 MiB 时保留原背景
+- 修复：raw 名单对齐、KP 版本探测、SuperKey、KPM 失败回滚/状态门禁、脚本注入面、FuseHide 临时文件、Root 信号鉴权、HMA profile 合并与全部 P1/P2/P3 复查项（详见 v1.0.22 变更）
+- versionCode 23 / versionName 1.0.22；KPM 真机验证仍 0/9，未向 GitHub 发布
+
 已发布产物：`qingcheng-mask-v1.0.21.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.21`
@@ -229,6 +240,48 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
+### v1.0.22 变更（发布候选）
+
+1. **自定义背景图**：设置页新增「外观 · 自定义背景图」入口，选择本地图片后复制到
+   `filesDir/custom_background.img`；`AppUi.background()` 优先使用自定义位图并沿用居中裁剪与白色蒙层。
+   图片只存 App 私有目录，不联网、不上传；写入前验证可解码、边长不超过 8192、大小不超过 12 MiB，
+   原子替换，失败保留原背景；「恢复默认」退回内置猫咪背景。
+2. **版本与产物门禁**：versionCode 22 → 23 / versionName 1.0.21 → 1.0.22；APK SHA-256
+   `5cdf70df3456ff65020848655f0b180afce278bffb940f0a5672052b91ac400f`，大小
+   `14,110,031` 字节，签名方案与证书不变。`build.ps1` 把两份 raw 名单、native 源码哈希与
+   二进制哈希成对绑定，源码变动但资产未重编会直接失败。
+3. **raw 名单与目标域**：`res/raw/fusehide_config.sh` 与 `res/raw/hma_config.json` 移除永不存在的
+   `com.byxiaorun.detector`，补入 Key Attestation；FuseHide 运行时从 `DetectCatalog.allPackages()`
+   注入游戏与本地自定义目标，HMA 合并时同步写入 appList 与 scope。
+4. **KernelPatch 版本兼容**：`qc_kpmctl.c` 用一次 HELLO 识别 ABI，再用
+   `SUPERCALL_KERNELPATCH_VER`（0x1008）查询真实 KP 版本并在输出里记录 `kpver`；不再暴力探测，
+   旧 ABI 保留。哈希 `41e5800b7fae3695ed0f074b8a2c0b05a3f919f4dcdc111f005ae2fc5edc9c7f`。
+5. **SuperKey**：设置页新增 KPM SuperKey 输入；KPM 控制链、status 回读与自身修补 boot 都使用当前配置值，
+   空值恢复内置默认，非法值拒绝。密钥只存 App 私有目录，不回显、不上传。
+6. **KPM 完整性与失败回滚**：`qc-hide.kpm` 重编为 `572be18b876bdf21685b0fedcc4942a14cfd601ddefe0f3904db457baa704f13`
+   （19,936 字节，源码 `c13c5e895a8c1f1e1a94116c43b6c532e361b01f10aec378a35bde564e074d9b`）。
+   statx before/after 用私有 owner-tagged slot 避免共享 fargs->local 被同链 KPM 覆盖；UID 列表
+   malformed 则整体拒绝并在 set_uids 一次性发布；getdents64 钳制 count/ret、统计 `filter_err`、全过滤时
+   保留占位 dirent 不再截断目录；CTL0 copy 失败返回 EFAULT；任一 hook 安装失败则全部回滚并清零状态位；
+   mountinfo 只在 4.x 安装，5.x/6.x 与 RANDSTRUCT 显式降级。状态卡文案为「status 达标（视图层）」。
+7. **状态与一键链口径**：效果读取失败必须保留为失败，不再把空探测渲染成「仍可见」；配置计数统一使用
+   完整配置集而不是本机已安装数；`allEffective()` 不再把 KPM 计入检测视角绿灯或清除待重启；
+   KPM 硬前置缺失按「跳过」处理，不计失败也不算生效；待重启只由真实配置写入触发。
+8. **Root 信号与开机复查**：boot 服务用 App 私有 token 鉴权，不依赖 API 34 `getSentFromUid()` opt-in；
+   token 文件原子写入；USER_PRESENT / 显式广播仍有来源校验；开机复查带节流，无待复查项不写「全部生效」。
+9. **脚本注入面与 HMA**：`flash_image()` 去 eval 并校验 gzip 源；`boot_patch.sh` 固定 SuperKey 契约、
+   写入 `ori.img.sha256`/`ori.img.slot`；`boot_unpatch.sh` 校验 SHA/slot/magic 才回刷；
+   KsuGrant JSON 行补换行；HMA 选最高 configVersion 的活跃 profile、合并到 `max(existing+1, builtin)`、
+   空格宽容解析、结构回读要求目标在 appList 与 scope 各出现一次，合并失败前不写盘；
+   FuseHide 临时文件移入 App 私有目录并用内核随机后缀、拒绝符号链接，属主/SELinux 修复失败即报错。
+10. **去 awk 依赖**：UID 去重 / CSV 与 UmountPATH 去重改纯 POSIX shell，minSdk 24 上缺 awk 的
+    toybox 不再让 KPM 永远跳过。
+11. **诚实边界与能力上限**：本项目改善 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），不保证通过任何具体游戏反作弊；
+    腾讯 ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；
+    PC 端 Vanguard / EAC / BattlEye 完全不适用。
+    能力仅限 UID 定向的环境视图融合：包可见性、路径、挂载、部分 syscall 视图、Keystore/证明链配置；
+    不修改游戏行为、不绕过服务端风控、不伪造真实 TEE/硬件证明，也不覆盖 TracerPid、inline-hook 自检、行为检测。
+    KPM 真机验证仍 0/9；所有「达标」只指结构回读，不等于真机通过或硬件证明伪造。
 ### v1.0.21 变更（已发布）
 
 1. **目标域拆分**：`DetectCatalog` 新增 20 个内置游戏目标（含《三角洲行动》），
@@ -239,14 +292,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
    不再留下永不命中的 `com.byxiaorun.detector`。
 3. **qc-hide KPM 入链**：`assets/patch/qc-hide.kpm` + 静态 PIE `libqckpmctl.so` 走 supercall
    CTL0 `status` 回读；只有 `statx/getdents/compat_statx/compat_getdents/mountinfo` 全为 1、
-   无 WARN、KALLSYMS 可读且无 RANDSTRUCT 才写「已回读生效」。`RANDSTRUCT` / 8 UID 上限 /
+   无 WARN、KALLSYMS 可读且无 RANDSTRUCT 才标「status 达标（视图层）」。`RANDSTRUCT` / 8 UID 上限 /
    `newfstatat`、`openat` 未实现均显式降级。
 4. **残留路径与属性卫生**：补 ACE/春秋常见 su 落点、外挂数据目录；`qc_props.sh` 只从
    `build.prop` 恢复白名单属性并清理 `ro.magisk.version`，不碰 `ro.boot.*` 启动证明属性，
    不清零属性区空洞；adb/fastboot 默认不隐藏，需显式 opt-in。
 5. **诚实边界**：`CheckPage` / `SettingsPage` / `HidePage` / `MainActivity` 同步三条口径：
-   只改善 Android 环境视图一致性，不保证通过任何具体游戏反作弊；
-   ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；
+   本项目改善 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），不保证通过任何具体游戏反作弊；
+   腾讯 ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；
    PC 端 Vanguard / EAC / BattlEye 完全不适用。`kpm/HOOK-GAPS.md` 登记 openat/read 与
    `/proc/net` 等未覆盖项的实施清单。
 6. **发版门禁**：`build.ps1` 增加 `qc-hide.kpm` / `qc_props.sh` / `libqckpmctl.so` 三项存在性与
@@ -275,7 +328,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 5. **UmountPATH**：去重后写临时文件再 `mv` 原子替换；写入失败、条目不足都置 `RC=1`，超时被 kill 不会留下空表。
 6. **Ommega PIN**：首次写入失败或回读不一致直接 `exit 1`，TOFU 未落盘不再继续报成功。
 7. **一键生效判定**：`fp_spoof` 纳入全量实证检查；单开它且检测视角不成立时不再误报生效。
-8. **KPM 口径**：`qc-hide` 修 getdents64 `argn(1)/argn(2)`、compat 号 217（旧 220 实为 `madvise`）、compat 独立解绑、statx before-hook 捕获消除 TOCTOU、`copy_to_user` 返回值与 UID 溢出；重编产物 `45515d82…` 仅完成结构校验，真机 0/9 未验证，**不进 APK、不计入 4 系评分**。
+8. **KPM 口径**：`qc-hide` 修 getdents64 `argn(1)/argn(2)`、compat 号 217（旧 220 实为 `madvise`）、compat 独立解绑、statx before-hook 捕获消除 TOCTOU、`copy_to_user` 返回值与 UID 溢出；重编产物 `45515d82…` 仅完成结构校验，真机 0/9 未验证，**不进 APK、不计入 4 系评分**（此句仅适用于 v1.0.19；v1.0.21 起该 KPM 已入 APK 并有哈希门禁，但仍不计入 4 系评分）。
 9. **缓存与串行**：本地/云端模块 ZIP 在所有成功与取消路径删除临时文件；安装统一由 `INSTALL_BUSY` 串行，取消令牌覆盖安装回调；HMA 配置用 `grep -F` 精确匹配包名、括号配对失败不再写坏 JSON。
 10. **其他确认项**：开机广播等 `result=1` 才停、重启 DONE0 不再误判失败、错误文本只在受保护命令区扫描、图标原子写、备份文件名带 PID 防秒级覆盖、刷写确认槽位=执行槽位、mountinfo 全字段采集、PatchEngine 路径边界校验。
 11. **版本与资产守卫**：versionCode 19 → 20 / versionName 1.0.18 → 1.0.19；APK SHA-256 守卫同步为 `e8288730…`，签名方案与证书不变。

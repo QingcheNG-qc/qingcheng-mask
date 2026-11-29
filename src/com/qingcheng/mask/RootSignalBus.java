@@ -22,6 +22,51 @@ final class RootSignalBus {
     /** Any tool that has just granted Root can send this explicit broadcast. */
     static final String ACTION_ROOT_GRANTED = "com.qingcheng.mask.action.ROOT_GRANTED";
 
+    /**
+     * Root-authenticated hint. API 34 getSentFromUid() only reveals the sender when that sender
+     * opts in, which `am broadcast` cannot do. The app writes a stable secret to its own private
+     * files dir (readable by root, not by other apps); the boot service reads it and sends it as
+     * an Intent extra. This is a real proof that the hint came from root, without relying on
+     * sender-identity opt-in.
+     */
+    static final String EXTRA_TOKEN = "qc_token";
+
+    private static final String SIGNAL_PREFS = "qingcheng_root_signal";
+    private static final String SIGNAL_TOKEN = "token";
+
+    static String token(Context c) {
+        if (c == null) return "";
+        SharedPreferences p = c.getSharedPreferences(SIGNAL_PREFS, Context.MODE_PRIVATE);
+        String s = p.getString(SIGNAL_TOKEN, "");
+        if (s == null || !s.matches("[0-9a-f]{32}")) {
+            byte[] b = new byte[16];
+            new java.security.SecureRandom().nextBytes(b);
+            StringBuilder sb = new StringBuilder();
+            for (byte x : b) sb.append(String.format("%02x", x & 0xff));
+            s = sb.toString();
+            p.edit().putString(SIGNAL_TOKEN, s).commit();
+        }
+        // Plaintext copy for the root-side shell. The files dir is 0700 app-private. Write a
+        // temp file then rename so the boot service can never read a half-written token.
+        try {
+            java.io.File dir = c.getFilesDir();
+            java.io.File tmp = new java.io.File(dir, "root_signal_token.tmp");
+            java.io.File f = new java.io.File(dir, "root_signal_token");
+            java.io.FileOutputStream os = new java.io.FileOutputStream(tmp);
+            try {
+                os.write(s.getBytes("US-ASCII"));
+                os.flush();
+            } finally {
+                os.close();
+            }
+            if (!tmp.renameTo(f)) {
+                if (!f.delete() || !tmp.renameTo(f)) tmp.delete();
+            }
+        } catch (Exception ignored) {
+        }
+        return s;
+    }
+
     private static final long MIN_DETECT_INTERVAL_MS = 5000L;
     private static final long MIN_EXTERNAL_EVIDENCE_MS = 1000L;
     private static final long MAX_CACHE_MS = 60_000L;

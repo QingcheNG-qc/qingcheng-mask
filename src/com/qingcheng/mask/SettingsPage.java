@@ -10,6 +10,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -131,6 +132,7 @@ final class SettingsPage implements MainActivity.Page {
         renderHeader();
         renderFeatureGuide();
         renderStealth();
+        renderAppearance();
         renderKernelControl();
         renderCustomTargets();
         renderCloud();
@@ -220,7 +222,7 @@ final class SettingsPage implements MainActivity.Page {
                         + "LKM 模式由内核模块 / 外部提权状态自动检测，无法手动切换。\n\n"
                         + "开启后，再次进入倾城只会显示「应用未安装」伪装页；"
                         + "模块、功能页全部隐藏。桌面图标保持可见。\n\n"
-                        + "恢复：在伪装页连点 7 次后输入字母密码（默认 qingcheng）。"
+                        + "恢复：在伪装页连点 7 次后输入字母密码；未改过则为发布说明中的初始密码。"
                         + "拨号盘密令已删除。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
@@ -253,6 +255,62 @@ final class SettingsPage implements MainActivity.Page {
                 AppUi.dp(a, 8), 0, 0, 0));
         card.addView(row, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
+        AppUi.add(col, card, 14);
+    }
+
+    /** Local-only wallpaper override; the image is copied into app-private storage. */
+    private void renderAppearance() {
+        LinearLayout card = AppUi.card(a);
+        card.addView(AppUi.text(a, "哼，外观 · 自定义背景图", 15f, AppUi.TEXT, true));
+        card.addView(AppUi.text(a, "选一张本地图片铺在界面底层；只保存在本 App 私有目录，不联网、不上传，"
+                        + "也不影响任何隐藏配置。图片过大或无法解码会直接拒绝，原图不会被截断。",
+                10.5f, AppUi.MUTED, false),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        LinearLayout row = AppUi.row(a);
+        TextView pick = AppUi.smallAction(a, "哼，选择图片", AppUi.ACCENT);
+        pick.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.pickImage(new MainActivity.ImageCallback() {
+                    @Override
+                    public void onImage(InputStream in) {
+                        final boolean ok = BackgroundManager.save(a, in);
+                        a.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                a.refreshBackground();
+                                render();
+                                a.toast(ok ? "哼，背景换好了，别盯着看。"
+                                        : "笨蛋，这张图读不了或太大，原背景没动。");
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        row.addView(pick, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView reset = AppUi.smallAction(a, "哼，恢复默认", AppUi.MUTED);
+        reset.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                BackgroundManager.clear(a);
+                a.refreshBackground();
+                render();
+                a.toast("哼，猫咪背景回来了。");
+            }
+        });
+        row.addView(reset, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(row, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+        card.addView(AppUi.text(a, BackgroundManager.enabled(a)
+                        ? "当前：自定义背景（已保存到 " + BackgroundManager.file(a).getName() + "）"
+                        : "当前：内置猫咪背景",
+                10f, AppUi.FAINT, false),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
         AppUi.add(col, card, 14);
     }
 
@@ -313,6 +371,30 @@ final class SettingsPage implements MainActivity.Page {
         addHideToggle(card, "Magisk DenyList",
                 "把固定检测目标加入 DenyList；当前后端不是 Magisk 时跳过。",
                 denyList, 2, "magisk_deny");
+
+        card.addView(AppUi.section(a, "KERNELPATCH / KPM 控制"),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 13), 0, 0));
+        card.addView(AppUi.text(a, "qc-hide KPM 的 status 回读要用修补 boot 时的 SuperKey。"
+                        + "倾城自己修补仍用固定 key；只有外部用别的 key 打过 boot 才需要设置。"
+                        + "当前：" + (PatchEngine.hasCustomSuperkey(a)
+                                ? "自定义 SuperKey（本地保存，不回显）"
+                                : "倾城默认 SuperKey"),
+                10.5f, AppUi.MUTED, false),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        LinearLayout kpRow = AppUi.row(a);
+        TextView setKey = AppUi.smallAction(a, "哼，设置 SuperKey", AppUi.ACCENT);
+        setKey.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                a.changeKpSuperKey();
+            }
+        });
+        kpRow.addView(setKey, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(kpRow, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
         AppUi.add(col, card, 14);
     }
 
@@ -714,7 +796,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 22）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 23）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"
@@ -847,7 +929,9 @@ final class SettingsPage implements MainActivity.Page {
                 // Only the `feature get` section carries the authoritative post-write value;
                 // check/set/save lines may end in bare digits and would confuse the parser.
                 String getOut = RootManager.section(out, "@@GET");
-                int actual = HideManager.featureState(getOut.isEmpty() ? out : getOut);
+                // @@GET is authoritative; an empty section must stay UNKNOWN instead of
+                // re-parsing check/set/save lines that can end in a bare digit.
+                int actual = getOut.isEmpty() ? -1 : HideManager.featureState(getOut);
                 boolean applied = value == 1 ? actual == 1 : actual == 0;
                 LogStore.add(a, "设置内核特性 " + name + "=" + value
                         + " → " + (skipped ? "已跳过" : applied && r.ok() ? "成功"
@@ -976,7 +1060,7 @@ final class SettingsPage implements MainActivity.Page {
                         .append("  if [ -n \"$RP\" ] && [ \"$EXP_RP\" -gt 0 ] && [ \"$OK_RP\" -eq \"$EXP_RP\" ]; then\n")
                         .append("    echo '可见值已伪装：ro.build.date / fingerprint；硬件证明未改'\n")
                         .append("  else\n")
-                        .append("    echo '可见值未改写（无 resetprop 或执行失败）：仅写入 uts_config，需重启由后端应用'; RC=1\n")
+                        .append("    echo '可见值未改写（无 resetprop 或执行失败）：仅写入 uts_config，需重启由后端应用；不判失败'\n")
                         .append("  fi\n")
                         .append("  echo '已自动生成 uts_config（release / version / kernel / build_date / fingerprint）'\n")
                         .append("fi\n");

@@ -94,9 +94,15 @@ final class AppUi {
      */
     static void background(View v) {
         Resources res = v.getResources();
-        Drawable src = res.getDrawable(R.drawable.mask_page_bg, null);
-        Bitmap bm = src instanceof BitmapDrawable ? ((BitmapDrawable) src).getBitmap() : null;
+        Bitmap custom = BackgroundManager.bitmap(v.getContext());
+        Bitmap bm = custom;
+        Drawable src = null;
+        if (bm == null) {
+            src = res.getDrawable(R.drawable.mask_page_bg, null);
+            bm = src instanceof BitmapDrawable ? ((BitmapDrawable) src).getBitmap() : null;
+        }
         Drawable wallpaper = bm != null ? new CenterCropDrawable(bm) : src;
+        if (wallpaper == null) return;
         // A soft white scrim keeps the dark light-theme text readable on every page.
         GradientDrawable veil = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x14FFFFFF, 0x0AFFFFFF, 0x1AFFFFFF});

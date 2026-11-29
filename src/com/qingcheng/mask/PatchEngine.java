@@ -1,6 +1,7 @@
 package com.qingcheng.mask;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.AssetManager;
 
 import java.io.BufferedReader;
@@ -69,6 +70,36 @@ final class PatchEngine {
 
     /** Default SuperKey used by the fixed FP / exclusive boot-injection routes. */
     static final String DEFAULT_SUPERKEY = "qingcheng123";
+
+    private static final String KP_KEY_PREFS = "qingcheng_kp_key";
+    private static final String KP_KEY_PREF = "superkey";
+
+    /**
+     * SuperKey for the KPM control path only. Our own patch routes still use the fixed key above;
+     * a device patched elsewhere with a different key needs the value the user actually flashed.
+     */
+    static String superkey(Context c) {
+        String s = c.getSharedPreferences(KP_KEY_PREFS, Context.MODE_PRIVATE)
+                .getString(KP_KEY_PREF, "");
+        return validSuperkey(s) ? s : DEFAULT_SUPERKEY;
+    }
+
+    static boolean hasCustomSuperkey(Context c) {
+        return !DEFAULT_SUPERKEY.equals(superkey(c));
+    }
+
+    /** Empty input restores the built-in default; malformed keys are rejected without writing. */
+    static boolean setSuperkey(Context c, String value) {
+        String v = value == null ? "" : value.trim();
+        SharedPreferences.Editor e = c.getSharedPreferences(KP_KEY_PREFS, Context.MODE_PRIVATE).edit();
+        if (v.isEmpty()) {
+            e.remove(KP_KEY_PREF);
+            return e.commit();
+        }
+        if (!validSuperkey(v)) return false;
+        e.putString(KP_KEY_PREF, v);
+        return e.commit();
+    }
 
     /** Only one patch job may own the shared work directory at a time. */
     static final Object WORK_LOCK = new Object();
@@ -478,9 +509,9 @@ final class PatchEngine {
             log.append("[说明] 当前设备内核 CONFIG_MODULE_SIG 未开启、CONFIG_KALLSYMS=y，"
                     + "kpimg/kptools 运行时解析符号；不加载未签名或不匹配的 .ko。\n");
         }
-        log.append("[授权] 使用倾城固定 SuperKey。\n");
+        log.append("[授权] 使用当前配置的 SuperKey（与 KPM 控制链同源；未配置时为内置默认值）。\n");
         synchronized (WORK_LOCK) {
-        Result r = patchBoot(c, image, DEFAULT_SUPERKEY,
+        Result r = patchBoot(c, image, superkey(c),
                 image == null ? "image" : image.getName(), partition);
         log.append(r.log == null ? "" : r.log).append('\n');
         if (!r.ok || !validPatchedImage(image, r.output, partition, log)) {
@@ -520,8 +551,8 @@ final class PatchEngine {
             r = LkmPatchEngine.patchWithKsuKo(c, image, partition, kernelRelease);
         } else {
             log.append("[路线] 无精确 KMI 匹配，改用通用 Boot 内核注入（不加载不匹配 .ko）\n");
-            log.append("[授权] 使用倾城固定 SuperKey。\n");
-            r = patchBoot(c, image, DEFAULT_SUPERKEY,
+            log.append("[授权] 使用当前配置的 SuperKey（与 KPM 控制链同源；未配置时为内置默认值）。\n");
+            r = patchBoot(c, image, superkey(c),
                     image == null ? "image" : image.getName(), partition);
         }
         log.append(r.log == null ? "" : r.log).append('\n');
@@ -702,7 +733,11 @@ final class PatchEngine {
         return null;
     }
 
-    /** UI gate: magic, trustworthy filename and patch binding must all agree with the target. */
+    /**
+     * UI gate for choosing a source image (first patch OR later flash): magic and trustworthy
+     * filename only. A freshly picked stock image has no binding by design; the binding is a
+     * flash-side gate checked by {@link FlashManager#flash} after a generated image exists.
+     */
     static String imagePartitionError(File image, String sourceName, String partition) {
         if (image == null || !image.isFile()) return "镜像不存在";
         String magic = bootMagic(image);
@@ -717,7 +752,7 @@ final class PatchEngine {
         if (guessed != null && !guessed.equals(partition)) {
             return "镜像文件名指向 " + guessed + "，不能刷到 " + partition + "。";
         }
-        return bindingError(image, partition);
+        return null;
     }
 
     /**

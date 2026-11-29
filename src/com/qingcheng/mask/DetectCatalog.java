@@ -211,8 +211,15 @@ final class DetectCatalog {
      * list when two targets share a UID; -1 means the enumeration failed (fail closed).
      */
     static int distinctInstalledUidCount(Context c) {
+        // Pure POSIX shell dedupe: some old toybox builds have no awk. Fail closed stays intact.
         String script = detectorUidScript(c)
-                + "printf '%s\\n' $DET_UIDS | awk 'NF && !seen[$0]++ { n++ } END { print n+0 }'\n";
+                + "QC_SEEN=''\nQC_N=0\n"
+                + "for u in $DET_UIDS; do\n"
+                + "  case \" $QC_SEEN \" in *\" $u \"*) continue ;; esac\n"
+                + "  QC_SEEN=\"$QC_SEEN $u\"\n"
+                + "  QC_N=$((QC_N+1))\n"
+                + "done\n"
+                + "printf '%s\\n' \"$QC_N\"\n";
         Shell.Result r = Shell.run(script, 15000L);
         if (!r.ok() || r.out == null) return -1;
         for (String line : r.out.split("\\n")) {
@@ -300,9 +307,16 @@ final class DetectCatalog {
      */
     static String installedUidCsv(Context c, int max) {
         if (max < 1) max = 8;
+        // Same pure-shell dedupe with a hard cap; no awk on minSdk 24 devices.
         String script = detectorUidScript(c)
-                + "QC_CSV=$(printf '%s\\n' $DET_UIDS | awk -v max=" + max
-                + " 'NF && !seen[$0]++ { if (n < max) { printf \"%s%s\", sep, $0; sep=\",\"; n++ } }')\n"
+                + "QC_SEEN=''\nQC_N=0\nQC_CSV=''\n"
+                + "for u in $DET_UIDS; do\n"
+                + "  case \" $QC_SEEN \" in *\" $u \"*) continue ;; esac\n"
+                + "  QC_SEEN=\"$QC_SEEN $u\"\n"
+                + "  QC_N=$((QC_N+1))\n"
+                + "  if [ \"$QC_N\" -gt " + max + " ]; then break; fi\n"
+                + "  if [ -z \"$QC_CSV\" ]; then QC_CSV=\"$u\"; else QC_CSV=\"$QC_CSV,$u\"; fi\n"
+                + "done\n"
                 + "printf '%s\\n' \"$QC_CSV\"\n";
         Shell.Result r = Shell.run(script, 15000L);
         if (!r.ok() || r.out == null) return "";
@@ -517,7 +531,7 @@ final class DetectCatalog {
                 .append("/data/user_de/0/com.qingcheng.mask\n")
                 .append("QC_UMOUNT\n")
                 // Same authoritative module.prop discovery as PathHide. Appending before the
-                // baseline check keeps the static floor intact; the awk dedupe below collapses it.
+                // baseline check keeps the static floor intact; the shell dedupe below collapses it.
                 .append("  for mp in /data/adb/modules/*/module.prop; do\n")
                 .append("    [ -f \"$mp\" ] && grep -qi '^id=.*ommega' \"$mp\" "
                         + "&& printf '%s\\n' \"${mp%/module.prop}\"\n")
@@ -531,13 +545,20 @@ final class DetectCatalog {
                 .append("  QC_DYN=1\n")
                 // Scan EVERY field: bind-mount sources often live in field 4 (root)
                 // or in lowerdir= options, not only in $5 / the token after '-'.
-                .append("  awk '{ for(i=1;i<=NF;i++) if (index($i,\"/data/adb\")>0 "
-                        + "|| index($i,\"/data/local/tmp\")>0 || index($i,\"/modules\")>0) print $i }' "
-                        + "/proc/self/mountinfo 2>/dev/null >> \"$QC_TMP\" || QC_DYN=0\n")
+                .append("  tr ' \\t' '\\n' < /proc/self/mountinfo 2>/dev/null "
+                        + "| grep -E '/data/adb|/data/local/tmp|/modules' >> \"$QC_TMP\" || QC_DYN=0\n")
                 .append("  [ \"$QC_DYN\" -eq 1 ] || echo 'mountinfo 动态采集失败：仅写入静态基线'\n")
                 // Rebuild every time through a temp file + rename: a kill/timeout can never
                 // leave a truncated UmountPATH behind. No `! -s` gate on the old file.
-                .append("  awk 'NF && !seen[$0]++' \"$QC_TMP\" > \"$QC_TMP.out\" "
+                .append("  QC_SEEN=''\n")
+                .append("  : > \"$QC_TMP.out\"\n")
+                .append("  while IFS= read -r qc_line; do\n")
+                .append("    [ -n \"$qc_line\" ] || continue\n")
+                .append("    case \" $QC_SEEN \" in *\" $qc_line \"*) continue ;; esac\n")
+                .append("    QC_SEEN=\"$QC_SEEN $qc_line\"\n")
+                .append("    printf '%s\\n' \"$qc_line\" >> \"$QC_TMP.out\"\n")
+                .append("  done < \"$QC_TMP\"\n")
+                .append("  [ -f \"$QC_TMP.out\" ] "
                         + "|| { echo 'UmountPATH 临时写入失败，拒绝报告成功'; rm -f \"$QC_TMP\" \"$QC_TMP.out\"; RC=1; continue; }\n")
                 .append("  [ \"$(grep -c . \"$QC_TMP.out\" 2>/dev/null || echo 0)\" -ge 40 ] "
                         + "|| { echo 'UmountPATH 去重后条目不足，拒绝覆盖现有配置'; rm -f \"$QC_TMP\" \"$QC_TMP.out\"; RC=1; continue; }\n")

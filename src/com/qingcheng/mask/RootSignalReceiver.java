@@ -20,31 +20,29 @@ public final class RootSignalReceiver extends BroadcastReceiver {
         if (context == null || intent == null) return;
         String action = intent.getAction();
         if (action == null) return;
-        // The explicit grant action is forgeable by any app. Broadcast delivery is re-dispatched
-        // by system_server, so Binder.getCallingUid() is always 1000 here; the only app-side
-        // sender identity is BroadcastReceiver.getSentFromUid() (API 34+, and only when the
-        // sender opted in). Below 34 / no opt-in we cannot authenticate the sender, so we ignore
-        // the hint instead of pretending an arbitrary app can trigger a Root recheck. Periodic
-        // Root detection remains intact; this broadcast is only a hint, never an authority.
-        if (RootSignalBus.ACTION_ROOT_GRANTED.equals(action)) {
-            // Explicit grants are forgeable. Without API 34 sender identity we drop the hint
-            // entirely instead of letting any app poke the Root probe.
-            if (Build.VERSION.SDK_INT < 34) return;
-            int uid = getSentFromUid();
-            if (uid != 0 && uid != 2000 && uid != context.getApplicationInfo().uid) return;
-        } else if (BootAutoCheck.ACTION_BOOT_ROOT_READY.equals(action)) {
-            // Root-side service.sh sends this as uid 0. Below 34 it stays an untrusted hint
-            // that only triggers a fresh local probe, never a grant or a write by itself.
-            if (Build.VERSION.SDK_INT >= 34) {
+        // Explicit grant broadcasts are forgeable by any app, and system_server re-dispatch makes
+        // Binder.getCallingUid() useless here. The root-side boot service presents a secret from
+        // our app-private files dir; ordinary apps cannot read it. getSentFromUid() remains only a
+        // legacy fallback on API 34+ when the sender opted in. Either way this is just a hint that
+        // triggers our own local probe; it never grants Root or writes system state.
+        String supplied = intent.getStringExtra(RootSignalBus.EXTRA_TOKEN);
+        String expected = RootSignalBus.token(context);
+        // The root boot service knows the app-private secret; ordinary apps do not. This works
+        // on every API level and does not depend on getSentFromUid() opt-in.
+        boolean rootAuthed = supplied != null && expected.length() == 32 && expected.equals(supplied);
+        if (RootSignalBus.ACTION_ROOT_GRANTED.equals(action)
+                || BootAutoCheck.ACTION_BOOT_ROOT_READY.equals(action)) {
+            if (!rootAuthed) {
+                // Legacy path: only API 34+ can identify the sender, and only when it opted in.
+                if (Build.VERSION.SDK_INT < 34) return;
                 int uid = getSentFromUid();
                 if (uid != 0 && uid != 2000 && uid != context.getApplicationInfo().uid) return;
             }
         } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
-            // USER_PRESENT is a system broadcast. Below 34 we cannot prove the sender, so any app
-            // could poke this hint; drop it instead of letting a fake same-named action wake a
-            // Root probe. It is only a safety net; BOOT_COMPLETED still covers real unlock/boot.
-            if (Build.VERSION.SDK_INT < 34 || getSentFromUid() != 1000) return;
+            if (!rootAuthed && (Build.VERSION.SDK_INT < 34 || getSentFromUid() != 1000)) return;
         }
+        // BOOT_COMPLETED has no readable sender identity; treat it as an untrusted hint that
+        // only schedules a local probe. BootAutoCheck.schedule() rate-limits repeated pokes.
         BootAutoCheck.onSignal(context.getApplicationContext(), action);
         RootSignalBus.onSignal(context.getApplicationContext(), action);
         // BootAutoModule retries until the shell sees result=1; without this the

@@ -35,7 +35,7 @@ native `open()+read()` 可以直接读到真实 `/proc/*`、`/data/adb/*` 内容
 - [ ] `read` 替换必须处理偏移、短读、并发 seek；禁止把整个文件替换成空串导致
       `readdir`/解析器提前结束。
 - [ ] 增加 `KPM_CTL0 status` 位：`openat=1 read=1 newfstatat=1`，
-      只有全部为 1 且无 WARN 才能写「已回读生效」。
+      只有全部为 1 且无 WARN 才能标「status 达标（视图层）」，仍不等于真机通过。
 - [ ] 真机验证目标 App 视角 vs Root 视角 vs `su <uid>` 视角三路一致；
       `su <uid>` 只作辅助，不能替代真实 SELinux domain。
 - [ ] RANDSTRUCT ROM 上所有 struct 偏移改用 `offsetof`/特征扫描，失败必须显式降级。
@@ -90,6 +90,6 @@ native `open()+read()` 可以直接读到真实 `/proc/*`、`/data/adb/*` 内容
 3. **不刷 boot**：4 系 kpimg/kptools 修补镜像路线需单独授权。
 4. **不发版**：本地构建只验证签名/哈希/pairs；commit/push/tag/Release 等用户点头。
 5. **三条口径**必须在 UI、README、DELIVERY、Release body 同步：
-   - 只改善环境视图一致性，不保证通过具体游戏反作弊；
-   - ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；
+   - 本项目改善 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），不保证通过任何具体游戏反作弊；
+   - 腾讯 ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；
    - PC 端 Vanguard / EAC / BattlEye 完全不适用。

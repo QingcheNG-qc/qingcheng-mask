@@ -62,8 +62,9 @@ final class BootAutoCheck {
         if (c == null || !enabled(c) || StealthManager.isStealth(c)) return;
         long now = SystemClock.elapsedRealtime();
         if (RUNNING.get() || now - lastScheduleAt < MIN_INTERVAL_MS) return;
-        lastScheduleAt = now;
         if (!RUNNING.compareAndSet(false, true)) return;
+        // Only the thread that actually owns the run may consume the interval window.
+        lastScheduleAt = now;
         final Context app = c.getApplicationContext();
         new Thread(new Runnable() {
             @Override public void run() {
@@ -111,8 +112,9 @@ final class BootAutoCheck {
         boolean still = HideManager.stillPendingReboot(effect, pending);
         if (!still) HideManager.setPendingReboot(c, false);
         LogStore.add(c, "开机后台自启：" + safeBackend(info) + " 就绪，隐藏复查 "
-                + (pending.size() - done.size()) + "/" + pending.size()
-                + (still ? " 项仍待生效（延迟挂载需真机确认）。" : " 项全部生效。"));
+                + (pending.isEmpty() ? "无待复查项（不据此宣称生效）。"
+                    : ((pending.size() - done.size()) + "/" + pending.size()
+                        + (still ? " 项仍待生效（延迟挂载需真机确认）。" : " 项全部生效。"))));
     }
 
     private static String safeBackend(RootManager.Info info) {

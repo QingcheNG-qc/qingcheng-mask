@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
 
     private FrameLayout stage;
     private LinearLayout nav;
+    private View backgroundRoot;
     private final TextView[] navIcons = new TextView[4];
     private final TextView[] navLabels = new TextView[4];
     private final Page[] pages = new Page[4];
@@ -101,6 +102,20 @@ public class MainActivity extends Activity {
                 char ch = source.charAt(i);
                 if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) continue;
                 return "";
+            }
+            return null;
+        }
+    }};
+
+    private static final InputFilter[] ALNUM_ONLY = new InputFilter[]{new InputFilter() {
+        @Override
+        public CharSequence filter(CharSequence source, int start, int end,
+                                   Spanned dest, int dstart, int dend) {
+            for (int i = start; i < end; i++) {
+                char ch = source.charAt(i);
+                boolean alnum = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+                        || (ch >= '0' && ch <= '9');
+                if (!alnum) return "";
             }
             return null;
         }
@@ -242,6 +257,7 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setFitsSystemWindows(true);
         AppUi.background(root);
+        backgroundRoot = root;
 
         stage = new FrameLayout(this);
         LinearLayout.LayoutParams stageLp = new LinearLayout.LayoutParams(
@@ -531,6 +547,7 @@ public class MainActivity extends Activity {
         root.setPadding(AppUi.dp(this, 34), AppUi.dp(this, 34),
                 AppUi.dp(this, 34), AppUi.dp(this, 34));
         AppUi.background(root);
+        backgroundRoot = root;
 
         ImageView icon = AppUi.avatar(this, 78);
         icon.setAlpha(0.66f);
@@ -694,6 +711,38 @@ public class MainActivity extends Activity {
         trackAndShow(d);
     }
 
+    /** Local-only KernelPatch key override for the KPM control path. */
+    void changeKpSuperKey() {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setFilters(ALNUM_ONLY);
+        input.setHint("KernelPatch SuperKey（8-63 位字母或数字，留空恢复默认）");
+        input.setTextColor(AppUi.TEXT);
+        input.setHintTextColor(AppUi.FAINT);
+        input.setBackground(AppUi.solid(this, AppUi.SURFACE_SOFT, 12, AppUi.LINE));
+        input.setPadding(AppUi.dp(this, 12), AppUi.dp(this, 10),
+                AppUi.dp(this, 12), AppUi.dp(this, 10));
+        AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
+                .setTitle("哼，KPM SuperKey")
+                .setMessage("只有你用别的 key 修补过 boot 才需要填；倾城自己修补仍用固定 key。"
+                        + "只保存在本 App 私有目录，不回显、不上传。")
+                .setView(input)
+                .setNegativeButton("哼，算了", null)
+                .setPositiveButton("哼，保存", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String v = input.getText().toString().trim();
+                        if (!PatchEngine.setSuperkey(MainActivity.this, v)) {
+                            toast("笨蛋，SuperKey 只能是 8-63 位字母或数字");
+                            return;
+                        }
+                        toast(v.isEmpty() ? "哼，已恢复倾城默认 SuperKey。"
+                                : "哼，KPM SuperKey 已本地保存。");
+                    }
+                }).create();
+        trackAndShow(d);
+    }
+
     // ------------------------------------------------------------------
     // File picking and module installation
     // ------------------------------------------------------------------
@@ -723,7 +772,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    void pickModuleIcon(ImageCallback cb) {
+    void pickImage(ImageCallback cb) {
         imageCallback = cb;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -733,6 +782,15 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             toast("哼，没有可用的图片选择器");
         }
+    }
+
+    void pickModuleIcon(ImageCallback cb) {
+        pickImage(cb);
+    }
+
+    /** Rebind the current root so a newly picked/reset background appears immediately. */
+    void refreshBackground() {
+        if (backgroundRoot != null) AppUi.background(backgroundRoot);
     }
 
     @Override

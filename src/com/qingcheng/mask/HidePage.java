@@ -140,7 +140,7 @@ final class HidePage implements MainActivity.Page {
         AppUi.add(col, AppUi.section(a, "隐藏链路"), 20);
         String[] names = {"1 · FuseHide", "2 · Zygisk Next", "3 · HMA-OSS",
                 "4 · 内核级隐藏", "5 · TrickyStore", "6 · 隐藏 BL",
-                "7 · 远程 TEE 转发（本地校验）"};
+                "7 · 远程 TEE 转发（本地校验）", "8 · qc-hide KPM（回读 status）"};
         final boolean readFail = status != null && !status.available;
         if (readFail) {
             LinearLayout warn = AppUi.card(a);
@@ -161,8 +161,12 @@ final class HidePage implements MainActivity.Page {
             top.addView(name, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 7), 0, 0, 0));
             top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
-            String tag = readFail ? "读取失败"
-                    : (s == null ? "待检测" : (s.configured ? "已配置" : (s.modulePresent ? "待配置" : "未安装")));
+            String tag;
+            if (readFail) tag = "读取失败";
+            else if (s == null) tag = "待检测";
+            else if (i == 7) tag = s.configured ? "status 达标（视图层）"
+                    : (s.modulePresent ? "status 未达标" : "未检测到 KPM");
+            else tag = s.configured ? "已配置" : (s.modulePresent ? "待配置" : "未安装");
             top.addView(AppUi.pill(a, tag, dot,
                     s != null && s.configured ? AppUi.OK_TINT
                             : (s != null && s.modulePresent ? AppUi.WARN_TINT : AppUi.SURFACE_SOFT)));
@@ -256,6 +260,7 @@ final class HidePage implements MainActivity.Page {
             case 4: return status.tricky;
             case 5: return status.keymint;
             case 6: return status.ommega;
+            case 7: return status.kpm;
             default: return null;
         }
     }
@@ -292,7 +297,8 @@ final class HidePage implements MainActivity.Page {
         card.addView(top);
         card.addView(AppUi.text(a, "覆盖 AnyCheck、Momo、Holmes、Hunter、NativeCheck、Play Integrity、"
                         + "Key Attestation，以及 Ruru（与 Applist Detector 同包去重）等；游戏目标含"
-                        + "《三角洲行动》。FuseHide 与 TrickyStore 都会写入完整名单；Ommega 不用这份名单，"
+                        + "《三角洲行动》。FuseHide（固定检测 + 运行时注入游戏/自定义）、HMA 与 "
+                        + "TrickyStore 共用同一目标集；Ommega 不用这份名单，"
                         + "且与 TrickyStore 互斥。游戏目标只改善环境视图，不保证通过任何反作弊。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
@@ -319,6 +325,8 @@ final class HidePage implements MainActivity.Page {
                 + "• HMA-OSS：应用列表隔离\n"
                 + "• TrickyStore：A 模式与 target 列表，处理完整性\n"
                 + "• KeyMint / 隐藏 BL：启动状态与可见属性伪装，本机 TEE 真值不可改\n"
+                + "• qc-hide KPM（可选）：回读 statx/getdents/compat/mountinfo 状态位；不计入必做链，"
+                + "只改善内核环境视图，真机未实测\n"
                 + "• Ommega 远程 TEE 转发（可选）：从官方 Releases 自取，读 "
                 + "/data/adb/ommega/ommegadata/config（软链到 /data/misc/keystore/ommega）；"
                 + "App 不内置地址 / token、不联网；自动配置只写你填的值；"

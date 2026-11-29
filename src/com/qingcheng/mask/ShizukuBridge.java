@@ -450,6 +450,9 @@ final class ShizukuBridge {
      * @return null when no elevated shell is available; otherwise the command result.
      */
     static Shell.Result run(String cmd, long timeoutMs) {
+        // One deadline for every candidate: a hung su must not consume the caller's full timeout
+        // several times over (direct su already has the same 50s global budget in Shell.java).
+        final long deadline = System.currentTimeMillis() + timeoutMs;
         if (!isAvailable()) {
             // DF/DirtyFrag hands off to KernelSU and never creates a Shizuku/Stellar binder.
             // This is an expected state, not a Root failure; the direct su probe below is the
@@ -464,7 +467,7 @@ final class ShizukuBridge {
         }
 
         Shell.Result uid = execRemote(new String[]{"/system/bin/sh", "-c", "id -u"},
-                Math.min(timeoutMs, 8000L), null);
+                Math.min(8000L, remaining(deadline)), null);
         if (launchFailure(uid)) {
             lastInfo = "远程进程创建失败: " + uid.out;
             log(lastInfo);
@@ -475,7 +478,7 @@ final class ShizukuBridge {
                 + text(uid.out);
         log(lastInfo);
         if (uid.ok() && "0".equals(uidText)) {
-            Shell.Result r = execRemote(new String[]{"/system/bin/sh", "-c", cmd}, timeoutMs, null);
+            Shell.Result r = execRemote(new String[]{"/system/bin/sh", "-c", cmd}, remaining(deadline), null);
             if (remoteUsable(r)) {
                 lastInfo += "; 直接 root shell";
                 return r;
@@ -485,11 +488,11 @@ final class ShizukuBridge {
 
         for (String su : SU_CANDIDATES) {
             Shell.Result probe = execRemote(new String[]{su, "-c", "id -u"},
-                    Math.min(timeoutMs, 8000L), null);
+                    Math.min(8000L, remaining(deadline)), null);
             String probeId = findRootId(probe.out);
             log("su=" + su + " id=" + text(probe.out));
             if (probe.ok() && "0".equals(probeId)) {
-                Shell.Result r = execRemote(new String[]{su, "-c", cmd}, timeoutMs, null);
+                Shell.Result r = execRemote(new String[]{su, "-c", cmd}, remaining(deadline), null);
                 if (remoteUsable(r)) {
                     lastInfo += "; su=" + su;
                     return r;
@@ -500,7 +503,7 @@ final class ShizukuBridge {
                 // Short stdin probe first: a candidate that is not a stdin-driven su must not
                 // consume the caller's entire 600s deadline. The real command below keeps it.
                 Shell.Result stdinProbe = execRemote(new String[]{su},
-                        Math.min(timeoutMs, 8000L),
+                        Math.min(8000L, remaining(deadline)),
                         "QC_UID=$(id -u 2>/dev/null)\n"
                                 + "echo \"__QC_PROBE_UID=$QC_UID\"\nexit 0\n");
                 if (!text(stdinProbe.out).contains("__QC_PROBE_UID=0")) continue;
@@ -516,7 +519,11 @@ final class ShizukuBridge {
                         + "echo \"__QC_RC=$__QC_RC\"\nexit $__QC_RC\n";
                 // Never clamp the caller's deadline here: a 600s flash through a
                 // stdin-only su must not be killed at 8s mid-dd.
-                Shell.Result viaStdin = execRemote(new String[]{su}, timeoutMs, stdin);
+                if (remaining(deadline) <= 0) {
+                    log("su=" + su + " 探测预算用尽，回退直接 su");
+                    break;
+                }
+                Shell.Result viaStdin = execRemote(new String[]{su}, remaining(deadline), stdin);
                 String stdinOut = text(viaStdin.out);
                 int b = stdinOut.indexOf("__QC_BEGIN__");
                 int e = stdinOut.indexOf("__QC_END__");
@@ -547,8 +554,15 @@ final class ShizukuBridge {
         return null;
     }
 
+    private static long remaining(long deadline) {
+        return Math.max(0L, deadline - System.currentTimeMillis());
+    }
+
     private static boolean launchFailure(Shell.Result r) {
-        return r != null && r.code == -1 && r.out != null && r.out.startsWith("EXEC_ERROR");
+        // Same two launch-failure markers as Shell.java: a short probe timeout is a failed
+        // candidate too, otherwise stdin-only su never gets its stdin retry.
+        if (r == null || r.code != -1 || r.out == null) return false;
+        return r.out.startsWith("EXEC_ERROR") || r.out.startsWith("TIMEOUT");
     }
 
     /** A broken binder channel must fall through to direct su, never shadow it. */
