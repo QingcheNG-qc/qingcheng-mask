@@ -3,8 +3,9 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 当前版本：`1.0.20`（versionCode 21，KSU 逐 App 授权 + 临时/永久隐藏二选一预设 + LKM 模式增强隐藏；已发布）
-- 上一版本：`1.0.19`（versionCode 20，Root/超时/扫描/隐藏生效判定正确性修复；已发布）
+- 当前版本：`1.0.21`（versionCode 22，检测/游戏目标域 + qc-hide KPM status 回读 + 门控/门禁修复；本地构建，未发布）
+- 上一版本：`1.0.20`（versionCode 21，KSU 逐 App 授权 + 临时/永久隐藏二选一预设 + LKM 模式增强隐藏；已发布）
+- 更早版本：`1.0.19`（versionCode 20，Root/超时/扫描/隐藏生效判定正确性修复；已发布）
 - 更早版本：`1.0.17`（versionCode 18，隐藏效果验证 + 开机后台自启 / 模式种子）
 - 更早版本：`1.0.16`（versionCode 17，安全口径收紧 + vendor_boot 魔数修复）
 - 上一版本：`1.0.15`（versionCode 16）
@@ -134,6 +135,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
+本地构建产物（**未发布**）：`qingcheng-mask-v1.0.21.apk`
+
+- SHA-256：`41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44`
+- 大小：`14,101,839` 字节（约 13.45 MiB）
+- 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- 新增资产：`assets/patch/qc-hide.kpm`（`45515d82…`）、`assets/patch/qc_props.sh`（`5d0695d0…`）、`lib/arm64-v8a/libqckpmctl.so`（`c98514c8…`），均已写入 `build.ps1` 门禁
+- 真机验证：0/9。KPM status 未回读达标前不得写「已生效」；缺口清单见 `kpm/HOOK-GAPS.md`
+- 未 commit / push / tag / Release；未上传 Gitee；未向 GitHub 发布
+
 已发布产物：`qingcheng-mask-v1.0.20.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.20`
@@ -214,6 +225,32 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
+
+### v1.0.21 变更（本地构建，未发布）
+
+1. **目标域拆分**：`DetectCatalog` 新增 20 个内置游戏目标（含《三角洲行动》），
+   `allPackages()` / UID 解析 / PathHide `QC_UIDS` / HMA / TrickyStore target 共用同一集合；
+   `HideManager` 的 HMA「已配置数量」把游戏与自定义目标计入，不再只算固定检测 App + 管理器。
+2. **门控补齐**：补入 `io.github.vvb2060.keyattestation`（Key Attestation 1.8.3，Ommega 可补位）；
+   Ruru 真实包名 `icu.nullptr.applistdetector` 与 Applist Detector 同包，改为别名去重，
+   不再留下永不命中的 `com.byxiaorun.detector`。
+3. **qc-hide KPM 入链**：`assets/patch/qc-hide.kpm` + 静态 PIE `libqckpmctl.so` 走 supercall
+   CTL0 `status` 回读；只有 `statx/getdents/compat_statx/compat_getdents/mountinfo` 全为 1、
+   无 WARN、KALLSYMS 可读且无 RANDSTRUCT 才写「已回读生效」。`RANDSTRUCT` / 8 UID 上限 /
+   `newfstatat`、`openat` 未实现均显式降级。
+4. **残留路径与属性卫生**：补 ACE/春秋常见 su 落点、外挂数据目录；`qc_props.sh` 只从
+   `build.prop` 恢复白名单属性并清理 `ro.magisk.version`，不碰 `ro.boot.*` 启动证明属性，
+   不清零属性区空洞；adb/fastboot 默认不隐藏，需显式 opt-in。
+5. **诚实边界**：`CheckPage` / `SettingsPage` / `HidePage` / `MainActivity` 同步三条口径：
+   只改善 Android 环境视图一致性，不保证通过任何具体游戏反作弊；
+   ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；
+   PC 端 Vanguard / EAC / BattlEye 完全不适用。`kpm/HOOK-GAPS.md` 登记 openat/read 与
+   `/proc/net` 等未覆盖项的实施清单。
+6. **发版门禁**：`build.ps1` 增加 `qc-hide.kpm` / `qc_props.sh` / `libqckpmctl.so` 三项存在性与
+   SHA-256 断言；versionCode 21 → 22 / versionName 1.0.20 → 1.0.21；APK SHA-256
+   `41d454ab…`，大小 `14,101,839` 字节，签名方案与证书不变。
+7. **未执行**：按用户要求「先不发布」，未 commit / push / tag / Release，未上传 Gitee，
+   未向 GitHub 发布；4 系 kpimg/kptools 刷 boot 路线需要单独点头，本版本不实施。
 
 ### v1.0.20 变更（已发布）
 

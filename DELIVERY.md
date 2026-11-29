@@ -7,9 +7,9 @@
 - 上一版发布 APK：`qingcheng-mask-v1.0.19.apk`（已推送 Gitee `origin/master`，commit `233859b`，tag `v1.0.19`，Release ID `1381827` / 附件 ID `3879534`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.19`；直链 HEAD `200` / `14,072,953` 字节，重新下载 SHA-256 `e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154` 与本地一致；未向 GitHub 发布）
 - 更上一版发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本地候选版本：`1.0.20`（versionCode 21），minSdk 24 / targetSdk 34
-- 本地候选 SHA-256：`944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815`
-- 本地候选大小：`14,077,049` 字节
+- **本地构建（未发布）**：`qingcheng-mask-v1.0.21.apk`（versionCode 22），SHA-256 `41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44`，大小 `14,101,839` 字节；V1 + V2 only、V3/V3.1/V4 false，签名块 pair 仅 `0x7109871A` / `0x42726577`，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`。未 commit / push / tag / Release，未上传 Gitee，未向 GitHub 发布
+- 本地构建门禁：`assets/patch/qc-hide.kpm`（`45515d82…`）、`assets/patch/qc_props.sh`（`5d0695d0…`）、`lib/arm64-v8a/libqckpmctl.so`（`c98514c8…`）三项哈希断言已进 `build.ps1`；KPM 真机验证仍 0/9
+- 已发布版本：`1.0.20`（versionCode 21），minSdk 24 / targetSdk 34，SHA-256 `944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815`，大小 `14,077,049` 字节（详见上方发布 APK 条目）
 - 更早版本：`1.0.17`（versionCode 18，已发布），SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`，Gitee Release ID `1379663` / 附件 ID `3868177`
 - 更早版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
 - 更早版本：`1.0.15`（versionCode 16），SHA-256 `de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`，大小 `14,036,089` 字节
@@ -43,6 +43,24 @@
 - 切到 stock 槽（无 Root）后 App 落「未安装 / 寄生」是预期行为，自查报告照实显示，不假装「工作中」。
 
 ---
+
+## v1.0.21 变更（本地构建，未发布）
+
+1. **目标域**：新增 20 个内置游戏目标（《三角洲行动》优先）与 20 个检测 App 共用
+   `allPackages()` / UID / PathHide / HMA / TrickyStore 同一集合；`HideManager` HMA 计数
+   修为「检测 + 游戏 + 自定义 + 管理器」。
+2. **门控**：补 `io.github.vvb2060.keyattestation`；Ruru 真实包 `icu.nullptr.applistdetector`
+   与 Applist Detector 同包去重，删掉永不命中的 `com.byxiaorun.detector`。
+3. **qc-hide KPM**：KPM + `libqckpmctl.so` 进 APK，走 supercall CTL0 回读 status；
+   KALLSYMS 门禁、RANDSTRUCT/8 UID/newfstatat/openat 降级如实记录。
+4. **残留与属性**：补 ACE/春秋路径基线；`qc_props.sh` 只恢复白名单出厂值、清
+   `ro.magisk.version`，不碰 `ro.boot.*`，不清零属性区空洞；adb/fastboot 需 opt-in。
+5. **边界**：UI / README / DELIVERY 三条口径同步（环境视图、不保证过反作弊、PC 不适用）；
+   `kpm/HOOK-GAPS.md` 列 openat/read 与 `/proc/net` 实施清单。
+6. **门禁**：versionCode 21 → 22 / versionName 1.0.20 → 1.0.21；APK SHA-256
+   `41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44`，大小
+   `14,101,839` 字节，签名方案与证书不变。
+7. **未执行**：用户要求「先不发布」；4 系 kpimg/kptools 刷 boot 路线需单独点头，本版不实施。
 
 ## v1.0.20 变更（已发布）
 
@@ -278,7 +296,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 35 个 Java 类进入 `classes.dex`（其中 `com/qingcheng/mask` 29 个；本轮新增 `ShizukuBridge.java`、`ShizukuProvider.java`、`BinderContainer.java` 等协议类，删除 `HomePage.java`、`FlashPage.java`、`SecretCodeReceiver.java`）。
 - `res/raw/fusehide_config.sh`、`res/raw/hma_config.json`、背景图（APK 条目 `res/drawable-nodpi-v4/mask_page_bg.jpg`）、自适应图标、所有 mipmap 均已打包；背景图作为全局背景并由根布局统一加轻遮罩。
 - V1 + V2 签名验证通过，V3 / v3.1 / v4 关闭；签名块 pair 仅 `0x7109871A` / `0x42726577`，证书 SHA-256 与要求一致。
-- `lib/arm64-v8a/libkptools.so` 为增强 KernelPatch 0.13.9，`libksud.so` 基于 KernelSU-Next v3.4.2 `ksud-aarch64-linux-android`，内置 8 个 KMI `.ko` 已重建为信任倾城证书；二者均为 ELF machine=183、未压缩打包，构建脚本校验其 SHA-256。
+- `lib/arm64-v8a/libkptools.so` 为增强 KernelPatch 0.13.9，`libksud.so` 基于 KernelSU-Next v3.4.2 `ksud-aarch64-linux-android`，内置 8 个 KMI `.ko` 已重建为信任倾城证书；`libqckpmctl.so` 为 libc-free 静态 PIE aarch64 supercall 客户端（无 INTERP / 无 NEEDED）。三者均为 ELF machine=183、未压缩打包，构建脚本校验其 SHA-256。
 - `assets/patch/kernelsu/` 内 8 个 aarch64 `kernelsu.ko` 均按重建后的固定 SHA-256 校验，且包含倾城证书 hash；未打包 SUSFS guard 和旧 `kernelpatch.ko`。`assets/patch/**` 保持正斜杠路径，无 backslash entry。
 - 源码/文档中已无拨号密令字符串；设置页隐藏能力全部为 Switch（KSU 三项、4 系五项、Magisk DenyList），KSU 遇 `unsupported` / `managed`、其他后端缺失时会跳过而不是误报成功。
 - Root Shell 执行期间禁用按钮防重复提交；异步回调查 `alive()`；云端下载失败复位 `installingCloud`；文件选择取消时清空回调。
