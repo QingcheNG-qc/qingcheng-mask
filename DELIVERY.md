@@ -2,7 +2,8 @@
 
 ## 产物
 
-- 待发布 APK：`qingcheng-mask-v1.0.19.apk`（versionCode 20；SHA-256 `e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154`，大小 `14,072,953` 字节；V1 + V2 only、V3/V3.1/V4 false；待推送 Gitee `origin/master`、tag `v1.0.19` 与 Release，未向 GitHub 发布）
+- 发布 APK：`qingcheng-mask-v1.0.19.apk`（versionCode 20；已推送 Gitee `origin/master`，commit `233859b`，tag `v1.0.19`，Release ID `1381827` / 附件 ID `3879534`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.19`；直链 HEAD `200` / `14,072,953` 字节，重新下载 SHA-256 `e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154` 与本地一致，`releases/latest` = `v1.0.19`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
+- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.19.apk` 存在
 - 上一版发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
 - 本地候选版本：`1.0.19`（versionCode 20），minSdk 24 / targetSdk 34
@@ -42,7 +43,7 @@
 
 ---
 
-## v1.0.19 变更（待发布）
+## v1.0.19 变更（已发布）
 
 1. **后端与版本探针**：Magisk / KernelSU / APatch 路径探测与版本探针共用清单，补 `command -v` 兜底；只有唯一确认的活动后端才允许安装模块。残留提权工具文件受 `knownManagerLocal` 门控，不再把本地管理器 Root 误判成「越狱模式」。
 2. **stdin 回退预算**：8s 短探针先确认通道，再把调用方完整超时（刷写 600s）交给真正的命令；Shizuku 与直接 su 两条线同口径，假候选不再各吃 600s。
