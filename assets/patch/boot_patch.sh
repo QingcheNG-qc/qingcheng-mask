@@ -52,14 +52,14 @@ set +x
   fi
 fi
 
-if [ ! $(./kptools -i kernel -f | grep CONFIG_KALLSYMS=y) ]; then
+if ! ./kptools -i kernel -f | grep -q 'CONFIG_KALLSYMS=y'; then
 	echo "- Patcher has Aborted!"
 	echo "- APatch requires CONFIG_KALLSYMS to be Enabled."
 	echo "- But your kernel seems NOT enabled it."
 	exit 1
 fi
 
-if [  $(./kptools -i kernel -l | grep patched=false) ]; then
+if ./kptools -i kernel -l | grep -q 'patched=false'; then
 	echo "- Backing boot.img "
   cp "$BOOTIMAGE" "ori.img" >/dev/null 2>&1 || { >&2 echo "- Backup failed, refusing to patch"; exit 1; }
   # Bind the backup to THIS image and active slot so boot_unpatch.sh cannot flash a stale

@@ -97,12 +97,12 @@ foreach ($r in $requiredPatchAssets) {
 $expectedAssetHashes = @{
     'notice.txt' = '4a81cca21e5f40ba53e05ca037b69c15ce7bea8e915e237d9de0f31d53fc44c6'
     'patch/boot_extract.sh' = 'e2d58f11af1d3820f97272621e675551662ac45cfb0f8074f5161da6e4bc95c7'
-    'patch/boot_patch.sh' = '325ed49e45bf3f39a5777a0029514f565f039039b2286e9d8c9d7cd838bd5164'
+    'patch/boot_patch.sh' = '550d42fa54c3c426e93c2126f51ba222f3d512c390340547f7c558e896fe5b52'
     'patch/boot_unpatch.sh' = 'b4933e6cafb768290c64ba528c858c1fa2680ca3dffc96137e52bae61b5f74be'
     'patch/util_functions.sh' = 'ae21852953498bd4da0367281a78cb3598a4e6c5370a8f6e411c405ec411ba55'
     'patch/kpimg' = '7a7aa4b930d1a9d684cbb426a3999f75cb2e2cead26673dcbbc5f70871f01141'
     'patch/kpimg.version' = '6f526d896102934f3e682b8f1f8713a8544dc2427b723981bdafcf524ed877d6'
-    'patch/qc-hide.kpm' = '6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f'
+    'patch/qc-hide.kpm' = '43288e75595d10316dc950be9215271f24e89571448ce94a69618ba862e878af'
     'patch/qc_props.sh' = '67f72af158bbef1493fb85e41f971ce0ab757a1b328461e1232cdb039644f843'
     'fonts/OFL.txt' = '538078469839b4a2e7ad22bef4ebe41681a4e53749bb2a072144024f1d6d703d'
     'fonts/qc_cute.ttf' = '812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d'
@@ -123,7 +123,7 @@ foreach ($rel in $expectedAssetHashes.Keys) {
     if ($actual -ne $expectedAssetHashes[$rel]) { throw "asset hash mismatch: $rel" }
 }
 $hideSrc = Get-Content "$root\src\com\qingcheng\mask\HideManager.java" -Encoding UTF8 -Raw
-if ($hideSrc -notmatch '6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f') {
+if ($hideSrc -notmatch '43288e75595d10316dc950be9215271f24e89571448ce94a69618ba862e878af') {
     throw 'HideManager.KPM_SHA256 must match the pinned qc-hide.kpm asset hash'
 }
 
@@ -148,9 +148,9 @@ if ($ctlSrc -notmatch 'detect_version' -or $ctlSrc -notmatch 'QC_KP_VERSION_FALL
 # Bind each native source revision to the exact binary shipped in this build. A changed source
 # with an unchanged asset (or vice versa) must fail here, not silently ship a stale KPM/.so.
 $hideSourceHash = (Get-FileHash -Algorithm SHA256 (Join-Path $root 'kpm\qc-hide\qc_hide.c')).Hash.ToLowerInvariant()
-if ($hideSourceHash -ne '9e57a002c12f7f0b30f47b26bf3e8f8abda2689b942d465b3405c677a6362920' -or
+if ($hideSourceHash -ne '29c57bb1e4835f2361762d933387903188472f0ff36e7bbd831f8e52ad3834f8' -or
     $expectedAssetHashes['patch/qc-hide.kpm'] -ne
-    '6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f') {
+    '43288e75595d10316dc950be9215271f24e89571448ce94a69618ba862e878af') {
     throw 'qc_hide.c source hash / qc-hide.kpm binary hash pair is stale; rebuild both together'
 }
 $ctlSourceHash = (Get-FileHash -Algorithm SHA256 (Join-Path $root 'tools\qckpmctl\qc_kpmctl.c')).Hash.ToLowerInvariant()
@@ -294,7 +294,12 @@ if (-not (Test-Path "$root\keystore.jks")) {
     throw 'keystore.jks is missing; refusing to generate a new key because the certificate must stay unchanged'
 }
 $expectedCert = 'fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2'
-$keyInfo = & $keytool -list -keystore "$root\keystore.jks" -storepass android 2>&1 | Out-String
+# The pinned keystore is reproducible; allow CI/local overrides instead of hard-coding secrets.
+$storePass = $env:QC_KEYSTORE_PASS
+if ([string]::IsNullOrEmpty($storePass)) { $storePass = 'android' }
+$keyPass = $env:QC_KEY_PASS
+if ([string]::IsNullOrEmpty($keyPass)) { $keyPass = $storePass }
+$keyInfo = & $keytool -list -keystore "$root\keystore.jks" -storepass $storePass 2>&1 | Out-String
 if ($keyInfo -notmatch 'modtool') { throw 'keystore alias modtool is missing' }
 if ($keyInfo -notmatch 'FA:2F:94:DA:F2:24:3E:43:5D:97:34:31:1F:45:4B:59:46:1E:B7:0A:72:0A:C0:F1:43:03:C8:70:5C:FA:82:D2') {
     throw 'keystore certificate changed unexpectedly'
@@ -304,7 +309,7 @@ Write-Host '==> apksigner (V1 + V2 only; V3 breaks KernelSU manager verification
 $final = Join-Path $root $Out
 Remove-Item -LiteralPath $final -Force -ErrorAction SilentlyContinue
 & $java -jar "$bt\lib\apksigner.jar" sign `
-    --ks "$root\keystore.jks" --ks-pass pass:android --key-pass pass:android `
+    --ks "$root\keystore.jks" --ks-pass "pass:$storePass" --key-pass "pass:$keyPass" `
     --ks-key-alias modtool `
     --min-sdk-version 24 `
     --v1-signing-enabled true `
@@ -373,7 +378,7 @@ if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unex
 
 # The published Release body must carry this exact digest. Rebuilding with changed sources must
 # update this guard, README.md, DELIVERY.md and the Release body together before publishing.
-$expectedApkHash = '1a9f2786d16856638085ef883361c293f51037bf5c8cc4318c91a5e91bd37587'
+$expectedApkHash = 'ee05c3a659dd4bac1b6f4543a3786f5c8a26c3412526b573165ea7d53449314f'
 $actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
 if ($actualApkHash -ne $expectedApkHash) {
     throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"

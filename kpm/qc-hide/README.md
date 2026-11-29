@@ -3,8 +3,8 @@
 本目录是**自研 KPModule**，含源码、`build-kpm.ps1` 构建脚本和已编译产物。
 构建走本机 LLVM 23.1.6 的 clang `--target aarch64-none-elf`（不需要 GNU make /
 `aarch64-none-elf-gcc`），因此「没有工具链、产不出 .kpm」是过时说法。
-但当前发布包 **v1.0.18 仍不含、也不宣称包含任何 KPM**：源码与产物尚未合入
-Java / `build.ps1`，也没有真机回读验证。
+自 **v1.0.21** 起该 KPM 已随 APK 发布（`assets/patch/qc-hide.kpm`），Java 与
+`build.ps1` 均有哈希门禁；但真机回读验证仍为 0/9，状态只代表结构校验，不代表真机生效。
 
 ## 它解决什么
 
@@ -91,8 +91,8 @@ Get-FileHash -Algorithm SHA256 qc-hide.kpm
 
 ```text
 文件:     qc-hide.kpm
-大小:     20,200 字节
-SHA-256:  6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f
+大小:     20,208 字节
+SHA-256:  43288e75595d10316dc950be9215271f24e89571448ce94a69618ba862e878af
 ELF:      elf64-littleaarch64, Type=Relocatable, Machine=EM_AARCH64 (0xB7)
 Sections: .kpm.info / .kpm.init / .kpm.ctl0 / .kpm.exit 全部存在
 元数据:   name=qc-hide, version=0.1.0, license=GPL v2, author=qingcheng

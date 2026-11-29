@@ -91,7 +91,7 @@
 ### 隐身与密码
 
 - **拨号盘密令已删除**，没有 `*#*#9527#*#*` / `*#*#70707#*#*` 入口。
-- 默认解锁密码：`qingcheng`，可在设置页修改；留空保存表示「不修改」，不会偷偷恢复默认；默认密码可用但会提示建议更换，5 次错误后锁 30 秒且重启进程不重置。
+- 默认解锁密码：`qingcheng`，可在设置页修改（A-Z/a-z/0-9，4–64 位）；留空保存表示「不修改」，不会偷偷恢复默认；密码只以 SHA-256 摘要保存在本地，默认密码可用但会提示建议更换，5 次错误后锁 30 秒且重启进程不重置。
 - 设置页的「伪装模式（应用未安装）」独立于 LKM 模式；开启后再次进入应用只显示伪装页，在伪装页连点 7 次后输入密码恢复。
 - 隐身模式不检查更新、不弹窗、不安装 APK；切换到隐身会作废在飞下载并清理弹窗。
 
@@ -139,7 +139,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 已发布产物：`qingcheng-mask-v1.0.22.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`
-- SHA-256: `1a9f2786d16856638085ef883361c293f51037bf5c8cc4318c91a5e91bd37587`
+- SHA-256: `ee05c3a659dd4bac1b6f4543a3786f5c8a26c3412526b573165ea7d53449314f`
 - 大小：`14,110,031` 字节（约 13.46 MiB）
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
@@ -147,7 +147,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义
 - 直链重新下载 `14,110,031` 字节 / SHA-256 与本地一致，`releases/latest` = `v1.0.22`；未向 GitHub 发布
 - 新增：设置页「外观 · 自定义背景图」，选择本地图片后只复制到 App 私有目录；恢复默认退回内置猫咪背景。图片不联网、不上传，解码失败或超过 12 MiB 时保留原背景
-- 修复：raw 名单对齐、KP 版本探测、SuperKey、KPM 失败回滚/状态门禁、脚本注入面、FuseHide 临时文件、Root 信号鉴权、HMA profile 合并与全部 P1/P2/P3 复查项（详见 v1.0.22 变更）
+- 修复：raw 名单对齐、KP 版本探测、SuperKey、KPM 失败回滚/状态门禁、脚本注入面、FuseHide 临时文件、Root 信号鉴权、HMA profile 合并与多项复查项（详见 v1.0.22 变更；未覆盖项见已知限制）
 - 真机验证：0/9。KPM status 未回读达标前不得写「已生效」；缺口清单见 `kpm/HOOK-GAPS.md`
 
 上一版已发布产物：`qingcheng-mask-v1.0.21.apk`
@@ -251,7 +251,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
    图片只存 App 私有目录，不联网、不上传；写入前验证可解码、边长不超过 8192、大小不超过 12 MiB，
    原子替换，失败保留原背景；「恢复默认」退回内置猫咪背景。
 2. **版本与产物门禁**：versionCode 22 → 23 / versionName 1.0.21 → 1.0.22；APK SHA-256
-   `1a9f2786d16856638085ef883361c293f51037bf5c8cc4318c91a5e91bd37587`，大小
+   `ee05c3a659dd4bac1b6f4543a3786f5c8a26c3412526b573165ea7d53449314f`，大小
    `14,110,031` 字节，签名方案与证书不变。`build.ps1` 把两份 raw 名单、native 源码哈希与
    二进制哈希成对绑定，源码变动但资产未重编会直接失败。
 3. **raw 名单与目标域**：`res/raw/fusehide_config.sh` 与 `res/raw/hma_config.json` 移除永不存在的
@@ -262,8 +262,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
    旧 ABI 保留。哈希 `41e5800b7fae3695ed0f074b8a2c0b05a3f919f4dcdc111f005ae2fc5edc9c7f`。
 5. **SuperKey**：设置页新增 KPM SuperKey 输入；KPM 控制链、status 回读与自身修补 boot 都使用当前配置值，
    空值恢复内置默认，非法值拒绝。密钥只存 App 私有目录，不回显、不上传。
-6. **KPM 完整性与失败回滚**：`qc-hide.kpm` 重编为 `6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f`
-   （20,200 字节，源码 `9e57a002c12f7f0b30f47b26bf3e8f8abda2689b942d465b3405c677a6362920`）。
+6. **KPM 完整性与失败回滚**：`qc-hide.kpm` 重编为 `43288e75595d10316dc950be9215271f24e89571448ce94a69618ba862e878af`
+   （20,208 字节，源码 `29c57bb1e4835f2361762d933387903188472f0ff36e7bbd831f8e52ad3834f8`）。
    statx before/after 用私有 owner-tagged slot 避免共享 fargs->local 被同链 KPM 覆盖；UID 列表
    malformed 则整体拒绝并在 set_uids 一次性发布；getdents64 钳制 count/ret、统计 `filter_err`、全过滤时
    保留占位 dirent 不再截断目录；CTL0 copy 失败返回 EFAULT；任一 hook 安装失败则全部回滚并清零状态位；
@@ -294,11 +294,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
     SuperKey 文案与代码统一为「KPM 回读和自身修补 boot 都使用当前配置值」。
 14. **二次复查修复**：`qc_hide.c` 拒绝 `1000abc` 一类畸形 UID token，5.x/6.x 与缺符号时
     `mountinfo` 干净降级并保留 statx/getdents hook；owner-tag 槽位碰撞按「不改视图」处理，
-    注释不再谎称加 preempt-disable。重编 KPM `6540a26f…`（20,200 字节）。
-    HMA 的 `configVersion` 解析/重写/回读统一容忍空格，写入前按 `appList`/`scope` 分节验证
-    40/40，避免全局重复计数假达标；profile 选择先校验结构。开机脚本每次重试都重读 App 当前
-    token，避免 token 轮换后永久失效。FuseHide `am force-stop` 失败即中止；开机复查文案改为
-    「视图层判定达标，真机仍待确认」。
+    注释不再谎称加 preempt-disable。重编 KPM `43288e75…`（20,208 字节）。
+    HMA 的 `configVersion` 解析/重写/回读统一容忍空格，profile 选择先校验结构。开机脚本每次
+    重试都重读 App 当前 token，避免 token 轮换后永久失效。FuseHide `am force-stop` 失败即中止；
+    开机复查文案改为「视图层判定达标，真机仍待确认」。
+15. **全面复查修复**：`KsuGrantManager.supported()` 只要求合法 JSON 且含 `allow_su`，
+    不再把 `non_root` 这一单 App 状态误当作后端能力，避免 root-granted 的自身 profile
+    让 LKM 逐 App 加固永久 no-op。HMA 改为解析 JSON 语义：`mergeHmaConfig` 直接读写
+    `templates`/`scope`，状态计数只统计 scope 真正应用且包含目标的模板（含 `extraAppList`），
+    写入前后都做语义回读；优先取 HMA 管理器自身活动配置为来源，多 profile 时明确提示而非
+    静默选最大版本。`qc_hide.c` 空白占位项清零 `d_ino`/`d_type`，不再泄露 inode/类型。
+    `verify-kpm.py` 增加 ELF 节表边界断言与可选 SHA pin 比对。伪装密码改为 SHA-256 摘要
+    存储并允许字母数字 4–64 位（空值仍表示不修改）；新安装 SuperKey 本机随机生成并持久化，
+    已装内核 Root 的老设备沿用旧值。修正 `boot_patch.sh` 无引号 `[ $(...) ]`、文档过期口径，
+    并把旧 APK 归档到 `dist/archive/`。
 
 ### v1.0.21 变更（已发布）
 
@@ -526,7 +535,7 @@ ramdisk 自带 `insmod` / `modinfo` / `lsmod`。应用现在会按内核版本�
 
 - Windows 主机无法直接执行 ARM64 的 `libkptools.so` / `libksud.so`；真实注入、重打包、刷回与 Root 授权需在 arm64 Android 真机或等效环境验证。
 - KSU 类 `.ko` 的加载依赖 KMI 精确匹配与内核签名校验；倾城已按自身证书修补 KO 并使用 V1+V2 签名，但真机上的 `ksud late-load --package-name com.qingcheng.mask` 时序仍需用户设备实测确认。`CONFIG_KALLSYMS_ALL=y` 的设备属 APatch 上游标注的 initial support 范围。
-- 云端下载未做 SHA-256 校验（取决于上游是否提供哈希）。
+- 云端模块 ZIP / APK 下载均按固定 SHA-256 强制校验，哈希或来源不符即拒绝安装。
 - 内核 Root 只能来自启动镜像内核注入或 KMI 精确匹配的 LKM/ramdisk 注入；未解锁 Bootloader 的设备不能通过本 App 获得内核 Root。
 
 ---

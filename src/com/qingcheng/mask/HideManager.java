@@ -2,6 +2,9 @@ package com.qingcheng.mask;
 
 import android.content.Context;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -20,7 +23,7 @@ final class HideManager {
 
     /** Pinned SHA-256 of assets/patch/qc-hide.kpm; must match build.ps1 hash guard. */
     private static final String KPM_SHA256 =
-            "6540a26fbf293d29732bd1a6c365a14b6f9bb0d8bbe13ff640a0e4ce5be6d53f";
+            "43288e75595d10316dc950be9215271f24e89571448ce94a69618ba862e878af";
 
     interface Progress {
         void step(String line);
@@ -148,6 +151,19 @@ final class HideManager {
         String fuseCount = RootManager.firstLine(RootManager.section(out, "@@FUSE_COUNT"));
         String hmaDir = RootManager.firstLine(RootManager.section(out, "@@HMA_DIR"));
         String hmaCount = RootManager.firstLine(RootManager.section(out, "@@HMA_COUNT"));
+        // Shell greps only prove that strings exist somewhere in the file. Parse the same config
+        // in Java so a target in an unused template is not counted as configured.
+        if (!hmaDir.isEmpty()) {
+            try {
+                Shell.Result hc = Shell.run("cat " + Shell.quote(hmaDir + "/config.json") + "\n", 15000L);
+                if (hc.ok() && hc.out != null) {
+                    List<String> hmaTargets = new ArrayList<>(DetectCatalog.allPackages(ctx));
+                    for (String m : DetectCatalog.HIDE_MANAGERS) hmaTargets.add(m);
+                    hmaCount = String.valueOf(hmaConfiguredCount(hc.out, hmaTargets));
+                }
+            } catch (Exception ignored) {
+            }
+        }
         String tsCount = RootManager.firstLine(RootManager.section(out, "@@TS_COUNT"));
         String zy = RootManager.firstLine(RootManager.section(out, "@@ZYGISK"));
         String sel = RootManager.section(out, "@@SELHIDE").trim();
@@ -1080,30 +1096,6 @@ final class HideManager {
 
     private StepResult applyHma() {
         File raw = writeRaw(R.raw.hma_config, "hma_config_src.json");
-        // Built-in HMA JSON predates Key Attestation and the game targets. Merge every target
-        // (detectors + games + custom) into the blacklist and a cloned scope entry so the
-        // verification below checks the same set that actually goes to HMA.
-        // Never replace a higher-version profile with the built-in 94 snapshot. Read the current
-        // winner first, merge the authoritative target set into it, then publish at
-        // max(existing+1, builtin). A failed merge aborts before anything is written.
-        String dir = "";
-        String base = "";
-        int existingVer = 0;
-        try {
-            Shell.Result sel = Shell.run(hmaDirScript() + "printf '%s\\n' \"$DIR\"\n", 15000L);
-            if (sel.ok() && sel.out != null) dir = RootManager.firstLine(sel.out);
-            if (!dir.isEmpty()) {
-                Shell.Result cur = Shell.run("cat " + Shell.quote(dir + "/config.json") + "\n", 15000L);
-                if (cur.ok() && cur.out != null && configVersion(cur.out) > 0) {
-                    base = cur.out.trim();
-                    existingVer = configVersion(base);
-                }
-            }
-        } catch (Exception ignored) {
-            dir = "";
-        }
-        if (dir.isEmpty()) return new StepResult(false,
-                "未找到 HMA-OSS 数据目录，请先启动一次 HMA-OSS；拒绝新建可能选错的 profile");
         String builtin;
         try {
             builtin = readAll(raw);
@@ -1112,29 +1104,75 @@ final class HideManager {
         }
         int builtinVer = configVersion(builtin);
         if (builtinVer <= 0) return new StepResult(false, "内置 HMA configVersion 读取失败");
-        String source = base.isEmpty() ? builtin : base;
-        // HMA must hide both detectors/games/custom targets and the manager packages from the
-        // configured scope. Managers are already in appList but not in scope, so include them here.
+
+        // HMA must hide detectors/games/custom targets and the manager packages from scope.
         List<String> hmaTargets = new ArrayList<>(DetectCatalog.allPackages(ctx));
-        for (String manager : DetectCatalog.HIDE_MANAGERS) {
-            hmaTargets.add(manager);
+        for (String manager : DetectCatalog.HIDE_MANAGERS) hmaTargets.add(manager);
+        int total = hmaTargets.size();
+
+        // Destination is the service data dir. Source is HMA's own active config when we can find
+        // it: the manager UI writes there and syncs it to the service, so a leftover profile with a
+        // higher configVersion is not automatically the one the user is actually looking at.
+        String dir = "";
+        String base = "";
+        int existingVer = 0;
+        String sourceNote = "";
+        try {
+            Shell.Result sel = Shell.run(hmaDirScript() + "printf '%s\\n' \"$DIR\"\n", 15000L);
+            if (sel.ok() && sel.out != null) dir = RootManager.firstLine(sel.out);
+            if (!dir.isEmpty()) {
+                Shell.Result cur = Shell.run("cat " + Shell.quote(dir + "/config.json") + "\n", 15000L);
+                if (cur.ok() && cur.out != null && configVersion(cur.out) > 0) {
+                    base = cur.out.trim();
+                    existingVer = configVersion(base);
+                    sourceNote = dir + "/config.json（回退来源）";
+                }
+            }
+            String[] markers = {
+                    "/data/user/0/org.frknkrc44.hma_oss/files/config.json",
+                    "/data/user_de/0/org.frknkrc44.hma_oss/files/config.json",
+                    "/data/user/0/com.tsng.hidemyapplist/files/config.json"
+            };
+            for (String f : markers) {
+                Shell.Result mr = Shell.run("[ -f " + Shell.quote(f) + " ] && cat "
+                        + Shell.quote(f) + "\n", 15000L);
+                if (!mr.ok() || mr.out == null) continue;
+                String j = mr.out.trim();
+                if (configVersion(j) <= 0) continue;
+                try {
+                    if (!new JSONObject(j).has("scope")) continue;
+                } catch (Exception e) {
+                    continue;
+                }
+                base = j;
+                existingVer = configVersion(j);
+                sourceNote = f + "（HMA 活动配置）";
+                break;
+            }
+        } catch (Exception ignored) {
         }
+        if (dir.isEmpty()) return new StepResult(false,
+                "未找到 HMA-OSS 数据目录，请先启动一次 HMA-OSS；拒绝新建可能选错的 profile");
+        String source = base.isEmpty() ? builtin : base;
         String merged = mergeHmaConfig(source, hmaTargets);
         if (merged == null) return new StepResult(false,
-                "HMA 配置合并失败（scope 克隆不平衡），已放弃写入，原配置未改动");
+                "HMA 配置合并失败（结构不完整），已放弃写入，原配置未改动");
         int newVer = Math.max(existingVer + 1, builtinVer);
         merged = merged.replaceFirst("\"configVersion\"\\s*:\\s*[0-9]+",
                 "\"configVersion\":" + newVer);
         if (configVersion(merged) != newVer) return new StepResult(false, "HMA configVersion 重写失败");
+        int semantic = hmaConfiguredCount(merged, hmaTargets);
+        if (semantic != total) return new StepResult(false,
+                "HMA 语义校验失败：模板/scope 实际命中 " + semantic + " / " + total + "，已放弃写入");
+        if (merged.contains("QC_HMA_JSON_EOF")) return new StepResult(false,
+                "HMA 配置含保留分隔符，已放弃写入");
 
-        String detectors = DetectCatalog.packageListShell(ctx);
-        String pkgs = detectors + " " + DetectCatalog.hideManagerListShell();
-        int total = DetectCatalog.allPackages(ctx).size() + DetectCatalog.HIDE_MANAGERS.length;
         String cmd = ""
                 + "set -e\n"
                 + "NEWVER=" + newVer + "\n"
                 + hmaDirScript()
                 + "SEL=\"$DIR\"\n"
+                + "if [ -n \"$HMA_NOTE\" ]; then echo \"$HMA_NOTE\"; fi\n"
                 + "EXP=" + Shell.quote(dir) + "\n"
                 + "[ \"$SEL\" = \"$EXP\" ] || { echo 'HMA 目标目录在写入期间发生变化，放弃写入'; exit 1; }\n"
                 + "TMPCFG=\"$SEL/config.json.qc.$$\"\n"
@@ -1145,17 +1183,6 @@ final class HideManager {
                 + "QC_HMA_JSON_EOF\n"
                 + "V=$(sed -n 's/.*\"configVersion\"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' \"$TMPCFG\" | head -n1)\n"
                 + "[ \"$V\" = \"$NEWVER\" ] || { echo 'HMA configVersion 校验失败'; exit 3; }\n"
-                + "FLAT=$(tr -d '\\n\\r' < \"$TMPCFG\")\n"
-                + "AL=$(printf '%s' \"$FLAT\" | grep -o '\"appList\":\\[[^]]*\\]' | tr -d '\\n' || true)\n"
-                + "SC=$(printf '%s' \"$FLAT\" | sed -n 's/.*\"scope\":{\\(.*\\)/\\1/p' | head -n1)\n"
-                + "MISS=0\n"
-                + "for p in " + pkgs + "; do\n"
-                + "  A=0; S=0\n"
-                + "  if printf '%s' \"$AL\" | grep -Fq \"\\\"$p\\\"\"; then A=1; fi\n"
-                + "  if printf '%s' \"$SC\" | grep -Fq \"\\\"$p\\\"\"; then S=1; fi\n"
-                + "  [ \"$A$S\" = 11 ] || { echo \"缺少：$p（appList=$A scope=$S）\"; MISS=$((MISS+1)); }\n"
-                + "done\n"
-                + "[ \"$MISS\" -eq 0 ] || { echo \"HMA 隐藏目标缺失 $MISS / " + total + "\"; exit 3; }\n"
                 + hmaDirScript()
                 + "[ \"$DIR\" = \"$EXP\" ] || { echo 'HMA 目录在提交前发生变化，放弃写入'; exit 1; }\n"
                 + "mv -f \"$TMPCFG\" \"$SEL/config.json\"\n"
@@ -1163,9 +1190,24 @@ final class HideManager {
                 + "chmod u+rw \"$SEL/config.json\" 2>/dev/null || true\n"
                 + "command -v restorecon >/dev/null 2>&1 && restorecon -R \"$SEL\" 2>/dev/null || true\n"
                 + "echo \"HMA-OSS 配置已写入: $SEL（隐藏目标 " + total + "/" + total
-                + "，configVersion=$NEWVER，重启后生效）\"\n";
+                + "，configVersion=$NEWVER，来源=" + sourceNote + "，重启后生效）\"\n";
         Shell.Result r = Shell.run(cmd, 45000L);
-        return fromShell(r);
+        StepResult written = fromShell(r);
+        if (!written.ok) return written;
+        // Read the final file back and parse it as JSON. Shell grep cannot prove the target is in
+        // a template that the scope entry actually applies.
+        try {
+            Shell.Result check = Shell.run("cat " + Shell.quote(dir + "/config.json") + "\n", 15000L);
+            int after = check.ok() && check.out != null
+                    ? hmaConfiguredCount(check.out, hmaTargets) : 0;
+            if (after != total || configVersion(check.out) != newVer) {
+                return new StepResult(false, "HMA 写入后回读语义校验失败：" + after + " / " + total
+                        + "，请到 HMA 界面确认实际生效配置");
+            }
+        } catch (Exception e) {
+            return new StepResult(false, "HMA 写入后回读失败：" + e.getMessage());
+        }
+        return written;
     }
 
     private static String readAll(File f) throws IOException {
@@ -1194,28 +1236,6 @@ final class HideManager {
         }
     }
 
-    private static int matchBrace(String s, int open) {
-        int depth = 0;
-        boolean quoted = false;
-        for (int i = open; i < s.length(); i++) {
-            char ch = s.charAt(i);
-            if (quoted) {
-                if (ch == '\\') { i++; continue; }
-                if (ch == '"') quoted = false;
-                continue;
-            }
-            if (ch == '"') { quoted = true; continue; }
-            if (ch == '{') depth++;
-            else if (ch == '}') {
-                depth--;
-                if (depth == 0) return i;
-            }
-        }
-        // Unbalanced JSON must fail closed; returning the last index silently
-        // clones a truncated object and writes malformed HMA config.
-        return -1;
-    }
-
     private static int configVersion(String json) {
         if (json == null) return 0;
         java.util.regex.Matcher m = java.util.regex.Pattern
@@ -1228,33 +1248,88 @@ final class HideManager {
         }
     }
 
+    private static boolean arrayHas(JSONArray arr, String value) {
+        if (arr == null) return false;
+        for (int i = 0; i < arr.length(); i++) {
+            if (value.equals(arr.opt(i))) return true;
+        }
+        return false;
+    }
+
+    /** Templates a scope entry actually applies; empty means only extraAppList is effective. */
+    private static List<String> appliedTemplates(JSONObject entry, JSONObject templates) {
+        List<String> names = new ArrayList<String>();
+        if (entry == null || templates == null) return names;
+        JSONArray applied = entry.optJSONArray("applyTemplates");
+        if (applied == null) return names;
+        for (int i = 0; i < applied.length(); i++) {
+            String n = String.valueOf(applied.opt(i));
+            if (templates.has(n) && !names.contains(n)) names.add(n);
+        }
+        return names;
+    }
+
+    /**
+     * Semantic readback: a target counts only when its scope entry applies a template that really
+     * lists it (or carries it in extraAppList). String greps cannot prove that relationship.
+     */
+    private static int hmaConfiguredCount(String json, List<String> targets) {
+        if (json == null || targets == null) return 0;
+        try {
+            JSONObject root = new JSONObject(json);
+            JSONObject templates = root.optJSONObject("templates");
+            JSONObject scope = root.optJSONObject("scope");
+            if (templates == null || scope == null) return 0;
+            int n = 0;
+            for (String p : targets) {
+                JSONObject entry = scope.optJSONObject(p);
+                if (entry == null) continue;
+                boolean listed = false;
+                for (String name : appliedTemplates(entry, templates)) {
+                    JSONObject t = templates.optJSONObject(name);
+                    if (arrayHas(t == null ? null : t.optJSONArray("appList"), p)) {
+                        listed = true;
+                        break;
+                    }
+                }
+                if (!listed && arrayHas(entry.optJSONArray("extraAppList"), p)) listed = true;
+                if (listed) n++;
+            }
+            return n;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     /** @return merged JSON, or null when the expected structure is absent (fail closed). */
     private static String mergeHmaConfig(String json, List<String> targets) {
-        for (String p : targets) {
-            int appList = json.indexOf("\"appList\":[");
-            int scope = json.indexOf("\"scope\":{");
-            if (appList < 0 || scope < 0 || scope <= appList) return null;
-            // Managers already live in appList but not in scope. Check each section separately;
-            // a bare json.contains() would skip the required scope clone and make verification fail.
-            if (!json.substring(appList, scope).contains("\"" + p + "\"")) {
-                int at = appList + "\"appList\":[".length();
-                json = json.substring(0, at) + "\"" + p + "\"," + json.substring(at);
-                scope = json.indexOf("\"scope\":{");
-                if (scope < 0) return null;
+        try {
+            JSONObject root = new JSONObject(json);
+            JSONObject templates = root.optJSONObject("templates");
+            JSONObject scope = root.optJSONObject("scope");
+            JSONObject anchor = scope == null ? null : scope.optJSONObject("com.anycheck.app");
+            if (templates == null || scope == null || anchor == null) return null;
+            List<String> names = appliedTemplates(anchor, templates);
+            if (names.isEmpty()) return null;
+            for (String p : targets) {
+                for (String name : names) {
+                    JSONObject t = templates.optJSONObject(name);
+                    if (t == null) continue;
+                    JSONArray arr = t.optJSONArray("appList");
+                    if (arr == null) {
+                        arr = new JSONArray();
+                        t.put("appList", arr);
+                    }
+                    if (!arrayHas(arr, p)) arr.put(p);
+                }
+                if (scope.optJSONObject(p) == null) {
+                    scope.put(p, new JSONObject(anchor.toString()));
+                }
             }
-            if (!json.substring(scope).contains("\"" + p + "\"")) {
-                int open = scope + "\"scope\":".length();
-                int tpl = json.indexOf("\"com.anycheck.app\":{", open);
-                if (tpl < 0) return null;
-                int obj = tpl + "\"com.anycheck.app\"".length();
-                int end = matchBrace(json, obj);
-                if (end < obj) return null;
-                String clone = json.substring(tpl, end + 1)
-                        .replace("\"com.anycheck.app\":", "\"" + p + "\":");
-                json = json.substring(0, open + 1) + clone + "," + json.substring(open + 1);
-            }
+            return root.toString();
+        } catch (Exception e) {
+            return null;
         }
-        return json;
     }
 
     /** Kernel-level hiding: KSU features, 4-series markers, Magisk DenyList. */
@@ -1474,18 +1549,24 @@ final class HideManager {
     }
 
     private static String hmaDirScript() {
-        // Several profiles can coexist. Choose the one with the highest configVersion instead of
-        // betting on the first directory, which may be an old or empty leftover.
+        // HMA's service keeps one data dir; leftovers can coexist after recovery. Keep the
+        // highest-version heuristic (explicit product requirement) but count candidates and let
+        // callers surface a warning, and use HMA's own manager config as the source when present.
+        // Structural checks tolerate whitespace around ':' so legal JSON is not discarded.
         return "DIR=''\n"
                 + "BEST=-1\n"
+                + "CAND=0\n"
+                + "HMA_NOTE=''\n"
                 + "for d in /data/misc/hide_my_applist_*; do\n"
                 + "  [ -f \"$d/config.json\" ] || continue\n"
-                + "  grep -q '\"scope\":{' \"$d/config.json\" || continue\n"
-                + "  grep -q '\"appList\":[' \"$d/config.json\" || continue\n"
+                + "  grep -Eq '\"scope\"[[:space:]]*:[[:space:]]*\\{' \"$d/config.json\" || continue\n"
+                + "  grep -Eq '\"appList\"[[:space:]]*:[[:space:]]*\\[' \"$d/config.json\" || continue\n"
+                + "  CAND=$((CAND+1))\n"
                 + "  V=$(sed -n 's/.*\"configVersion\"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' \"$d/config.json\" | head -n1)\n"
                 + "  [ -n \"$V\" ] || V=0\n"
                 + "  if [ \"$V\" -gt \"$BEST\" ]; then BEST=\"$V\"; DIR=\"$d\"; fi\n"
-                + "done\n";
+                + "done\n"
+                + "[ \"$CAND\" -le 1 ] || HMA_NOTE=\"检测到 $CAND 个 HMA profile，按最高 configVersion 选目录；若与 HMA 界面不一致，请在 HMA 内切换或清理旧 profile\"\n";
     }
 
     private static StringBuilder sep(StringBuilder sb) {
@@ -1705,6 +1786,7 @@ final class HideManager {
                 + "[ -f \"$F\" ] || F=/data/user_de/0/io.github.xiaotong6666.fusehide/shared_prefs/hide_config_snapshot.xml\n"
                 + "if [ -f \"$F\" ]; then sed -n 's/.*<string name=\"hidden_packages\">\\([^<]*\\)<\\/string>.*/\\1/p' \"$F\" | head -n1 | sed 's/&#10;/\\n/g' | grep -c .; else echo 0; fi\n"
                 + "echo '@@HMA_DIR'; " + hmaDirScript() + "printf '%s\\n' \"$DIR\"\n"
+                + "if [ -n \"$HMA_NOTE\" ]; then printf '%s\\n' \"$HMA_NOTE\"; fi\n"
                 + "echo '@@HMA_COUNT'\n"
                 + hmaDirScript()
                 + "D=\"$DIR\"\n"

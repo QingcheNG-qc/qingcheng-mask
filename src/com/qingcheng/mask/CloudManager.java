@@ -65,7 +65,7 @@ final class CloudManager {
                     "临时隐藏链路末尾的 Zygisk Assistant", "隐藏",
                     "9eca30a269dc676a66f67a9339185dee55cccd47dc1fc8eeea5416124626d67a"),
             new FileDef("腾讯游戏清理", "clean_game.zip",
-                    "清理环境标记与随机设备信息，适用于游戏检测", "工具",
+                    "清理环境标记与随机设备信息，仅供本机环境自测", "工具",
                     "cfd4c47d013f0e175a02606268396eb611261c87b9aadae49a65a912c6bb2f4a"),
             new FileDef("永久 Zygisk", "perm_1_zygisk.zip",
                     "永久隐藏链路的 Zygisk 组件", "Zygisk",

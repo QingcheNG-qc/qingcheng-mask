@@ -62,7 +62,16 @@ final class KsuGrantManager {
         String bin = binary(info);
         if (bin.isEmpty() || info == null || !info.granted || !info.isKsu()) return false;
         String out = profile(bin, info, "com.qingcheng.mask");
-        return out.contains("\"allow_su\"") && out.contains("\"non_root\"");
+        if (out == null || out.trim().isEmpty()) return false;
+        try {
+            // ksud profile shape varies by version. `non_root` is a per-app state: a
+            // root-granted app carries `root` instead, so requiring `non_root` here
+            // misclassifies our own root-granted profile as "backend unsupported".
+            JSONObject p = new JSONObject(out);
+            return p.has("allow_su");
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static String binary(RootManager.Info info) {

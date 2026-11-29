@@ -13,6 +13,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
@@ -68,24 +69,37 @@ final class PatchEngine {
             "sevenk.ko", "kernelsu.ko", "init.real", "kernelpatch", "ksu_config"
     };
 
-    /** Built-in fallback SuperKey; all patch routes and KPM control use the configured value. */
-    static final String DEFAULT_SUPERKEY = "qingcheng123";
+    /** Kept only for installs that already flashed a boot image with the old shared key. */
+    static final String LEGACY_SUPERKEY = "qingcheng123";
 
     private static final String KP_KEY_PREFS = "qingcheng_kp_key";
     private static final String KP_KEY_PREF = "superkey";
+    private static final String KP_AUTO_KEY_PREF = "auto_superkey";
 
     /**
      * Configured SuperKey shared by the KPM control path and our own boot-patch routes.
-     * A device patched elsewhere with a different key needs the value the user actually flashed.
+     * New installs get a locally generated key so the credential is not shared fleet-wide;
+     * installs that already patched boot with the legacy key keep it until the user changes it.
      */
     static String superkey(Context c) {
-        String s = c.getSharedPreferences(KP_KEY_PREFS, Context.MODE_PRIVATE)
-                .getString(KP_KEY_PREF, "");
-        return validSuperkey(s) ? s : DEFAULT_SUPERKEY;
+        SharedPreferences p = c.getSharedPreferences(KP_KEY_PREFS, Context.MODE_PRIVATE);
+        String s = p.getString(KP_KEY_PREF, "");
+        if (validSuperkey(s)) return s;
+        if (StealthManager.kernelInstalled(c)) return LEGACY_SUPERKEY;
+        String auto = p.getString(KP_AUTO_KEY_PREF, "");
+        if (validSuperkey(auto)) return auto;
+        byte[] raw = new byte[12];
+        new SecureRandom().nextBytes(raw);
+        StringBuilder sb = new StringBuilder("qc");
+        for (byte b : raw) sb.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+        auto = sb.toString();
+        p.edit().putString(KP_AUTO_KEY_PREF, auto).commit();
+        return auto;
     }
 
     static boolean hasCustomSuperkey(Context c) {
-        return !DEFAULT_SUPERKEY.equals(superkey(c));
+        SharedPreferences p = c.getSharedPreferences(KP_KEY_PREFS, Context.MODE_PRIVATE);
+        return validSuperkey(p.getString(KP_KEY_PREF, ""));
     }
 
     /** Empty input restores the built-in default; malformed keys are rejected without writing. */

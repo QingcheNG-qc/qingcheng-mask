@@ -408,6 +408,11 @@ static void after_getdents64(hook_fargs3_t *args, void *udata)
             goto done;
         }
         memcpy(out, in, rl);
+        /* Keep d_off and d_reclen so readdir() advances correctly, but do not leak the
+         * dropped entry's inode/type through the placeholder. */
+        first = (struct qc_dirent64 *)out;
+        first->d_ino = 0;
+        first->d_type = 0; /* DT_UNKNOWN */
         out[QC_D_NAME_OFF] = '.';
         out[QC_D_NAME_OFF + 1] = '\0';
         opos = rl;

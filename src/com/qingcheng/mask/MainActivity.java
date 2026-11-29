@@ -635,7 +635,7 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(View v) {
                         String pwd = input.getText().toString();
-                        if (pwd.equals(StealthManager.password(MainActivity.this))) {
+                        if (StealthManager.checkPassword(MainActivity.this, pwd)) {
                             StealthManager.clearFailures(MainActivity.this);
                             StealthManager.setStealth(MainActivity.this, false);
                             RootSignalBus.invalidate();
@@ -700,7 +700,7 @@ public class MainActivity extends Activity {
                             return;
                         }
                         if (!StealthManager.setPassword(MainActivity.this, p)) {
-                            toast("笨蛋，伪装密码只能用 A-Z / a-z 字母");
+                            toast("笨蛋，伪装密码只能用 A-Z / a-z / 0-9，且至少 4 位");
                             return;
                         }
                         toast("qingcheng".equals(p)

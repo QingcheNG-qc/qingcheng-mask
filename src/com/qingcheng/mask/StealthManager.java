@@ -3,6 +3,9 @@ package com.qingcheng.mask;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.security.MessageDigest;
+import java.util.Locale;
+
 /** Application-level camouflage state and auto-detected operating mode. */
 final class StealthManager {
 
@@ -45,33 +48,52 @@ final class StealthManager {
         prefs(c).edit().putBoolean(KEY_STEALTH, on).commit();
     }
 
-    /** Camouflage passwords are letters only; the default stays qingcheng for compatibility. */
+    /** Alphanumeric, 4-64 chars; the documented default stays qingcheng for compatibility. */
     static boolean validPassword(String p) {
-        if (p == null || p.length() == 0) return false;
+        if (p == null || p.length() < 4 || p.length() > 64) return false;
         for (int i = 0; i < p.length(); i++) {
             char ch = p.charAt(i);
-            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) continue;
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+                    || (ch >= '0' && ch <= '9')) continue;
             return false;
         }
         return true;
     }
 
-    static boolean isDefaultPassword(Context c) {
-        return DEFAULT_PASSWORD.equals(password(c));
+    private static String digest(String p) {
+        try {
+            byte[] b = MessageDigest.getInstance("SHA-256").digest(p.getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder("sha256$");
+            for (byte x : b) sb.append(String.format(Locale.ROOT, "%02x", x & 0xff));
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
-    static String password(Context c) {
-        String p = prefs(c).getString(KEY_PASSWORD, DEFAULT_PASSWORD);
-        return validPassword(p) ? p : DEFAULT_PASSWORD;
-    }
-
-    /**
-     * Empty no longer silently resets to the well-known default: callers treat it as "no change".
-     * commit() keeps a password change on disk before the dialog can be dismissed.
-     */
+    /** Never store the camouflage password in cleartext in SharedPreferences. */
     static boolean setPassword(Context c, String p) {
         if (!validPassword(p)) return false;
-        return prefs(c).edit().putString(KEY_PASSWORD, p).commit();
+        String d = digest(p);
+        if (d == null) return false;
+        return prefs(c).edit().putString(KEY_PASSWORD, d).commit();
+    }
+
+    /** Compares without exposing the stored value; migrates legacy cleartext on success. */
+    static boolean checkPassword(Context c, String input) {
+        if (input == null) return false;
+        String stored = prefs(c).getString(KEY_PASSWORD, DEFAULT_PASSWORD);
+        if (stored != null && stored.startsWith("sha256$")) {
+            String d = digest(input);
+            return d != null && d.equals(stored);
+        }
+        boolean ok = input.equals(stored == null ? DEFAULT_PASSWORD : stored);
+        if (ok) setPassword(c, input);
+        return ok;
+    }
+
+    static boolean isDefaultPassword(Context c) {
+        return checkPassword(c, DEFAULT_PASSWORD);
     }
 
     /** A failed unlock is persisted so restarting the process cannot reset the brute-force gate. */
