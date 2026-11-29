@@ -2,7 +2,7 @@
 
 ## 产物
 
-- **发布 APK**：`qingcheng-mask-v1.0.22.apk`（versionCode 23；已推送 Gitee `origin/master`，代码 commit `c57ac81`，tag `v1.0.22`，Release ID `1383414` / 附件 ID `3885582`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`；直链重新下载 `14,110,031` 字节，SHA-256 `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3` 与本地一致，`releases/latest` = `v1.0.22`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
+- **发布 APK**：`qingcheng-mask-v1.0.22.apk`（versionCode 23；已推送 Gitee `origin/master`，代码 commit `febb8a0`，tag `v1.0.22`，Release ID `1383429` / 附件 ID `3885677`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`；直链重新下载 `14,110,031` 字节，SHA-256 `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3` 与本地一致，`releases/latest` = `v1.0.22`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.22.apk` 存在
 - 上一版发布 APK：`qingcheng-mask-v1.0.21.apk`（versionCode 22；已推送 Gitee `origin/master`，代码 commit `234d74b`、文档 commit `503d98f`，tag `v1.0.21`，Release ID `1382906` / 附件 ID `3884145`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.21`；直链重新下载 `14,101,839` 字节，SHA-256 `41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44` 与本地一致，当时 `releases/latest` = `v1.0.21`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.21.apk` 存在
@@ -88,8 +88,8 @@
     能力仅限 UID 定向的环境视图融合：包可见性、路径、挂载、部分 syscall 视图、Keystore/证明链配置；
     不修改游戏行为、不绕过服务端风控、不伪造真实 TEE/硬件证明，也不覆盖 TracerPid、inline-hook 自检、行为检测。
     KPM 真机验证仍 0/9；所有「达标」只指结构回读，不等于真机通过或硬件证明伪造。
-12. **发布状态**：代码 commit `c57ac81` / tag `v1.0.22` 已推送 Gitee，Release ID `1383414` /
-    附件 ID `3885582`，发布说明只有一个半角 `SHA-256:`，直链重新下载哈希一致，
+12. **发布状态**：代码 commit `febb8a0` / tag `v1.0.22` 已推送 Gitee，Release ID `1383429` /
+    附件 ID `3885677`，发布说明只有一个半角 `SHA-256:`，直链重新下载哈希一致，
     `releases/latest` = `v1.0.22`；未向 GitHub 发布。4 系 kpimg/kptools 刷 boot 路线未实施。
 13. **发布前复查修复**：HMA 配置合并把管理器包同时写入 `appList` 与 `scope`，避免必做步骤因
     `MISS=20` 假失败；FuseHide 配置计数改用自身目标域，不再把管理器计入分母；
