@@ -124,9 +124,22 @@ final class RebootManager {
         return cmd != null && cmd.contains("/system/bin/stop") && cmd.contains("/system/bin/start");
     }
 
+    private static boolean ksudSoftCommand(String cmd) {
+        return cmd != null && cmd.contains("soft-reboot");
+    }
+
+    /** Scan only the guarded command region, not su banners / earlier fallback noise. */
+    private static String commandOutput(String out) {
+        if (out == null) return "";
+        int s = out.indexOf(REBOOT_SENT);
+        if (s < 0) return "";
+        s += REBOOT_SENT.length();
+        int e = out.indexOf(REBOOT_DONE, s);
+        return e >= s ? out.substring(s, e) : out.substring(s);
+    }
+
     private static boolean hasRebootError(String out) {
-        if (out == null) return false;
-        String lower = out.toLowerCase(Locale.ROOT);
+        String lower = commandOutput(out).toLowerCase(Locale.ROOT);
         return lower.contains("permission denied")
                 || lower.contains("operation not permitted")
                 || lower.contains("invalid argument")
@@ -168,8 +181,16 @@ final class RebootManager {
         if (hasRebootError(out)) return REBOOT_FAILED;
         if (!out.contains(REBOOT_SENT)) return REBOOT_FAILED;
         if (out.contains(REBOOT_DONE)) {
-            return emulatedSoftReboot(cmd) && "0".equals(exitCode(out))
-                    ? REBOOT_DELIVERED : REBOOT_FAILED;
+            // A shell that exits 0 after issuing the reboot (svc/userspace/recovery/
+            // download/EDL, or ksud soft-reboot) is delivered, not failed. Only a
+            // ksud soft-reboot that explicitly says it skipped needs the fallback.
+            String rc = exitCode(out);
+            if (!"0".equals(rc)) return REBOOT_FAILED;
+            if (ksudSoftCommand(cmd)) {
+                return cleanOutput(out).toLowerCase(Locale.ROOT).contains("skip soft_reboot")
+                        ? REBOOT_FAILED : REBOOT_DELIVERED;
+            }
+            return REBOOT_DELIVERED;
         }
         return REBOOT_DELIVERED;
     }

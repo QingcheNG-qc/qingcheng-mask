@@ -160,7 +160,12 @@ final class Shell {
         // Some standalone su builds ignore -c and read commands from stdin instead. Only try
         // binaries that failed to launch or timed out with -c (a refused grant needs no retry).
         for (String su : launchFailures) {
-            Result r = viaStdin(su, cmd, Math.min(timeoutMs, 10000L));
+            // Verify the stdin channel with a SHORT probe first. The real command then gets
+            // the caller's full budget (a 600s partition flash must never be killed at 10s),
+            // but a candidate that is not actually a stdin-only su cannot burn 600s per try.
+            Result quick = viaStdin(su, "id -u", Math.min(timeoutMs, 8000L));
+            if (!uidOk(quick)) continue;
+            Result r = viaStdin(su, cmd, timeoutMs);
             if (stdinOk(r)) {
                 workingSu = su;
                 workingStdin = true;
@@ -307,6 +312,12 @@ final class Shell {
         if (r == null) return false;
         if (r.ok()) return true;
         String out = r.out == null ? "" : r.out;
+        // A real shell exit code -- including DESIGNED non-zero codes such as
+        // exit 2 = "nothing to do / skipped" and RC=1 = "partial failure" --
+        // proves the command actually ran on the bridge. Keep its log and code
+        // instead of falling back to a direct su attempt that reports
+        // EXEC_ERROR and erases the real diagnosis.
+        if (r.code > 0 && !out.startsWith("EXEC_ERROR") && !out.startsWith("TIMEOUT")) return true;
         return out.contains("__QC_REBOOT_SENT__")
                 && (out.startsWith("TIMEOUT") || out.contains("__QC_REBOOT_DONE_"));
     }

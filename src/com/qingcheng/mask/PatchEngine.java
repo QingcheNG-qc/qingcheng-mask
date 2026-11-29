@@ -203,7 +203,10 @@ final class PatchEngine {
         for (File f : files) {
             // Canonical-path containment avoids following a symlink out of the unpacked ramdisk.
             try {
-                if (!f.getCanonicalPath().startsWith(canonicalRoot)) continue;
+                // Prefix alone would admit a sibling like <workroot>-evil.
+                String cp = f.getCanonicalPath();
+                if (!cp.startsWith(canonicalRoot + File.separator)
+                        && !cp.equals(canonicalRoot)) continue;
             } catch (IOException ignored) {
                 continue;
             }
@@ -224,7 +227,7 @@ final class PatchEngine {
     private static String relative(File root, File f) {
         String r = root.getAbsolutePath();
         String p = f.getAbsolutePath();
-        return p.startsWith(r) ? p.substring(r.length() + 1) : p;
+        return p.startsWith(r + File.separator) ? p.substring(r.length() + 1) : p;
     }
 
     private static String nameMark(File f) {

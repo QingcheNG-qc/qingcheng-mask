@@ -497,6 +497,13 @@ final class ShizukuBridge {
                 log("su=" + su + " 远程执行通道无效，继续探测其他候选");
             }
             if (launchFailure(probe) || text(probe.out).isEmpty()) {
+                // Short stdin probe first: a candidate that is not a stdin-driven su must not
+                // consume the caller's entire 600s deadline. The real command below keeps it.
+                Shell.Result stdinProbe = execRemote(new String[]{su},
+                        Math.min(timeoutMs, 8000L),
+                        "QC_UID=$(id -u 2>/dev/null)\n"
+                                + "echo \"__QC_PROBE_UID=$QC_UID\"\nexit 0\n");
+                if (!text(stdinProbe.out).contains("__QC_PROBE_UID=0")) continue;
                 // Markers alone are not proof of elevation: a fake su shim could print them.
                 // Demand the uid check inside the very shell that runs the command.
                 String stdin = "QC_UID=$(id -u 2>/dev/null)\n"
@@ -507,8 +514,9 @@ final class ShizukuBridge {
                         + "echo '__QC_BEGIN__'\n( " + cmd + " )\n"
                         + "__QC_RC=$?\necho '__QC_END__'\n"
                         + "echo \"__QC_RC=$__QC_RC\"\nexit $__QC_RC\n";
-                Shell.Result viaStdin = execRemote(new String[]{su},
-                        Math.min(timeoutMs, 8000L), stdin);
+                // Never clamp the caller's deadline here: a 600s flash through a
+                // stdin-only su must not be killed at 8s mid-dd.
+                Shell.Result viaStdin = execRemote(new String[]{su}, timeoutMs, stdin);
                 String stdinOut = text(viaStdin.out);
                 int b = stdinOut.indexOf("__QC_BEGIN__");
                 int e = stdinOut.indexOf("__QC_END__");
@@ -548,6 +556,10 @@ final class ShizukuBridge {
         if (r == null) return false;
         if (r.ok()) return true;
         String out = text(r.out);
+        // Same rule as Shell.bridgeUsable(): a real shell exit code proves the command ran.
+        // HideManager's exit 2 = "skipped" and RC=1 = "partial failure" are designed results,
+        // not channel failures; falling back would erase their logs behind an EXEC_ERROR.
+        if (r.code > 0 && !out.startsWith("EXEC_ERROR") && !out.startsWith("TIMEOUT")) return true;
         return out.contains("__QC_REBOOT_SENT__")
                 && (out.startsWith("TIMEOUT") || out.contains("__QC_REBOOT_DONE_"));
     }

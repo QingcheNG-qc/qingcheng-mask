@@ -47,5 +47,8 @@ public final class RootSignalReceiver extends BroadcastReceiver {
         }
         BootAutoCheck.onSignal(context.getApplicationContext(), action);
         RootSignalBus.onSignal(context.getApplicationContext(), action);
+        // BootAutoModule retries until the shell sees result=1; without this the
+        // "am broadcast && break" loop cannot tell whether the hint was accepted.
+        setResultCode(1); // BootAutoModule greps for "result=1"
     }
 }

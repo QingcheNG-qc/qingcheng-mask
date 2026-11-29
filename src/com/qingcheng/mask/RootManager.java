@@ -311,17 +311,21 @@ final class RootManager {
         // configured qingcheng SU manager outrank an installed manager app. Weak leftovers only
         // count when this session has no active local manager, so stale files cannot steal a
         // later Magisk/KSU/APatch grant.
+        boolean knownManagerLocal = info.hasKnownManager();
+        // File-enumeration hints ([ -e ] / grep -s) and the "first existing su path"
+        // are NOT session-linked: stale tool files must not survive a later local
+        // manager grant. Only the actually executed paths stay un-gated.
         boolean executedExternal = startsWithEscalationStage(info.suExec)
-                || startsWithEscalationStage(info.suPath)
-                || startsWithEscalationStage(info.ksudExec);
-        boolean strongExternalHint = hints.contains("qingcheng_su_manager")
+                || startsWithEscalationStage(info.ksudExec)
+                || (startsWithEscalationStage(info.suPath) && !knownManagerLocal);
+        boolean fileStrongHint = hints.contains("qingcheng_su_manager")
                 || hints.contains("/data/user_de/0/df.root/ksud")
-                || isNamedToolPath(info.suExec) || isNamedToolPath(info.suPath)
-                || isNamedToolPath(info.ksudExec);
+                || isNamedToolPath(info.suPath);
+        boolean strongExternalHint = (fileStrongHint && !knownManagerLocal)
+                || isNamedToolPath(info.suExec) || isNamedToolPath(info.ksudExec);
         boolean weakToolHint = hints.contains("yhroot") || hints.contains("cve98260")
                 || hints.contains("ghostlock") || hints.contains("df.root");
         boolean toolFileHint = strongExternalHint || weakToolHint;
-        boolean knownManagerLocal = info.hasKnownManager();
         // A manager allowlist entry alone is not proof of escalation: on a normal KSU device the
         // user grants us Root and lands in that file too. Only treat it as jailbreak evidence when
         // there is no active local manager, or when this session already has tool/Binder evidence.
@@ -485,25 +489,29 @@ final class RootManager {
                 + "echo '@@SU'; command -v su 2>/dev/null\n"
                 + "for x in /system/bin/su /system/xbin/su /sbin/su /vendor/bin/su /odm/bin/su /product/bin/su /apex/com.android.virt/bin/su /debug_ramdisk/su /data/local/tmp/su /data/adb/su /data/adb/magisk/su /data/adb/ksu/bin/su /data/adb/ap/bin/su /data/adb/apatch/bin/su /data/adb/kernelpatch/su; do [ -x \"$x\" ] && echo \"$x\"; done\n"
                 + "echo '@@MAGISK_PATH'\n"
-                + "for x in /data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/adb/magisk/magisk32 /data/local/tmp/magisk/magisk /data/local/tmp/magisk/magisk64; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
+                + "QC_MAGISK_BINS='/data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/adb/magisk/magisk32 /data/local/tmp/magisk/magisk /data/local/tmp/magisk/magisk64'\n"
+                + "for x in $QC_MAGISK_BINS; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
                 + "command -v magisk 2>/dev/null\n"
                 + "echo '@@KSUD_PATH'\n"
-                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/user_de/0/df.root/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/ksu/bin/ksud64 /data/adb/kernelpatch/ksud /data/adb/sevenk/ksud /data/adb/sevenk/bin/ksud; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
+                + "QC_KSUD_BINS='/data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/user_de/0/df.root/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/ksu/bin/ksud64 /data/adb/kernelpatch/ksud /data/adb/sevenk/ksud /data/adb/sevenk/bin/ksud'\n"
+                + "for x in $QC_KSUD_BINS; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
                 + "command -v ksud 2>/dev/null\n"
                 + "echo '@@APD_PATH'\n"
-                + "for x in /data/local/tmp/apd /data/adb/apd /data/adb/ap/bin/apd /data/adb/apatch/bin/apd /data/adb/kernelpatch/apd /data/adb/kpatch; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
+                + "QC_APD_BINS='/data/local/tmp/apd /data/adb/apd /data/adb/ap/bin/apd /data/adb/apatch/bin/apd /data/adb/kernelpatch/apd /data/adb/kpatch'\n"
+                + "for x in $QC_APD_BINS; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
                 + "command -v apd 2>/dev/null\n"
                 + "echo '@@MAGISK_VER'\n"
-                + "for x in /data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/local/tmp/magisk/magisk; do [ -x \"$x\" ] && \"$x\" -v 2>/dev/null && break; done\n"
+                + "for x in $QC_MAGISK_BINS; do [ -x \"$x\" ] && \"$x\" -v 2>/dev/null && break; done\n"
                 + "command -v magisk >/dev/null 2>&1 && magisk -v 2>/dev/null\n"
                 + "echo '@@KSUD_VER'\n"
-                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/user_de/0/df.root/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/kernelpatch/ksud; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
+                + "for x in $QC_KSUD_BINS; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
                 + "command -v ksud >/dev/null 2>&1 && ksud -V 2>/dev/null\n"
                 + "echo '@@KSUD_EXEC'\n"
-                + "for x in /data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/user_de/0/df.root/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/kernelpatch/ksud; do if [ -x \"$x\" ] && \"$x\" -V >/dev/null 2>&1; then echo \"$x\"; break; fi; done\n"
+                + "for x in $QC_KSUD_BINS; do if [ -x \"$x\" ] && \"$x\" -V >/dev/null 2>&1; then echo \"$x\"; break; fi; done\n"
                 + "command -v ksud >/dev/null 2>&1 && ksud -V >/dev/null 2>&1 && command -v ksud\n"
                 + "echo '@@APD_VER'\n"
-                + "for x in /data/local/tmp/apd /data/adb/apd /data/adb/ap/bin/apd /data/adb/kernelpatch/apd; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
+                + "for x in $QC_APD_BINS; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
+                + "command -v apd >/dev/null 2>&1 && apd -V 2>/dev/null\n"
                 + "echo '@@ESCALATION'\n"
                 + "for x in /data/local/tmp/yhroot_ksu_activate.sh /data/local/tmp/cve98260-app /data/local/tmp/ghostlock-app /data/user_de/0/df.root /data/user_de/0/df.root/ksud /data/user_de/0/df.root/shared_prefs/dfroot.xml; do [ -e \"$x\" ] && echo \"$x\"; done\n"
                 + "grep -s 'com.qingcheng.mask' /data/user_de/0/df.root/shared_prefs/dfroot.xml >/dev/null 2>&1 && echo 'qingcheng_su_manager'\n"

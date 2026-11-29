@@ -42,7 +42,8 @@ final class BootAutoModule {
             + "done\n"
             + "i=0\n"
             + "while [ $i -lt 15 ]; do\n"
-            + "  am broadcast -a \"$A\" -n \"$P/.RootSignalReceiver\" >/dev/null 2>&1 && break\n"
+            + "  R=$(am broadcast -a \"$A\" -n \"$P/.RootSignalReceiver\" 2>&1) || { sleep 2; i=$((i+1)); continue; }\n"
+            + "  printf '%s\\n' \"$R\" | grep -q 'result=1' && break\n"
             + "  sleep 2\n"
             + "  i=$((i+1))\n"
             + "done\n";

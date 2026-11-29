@@ -902,12 +902,15 @@ public class MainActivity extends Activity {
     }
 
     void installModuleFile(final File file, String source) {
-        if (StealthManager.isStealth(this)) return; // never install behind the fake gate
+        if (StealthManager.isStealth(this)) {
+            file.delete(); installingCloud = false; return; // never install behind the fake gate
+        }
         final RootManager.Info info = rootInfo;
         if (info == null || !info.granted) {
             showText("哼，需要 Root", "安装模块需要 DF / GhostLock 直接把 Root 交给倾城，"
                     + "或由本地 Magisk / KernelSU / APatch 授权。\n\n"
                     + "倾城不内置提权漏洞，也不会绕过 Bootloader。");
+            file.delete(); installingCloud = false;
             return;
         }
         // A 512 MB ZIP can take seconds to enumerate; never parse it on the main thread.
@@ -920,9 +923,12 @@ public class MainActivity extends Activity {
                 post(new Runnable() {
                     @Override
                     public void run() {
-                        if (!alive() || StealthManager.isStealth(MainActivity.this)) return;
+                        if (!alive() || StealthManager.isStealth(MainActivity.this)) {
+                            file.delete(); installingCloud = false; return;
+                        }
                         if (!zi.valid) {
                             showText("哼，这不是有效模块", zi.warning);
+                            file.delete(); installingCloud = false;
                             return;
                         }
                         StringBuilder msg = new StringBuilder();
@@ -939,14 +945,23 @@ public class MainActivity extends Activity {
                         AlertDialog d = new AlertDialog.Builder(MainActivity.this, R.style.QcDialog)
                                 .setTitle("哼，安装模块")
                                 .setMessage(msg.toString())
-                                .setNegativeButton("哼，算了", null)
+                                .setNegativeButton("哼，算了", new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface dialog, int which) {
+                                        file.delete(); installingCloud = false;
+                                    }
+                                })
                                 .setPositiveButton("哼，继续安装",
                                         new DialogInterface.OnClickListener() {
                                             @Override
                                             public void onClick(DialogInterface dialog, int which) {
                                                 doInstall(file, info, zi);
                                             }
-                                        }).create();
+                                        })
+                                .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                                    @Override public void onCancel(DialogInterface dialog) {
+                                        file.delete(); installingCloud = false;
+                                    }
+                                }).create();
                         trackAndShow(d);
                     }
                 });
@@ -960,19 +975,25 @@ public class MainActivity extends Activity {
         runBg(new Runnable() {
             @Override
             public void run() {
-                final ModuleManager.InstallResult r = ModuleManager.install(MainActivity.this, info, file);
-                ph.dismiss(); // only this operation's dialog, never other active progress dialogs
-                LogStore.add(MainActivity.this, "安装模块 " + zi.id + "："
-                        + (r.ok ? "成功（" + r.backend + "）" : "失败"));
-                post(new Runnable() {
-                    @Override
-                    public void run() {
-                        showText(r.ok ? "安装完成" : "安装失败",
-                                (r.ok ? "后端：" + r.backend + "\n\n" : "") + r.log);
-                        refreshPage(1);
-                        reloadRoot();
-                    }
-                });
+                try {
+                    final ModuleManager.InstallResult r = ModuleManager.install(MainActivity.this, info, file);
+                    ph.dismiss(); // only this operation's dialog, never other active progress dialogs
+                    LogStore.add(MainActivity.this, "安装模块 " + zi.id + "："
+                            + (r.ok ? "成功（" + r.backend + "）" : "失败"));
+                    post(new Runnable() {
+                        @Override
+                        public void run() {
+                            showText(r.ok ? "安装完成" : "安装失败",
+                                    (r.ok ? "后端：" + r.backend + "\n\n" : "") + r.log);
+                            refreshPage(1);
+                            reloadRoot();
+                        }
+                    });
+                } finally {
+                    // The temp ZIP belongs to this install flow; never leave it in cacheDir.
+                    installingCloud = false;
+                    file.delete();
+                }
             }
         });
     }
@@ -987,6 +1008,7 @@ public class MainActivity extends Activity {
             return;
         }
         installingCloud = true;
+        final int token = updateCancelToken;
         final ProgressHandle ph = showProgress("云端模块", "准备下载 " + def.title + "…");
         runBg(new Runnable() {
             @Override
@@ -1008,8 +1030,13 @@ public class MainActivity extends Activity {
                     post(new Runnable() {
                         @Override
                         public void run() {
-                            installingCloud = false;
-                            if (alive()) installModuleFile(file, "云端");
+                            if (token != updateCancelToken || !alive()) {
+                                installingCloud = false;
+                                file.delete();
+                                return;
+                            }
+                            // doInstall's finally clears installingCloud and deletes this file.
+                            installModuleFile(file, "云端");
                         }
                     });
                 } catch (final Exception e) {

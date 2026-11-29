@@ -32,6 +32,8 @@ final class ModulesPage implements MainActivity.Page {
     private boolean loading;
     private boolean loaded;
     private boolean loadedGranted;
+    private boolean scanFailed;
+    private int loadEpoch;
     private boolean superuserTab;
     private String query = "";
 
@@ -60,17 +62,24 @@ final class ModulesPage implements MainActivity.Page {
         RootManager.Info info = a.root();
         boolean granted = info != null && info.granted;
         if (!granted) {
-            // Root can be revoked and re-granted; the old latch must not survive the loss.
-            if (loaded || loadedGranted) {
+            // Root can be revoked and re-granted; the old latch AND any in-flight
+            // callback must not survive the loss.
+            loadEpoch++;
+            loading = false;
+            if (loaded || loadedGranted || !modules.isEmpty()) {
                 modules.clear();
                 loaded = false;
                 loadedGranted = false;
+                scanFailed = false;
                 render();
             }
             return;
         }
         if (loaded && !loadedGranted) {
+            loadEpoch++;
+            loading = false;
             loaded = false;
+            scanFailed = false;
             modules.clear();
         }
         if (!loading && !loaded) loadModules();
@@ -149,7 +158,8 @@ final class ModulesPage implements MainActivity.Page {
         RootManager.Info info = a.root();
         LinearLayout summary = AppUi.card(a);
         LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "已安装 " + modules.size() + " 个模块", 14f, AppUi.TEXT, true),
+        top.addView(AppUi.text(a, scanFailed ? "模块列表未验证（扫描超时）"
+                        : "已安装 " + modules.size() + " 个模块", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView refresh = AppUi.ghost(a, loading ? "扫描中…" : "刷新");
         refresh.setOnClickListener(new View.OnClickListener() {
@@ -228,6 +238,19 @@ final class ModulesPage implements MainActivity.Page {
         }
         if (loading) {
             listBox.addView(emptyCard("正在扫描模块…", "读取 /data/adb/modules 并解析 module.prop"));
+            return;
+        }
+        if (scanFailed) {
+            listBox.addView(emptyCard("模块扫描未完成",
+                    "读取 /data/adb/modules 超时或输出不完整；这不代表“没有模块”，请重试。"));
+            TextView retry = AppUi.action(a, "重试扫描", true);
+            retry.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    loadModules();
+                }
+            });
+            AppUi.add(listBox, retry, 10);
             return;
         }
         if (modules.isEmpty()) {
@@ -503,25 +526,53 @@ final class ModulesPage implements MainActivity.Page {
         RootManager.Info info = a.root();
         if (info == null || !info.granted) {
             // Do NOT latch loaded here: once Root is granted a later refresh must auto-load.
+            loadEpoch++;
+            loading = false;
             loaded = false;
             loadedGranted = false;
+            scanFailed = false;
             modules.clear();
             render();
             return;
         }
+        final int epoch = ++loadEpoch;
         loading = true;
+        scanFailed = false;
         render();
         a.runBg(new Runnable() {
             @Override
             public void run() {
                 final List<ModuleInfo> list = ModuleManager.scan();
+                final boolean ok = ModuleManager.lastScanOk();
                 a.post(new Runnable() {
                     @Override
                     public void run() {
-                        modules = list;
+                        // A callback from a revoked/re-granted Root session must not
+                        // latch a stale module list into the new session.
+                        if (epoch != loadEpoch) return;
                         loading = false;
+                        RootManager.Info cur = a.root();
+                        if (cur == null || !cur.granted) {
+                            modules.clear();
+                            loaded = false;
+                            loadedGranted = false;
+                            scanFailed = false;
+                            render();
+                            return;
+                        }
+                        if (!ok) {
+                            // Timeout / partial output is UNVERIFIED, not "no modules".
+                            modules.clear();
+                            loaded = false;
+                            loadedGranted = false;
+                            scanFailed = true;
+                            render();
+                            return;
+                        }
+                        modules = list;
                         loaded = true;
                         loadedGranted = true;
+                        scanFailed = false;
                         render();
                     }
                 });

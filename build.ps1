@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.18.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.19.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.18.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.19.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,22 +34,22 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="19"') {
-    throw 'AndroidManifest.xml versionCode must be 19 for this release'
+if ($manifest -notmatch 'android:versionCode="20"') {
+    throw 'AndroidManifest.xml versionCode must be 20 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.18"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.18 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.19"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.19 for this release'
 }
-if ($Out -ne 'qingcheng-mask-v1.0.18.apk') {
-    throw 'output APK name must be exactly qingcheng-mask-v1.0.18.apk for this release'
+if ($Out -ne 'qingcheng-mask-v1.0.19.apk') {
+    throw 'output APK name must be exactly qingcheng-mask-v1.0.19.apk for this release'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Encoding UTF8 -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.18"') {
-    throw 'UpdateManager.VERSION must be 1.0.18'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.19"') {
+    throw 'UpdateManager.VERSION must be 1.0.19'
 }
 $settingsSrc = Get-Content "$root\src\com\qingcheng\mask\SettingsPage.java" -Encoding UTF8 -Raw
-if ($settingsSrc -notmatch 'versionCode 19') {
-    throw 'SettingsPage about text must say versionCode 19'
+if ($settingsSrc -notmatch 'versionCode 20') {
+    throw 'SettingsPage about text must say versionCode 20'
 }
 if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
     throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'
@@ -327,7 +327,7 @@ if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unex
 
 # The published Release body must carry this exact digest. Rebuilding with changed sources must
 # update this guard, README.md, DELIVERY.md and the Release body together before publishing.
-$expectedApkHash = '3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793'
+$expectedApkHash = 'e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154'
 $actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
 if ($actualApkHash -ne $expectedApkHash) {
     throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"

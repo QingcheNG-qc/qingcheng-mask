@@ -384,13 +384,20 @@ final class DetectCatalog {
                 // standalone '-' is the mount source. Chunqiu's MountScanProbeService reads
                 // mountinfo, so static-only tables leave those mount IDs visible.
                 .append("  QC_DYN=1\n")
-                .append("  awk '{mp=$5; src=\"\"; for(i=6;i<=NF;i++){if($i==\"-\"){src=$(i+2); break}} "
-                        + "if(mp ~ /\\/data\\/adb/ || mp ~ /\\/data\\/local\\/tmp/ || mp ~ /\\/modules/) print mp; "
-                        + "if(src ~ /\\/data\\/adb/ || src ~ /\\/data\\/local\\/tmp/ || src ~ /\\/modules/) print src}' "
+                // Scan EVERY field: bind-mount sources often live in field 4 (root)
+                // or in lowerdir= options, not only in $5 / the token after '-'.
+                .append("  awk '{ for(i=1;i<=NF;i++) if (index($i,\"/data/adb\")>0 "
+                        + "|| index($i,\"/data/local/tmp\")>0 || index($i,\"/modules\")>0) print $i }' "
                         + "/proc/self/mountinfo 2>/dev/null >> \"$QC_TMP\" || QC_DYN=0\n")
                 .append("  [ \"$QC_DYN\" -eq 1 ] || echo 'mountinfo 动态采集失败：仅写入静态基线'\n")
-                // Rebuild the file every time: dedupe, drop blanks, atomic rename. No `! -s`.
-                .append("  awk 'NF && !seen[$0]++' \"$QC_TMP\" > \"$TARGET\"\n")
+                // Rebuild every time through a temp file + rename: a kill/timeout can never
+                // leave a truncated UmountPATH behind. No `! -s` gate on the old file.
+                .append("  awk 'NF && !seen[$0]++' \"$QC_TMP\" > \"$QC_TMP.out\" "
+                        + "|| { echo 'UmountPATH 临时写入失败，拒绝报告成功'; rm -f \"$QC_TMP\" \"$QC_TMP.out\"; RC=1; continue; }\n")
+                .append("  [ \"$(grep -c . \"$QC_TMP.out\" 2>/dev/null || echo 0)\" -ge 40 ] "
+                        + "|| { echo 'UmountPATH 去重后条目不足，拒绝覆盖现有配置'; rm -f \"$QC_TMP\" \"$QC_TMP.out\"; RC=1; continue; }\n")
+                .append("  mv -f \"$QC_TMP.out\" \"$TARGET\" "
+                        + "|| { echo 'UmountPATH 写入目标失败，拒绝报告成功'; rm -f \"$QC_TMP\" \"$QC_TMP.out\"; RC=1; continue; }\n")
                 .append("  rm -f \"$QC_TMP\"\n")
                 .append("  chmod 0644 \"$TARGET\" 2>/dev/null || true\n")
                 .append("done\n");

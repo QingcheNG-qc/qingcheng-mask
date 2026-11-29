@@ -3,8 +3,9 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 当前版本：`1.0.18`（versionCode 19，安全修复 + UmountPATH 写入修正；已发布）
-- 上一版本：`1.0.17`（versionCode 18，隐藏效果验证 + 开机后台自启 / 模式种子）
+- 当前版本：`1.0.19`（versionCode 20，Root/超时/扫描/隐藏生效判定正确性修复；待发布）
+- 上一版本：`1.0.18`（versionCode 19，安全修复 + UmountPATH 写入修正；已发布）
+- 更早版本：`1.0.17`（versionCode 18，隐藏效果验证 + 开机后台自启 / 模式种子）
 - 更早版本：`1.0.16`（versionCode 17，安全口径收紧 + vendor_boot 魔数修复）
 - 上一版本：`1.0.15`（versionCode 16）
 - 最低 SDK：24（Android 7.0） / target SDK：34
@@ -131,15 +132,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-已发布产物：`qingcheng-mask-v1.0.18.apk`
+待发布产物：`qingcheng-mask-v1.0.19.apk`
 
+- SHA-256：`e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154`
+- 大小：`14,072,953` 字节（约 13.43 MiB）
+- 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- 待推送 Gitee `origin/master`、tag `v1.0.19` 与 Release；未向 GitHub 发布
+
+上一版已发布产物：`qingcheng-mask-v1.0.18.apk`
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`
 - SHA-256：`3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793`
 - 大小：`14,068,857` 字节（约 13.42 MiB）
 - 签名：V1 + V2 only；V3 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
-- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
-- 已推送 Gitee `origin/master`，已创建 Release `v1.0.18` 并上传该 APK；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对
 
-上一版已发布产物：`qingcheng-mask-v1.0.17.apk`
+更早版本已发布产物：`qingcheng-mask-v1.0.17.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`
 - SHA-256：`ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`
@@ -196,6 +204,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
+
+### v1.0.19 变更（待发布）
+
+1. **后端与版本探针**：Magisk / KernelSU / APatch 的路径探测与版本探针共用同一清单并补 `command -v` 兜底；只有唯一确认的活动后端才允许安装模块。残留提权工具文件不再把本地管理器 Root 误判成「越狱模式」。
+2. **stdin 回退**：先用 8s 短探针确认通道，再把调用方完整超时预算（刷写为 600s）交给真正的命令；不会 8s/10s 腰斩 dd，也不会让 25 个假候选各吃 600s。Shizuku 与直接 su 两条回退线同口径。
+3. **非零退出码**：`Shell.bridgeUsable()` 与 `ShizukuBridge.remoteUsable()` 都认真实 shell 退出码；设计内 `exit 2`（跳过）/ `RC=1`（部分失败）不再被改写成 `EXEC_ERROR`，真实日志保留。
+4. **模块扫描**：超时 / 输出不完整显示「模块列表未验证（扫描超时）」并可重试，不再谎报「还没有模块」；Root 撤销/恢复清 `loading` 并用 generation 作废旧回调，列表不再锁死。
+5. **UmountPATH**：去重后写临时文件再 `mv` 原子替换；写入失败、条目不足都置 `RC=1`，超时被 kill 不会留下空表。
+6. **Ommega PIN**：首次写入失败或回读不一致直接 `exit 1`，TOFU 未落盘不再继续报成功。
+7. **一键生效判定**：`fp_spoof` 纳入全量实证检查；单开它且检测视角不成立时不再误报生效。
+8. **KPM 口径**：`qc-hide` 修 getdents64 `argn(1)/argn(2)`、compat 号 217（旧 220 实为 `madvise`）、compat 独立解绑、statx before-hook 捕获消除 TOCTOU、`copy_to_user` 返回值与 UID 溢出；重编产物 `45515d82…` 仅完成结构校验，真机 0/9 未验证，**不进 APK、不计入 4 系评分**。
+9. **缓存与串行**：本地/云端模块 ZIP 在所有成功与取消路径删除临时文件；安装统一由 `INSTALL_BUSY` 串行，取消令牌覆盖安装回调；HMA 配置用 `grep -F` 精确匹配包名、括号配对失败不再写坏 JSON。
+10. **其他确认项**：开机广播等 `result=1` 才停、重启 DONE0 不再误判失败、错误文本只在受保护命令区扫描、图标原子写、备份文件名带 PID 防秒级覆盖、刷写确认槽位=执行槽位、mountinfo 全字段采集、PatchEngine 路径边界校验。
+11. **版本与资产守卫**：versionCode 19 → 20 / versionName 1.0.18 → 1.0.19；APK SHA-256 守卫同步为 `e8288730…`，签名方案与证书不变。
+
+> 已知遗留（未修，位于 `assets/patch/` 且无 Java 调用者）：`util_functions.sh:install_apatch()` 只传 1 个参数给 `boot_patch.sh`，以及该脚本复用 cwd 中陈旧 `kernel`/`ori.img`。本版本不触碰这些资产，哈希守卫不变；手动调用需自行在干净目录传齐 `<superkey> <bootimage> <flash_to_device>`。
 
 ### v1.0.18 变更（已发布）
 

@@ -12,11 +12,11 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.List;
-import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Module scanning and actions through the active kernel backend. */
 final class ModuleManager {
@@ -53,6 +53,13 @@ final class ModuleManager {
     private static final Pattern KMI_PATTERN = Pattern.compile("android(1[0-9])-([0-9]+\\.[0-9]+)");
     private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
     private static final Pattern MODULE_DIR = Pattern.compile("/data/adb/modules/[A-Za-z0-9][A-Za-z0-9._-]*");
+
+    /** Distinct from an empty module list: a timeout/partial scan is UNVERIFIED. */
+    private static boolean lastScanOk;
+
+    static boolean lastScanOk() {
+        return lastScanOk;
+    }
 
     static ZipInfo inspect(File zip, RootManager.Info info) {
         ZipInfo out = new ZipInfo();
@@ -160,7 +167,8 @@ final class ModuleManager {
         List<ModuleInfo> list = new ArrayList<>();
         Shell.Result r = Shell.run(scanScript(), 30000L);
         // A timeout yields partial output; without the final marker it is not a state snapshot.
-        if (!r.ok() || r.out == null || !r.out.contains("@@SCAN_END")) return list;
+        lastScanOk = r.ok() && r.out != null && r.out.contains("@@SCAN_END");
+        if (!lastScanOk) return list;
 
         String[] lines = r.out.split("\\n", -1);
         ModuleInfo cur = null;
@@ -275,7 +283,23 @@ final class ModuleManager {
         return Shell.run("cd " + Shell.quote(m.dir) + " && [ -f action.sh ] && sh action.sh", 120000L);
     }
 
+    private static final AtomicBoolean INSTALL_BUSY = new AtomicBoolean(false);
+
     static InstallResult install(Context c, RootManager.Info info, File zip) {
+        // Three callers (local ZIP, cloud ZIP, temp-root flow) can reach this at once;
+        // two su install lines writing /data/adb/modules concurrently can roll back
+        // each other's module. Serialize at the single point of truth.
+        if (!INSTALL_BUSY.compareAndSet(false, true)) {
+            return new InstallResult(false, "已有模块正在安装，请稍后重试", "");
+        }
+        try {
+            return installLocked(c, info, zip);
+        } finally {
+            INSTALL_BUSY.set(false);
+        }
+    }
+
+    private static InstallResult installLocked(Context c, RootManager.Info info, File zip) {
         StringBuilder log = new StringBuilder();
         if (zip == null || !zip.isFile()) {
             return new InstallResult(false, "安装包不存在。", "");
@@ -315,8 +339,9 @@ final class ModuleManager {
             Shell.Result r = Shell.run(cmd, 300000L);
             String out = r.out == null ? "" : r.out.trim();
             if (!out.isEmpty()) log.append(out).append('\n');
-            boolean failText = looksLikeFailure(out);
-            if (r.ok() && !failText) {
+            // A successful backend exit is authoritative. customize.sh may print
+            // arbitrary text containing "failed to install" without failing.
+            if (r.ok()) {
                 log.append("✔ 模块安装流程已返回成功。重启后由内核完成挂载。\n");
                 return new InstallResult(true, log.toString(), label);
             }
@@ -332,15 +357,6 @@ final class ModuleManager {
         list.add(new String[]{label, command});
     }
 
-    private static boolean looksLikeFailure(String out) {
-        String s = out.toLowerCase(Locale.US);
-        return s.contains("installation failed")
-                || s.contains("install failed")
-                || s.contains("failed to install")
-                || s.contains("not a valid module")
-                || s.contains("module.prop not found");
-    }
-
     static File iconFile(Context c, String id) {
         File dir = new File(c.getFilesDir(), "module_icons");
         if (!dir.exists()) dir.mkdirs();
@@ -352,10 +368,12 @@ final class ModuleManager {
     static boolean saveIcon(Context c, String id, InputStream in) {
         if (in == null) return false;
         File f = iconFile(c, id);
+        // Never truncate the real icon before the new bytes pass validation.
+        File tmp = new File(f.getParentFile(), f.getName() + ".tmp." + System.currentTimeMillis());
         FileOutputStream out = null;
         boolean ok = false;
         try {
-            out = new FileOutputStream(f);
+            out = new FileOutputStream(tmp);
             byte[] buf = new byte[8192];
             int n;
             long total = 0;
@@ -365,12 +383,14 @@ final class ModuleManager {
                 out.write(buf, 0, n);
             }
             out.flush();
-            ok = true;
-            return true;
+            out.close();
+            out = null;
+            ok = tmp.renameTo(f);
+            return ok;
         } catch (Exception e) {
             return false;
         } finally {
-            if (!ok) f.delete();
+            if (!ok) tmp.delete();
             try {
                 if (out != null) out.close();
             } catch (Exception ignored) {

@@ -2,12 +2,13 @@
 
 ## 产物
 
-- 发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）
+- 待发布 APK：`qingcheng-mask-v1.0.19.apk`（versionCode 20；SHA-256 `e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154`，大小 `14,072,953` 字节；V1 + V2 only、V3/V3.1/V4 false；待推送 Gitee `origin/master`、tag `v1.0.19` 与 Release，未向 GitHub 发布）
+- 上一版发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
-- 本地候选版本：`1.0.18`（versionCode 19），minSdk 24 / targetSdk 34
-- 本地候选 SHA-256：`3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793`
-- 本地候选大小：`14,068,857` 字节
-- 上一版本：`1.0.17`（versionCode 18，已发布），SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`，Gitee Release ID `1379663` / 附件 ID `3868177`
+- 本地候选版本：`1.0.19`（versionCode 20），minSdk 24 / targetSdk 34
+- 本地候选 SHA-256：`e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154`
+- 本地候选大小：`14,072,953` 字节
+- 更早版本：`1.0.17`（versionCode 18，已发布），SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`，Gitee Release ID `1379663` / 附件 ID `3868177`
 - 更早版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
 - 更早版本：`1.0.15`（versionCode 16），SHA-256 `de53a699b8647ac6461fcdf6fadf39b315ab0fef118208cfd8e683e90d636731`，大小 `14,036,089` 字节
 - 更早版本：`1.0.14`（versionCode 15），SHA-256 `9143c8af348e0927fe2d6d0ef10dc5c1a6ac13cad45fde62bfeec781b0b68d0c`，大小 `14,036,089` 字节
@@ -38,6 +39,24 @@
 - 代价是每次切换要一次 fastboot + 重启；换来的是 App 内任何隐藏技巧都做不到的「原厂干净」——这是满分方案，不是认输。
 - 强检测 App 放另一台未改设备（专机专用）成本最低。
 - 切到 stock 槽（无 Root）后 App 落「未安装 / 寄生」是预期行为，自查报告照实显示，不假装「工作中」。
+
+---
+
+## v1.0.19 变更（待发布）
+
+1. **后端与版本探针**：Magisk / KernelSU / APatch 路径探测与版本探针共用清单，补 `command -v` 兜底；只有唯一确认的活动后端才允许安装模块。残留提权工具文件受 `knownManagerLocal` 门控，不再把本地管理器 Root 误判成「越狱模式」。
+2. **stdin 回退预算**：8s 短探针先确认通道，再把调用方完整超时（刷写 600s）交给真正的命令；Shizuku 与直接 su 两条线同口径，假候选不再各吃 600s。
+3. **非零退出码**：`Shell.bridgeUsable()` 与 `ShizukuBridge.remoteUsable()` 都认真实 shell 退出码；设计内 `exit 2`（跳过）/ `RC=1`（部分失败）不再被改写成 `EXEC_ERROR`，真实日志保留。
+4. **模块扫描 tri-state**：超时 / 输出不完整显示「模块列表未验证（扫描超时）」并可重试；Root 撤销 / 恢复用 `loadEpoch` 作废旧回调，列表不再锁死。
+5. **UmountPATH**：去重后写临时文件再 `mv` 原子替换；写入失败、条目不足都置 `RC=1`。
+6. **Ommega PIN**：首次写入失败或回读不一致直接 `exit 1`，TOFU 未落盘不再报成功；`fp_spoof` 纳入全量实证判定。
+7. **安装与缓存**：本地 / 云端 ZIP 在所有成功与取消路径删除临时文件；`INSTALL_BUSY` 串行三处安装入口，取消令牌覆盖安装回调；成功退出码为准，不再用 stdout 子串误判失败。
+8. **隐藏与刷写正确性**：包名 `grep -F` / `grep -Fx` 精确匹配；`securityLevel` 锚定值后再判定，注释不再伪造 StrongBox；备份名带 PID + 冲突避让；HMA JSON 括号失衡不再写坏配置；mountinfo 全字段采集；刷写确认槽位与执行槽位一致；PatchEngine 用路径边界校验防兄弟目录穿透。
+9. **开机 / 重启**：开机广播等 `result=1` 才停；重启 `DONE0` 不再误判失败，ksud 显式 `skip soft_reboot` 才回退；错误文本只在受保护命令区扫描。
+10. **KPM 口径**：`qc-hide` 修 getdents64 `argn(1)/argn(2)`、AArch32 号 217（旧 220 实为 `madvise`）、compat 独立解绑、statx before-hook 捕获消除 TOCTOU、`compat_copy_to_user` 返回值与 UID 溢出；重编产物 `45515d82…` 仅结构校验，真机 0/9 未验证，**不进 APK、不计入 4 系评分**。
+11. **版本与资产守卫**：versionCode 19 → 20 / versionName 1.0.18 → 1.0.19；APK SHA-256 `e8288730e8637b932befb57f2e36ec8fbe015d9b68024e35504b09f732486154`，大小 `14,072,953` 字节；签名 V1 + V2 only、V3/V3.1/V4 false，证书 `fa2f94da…` 不变。
+
+> 已知遗留（未修，`assets/patch/` 内且无 Java 调用者）：`util_functions.sh:install_apatch()` 只传 1 个参数给 `boot_patch.sh`，以及该脚本可能复用 cwd 中陈旧 `kernel` / `ori.img`。本版本不触碰这些资产，build 哈希守卫保持原值；手动调用须在干净目录传齐 `<superkey> <bootimage> <flash_to_device>`。
 
 ---
 

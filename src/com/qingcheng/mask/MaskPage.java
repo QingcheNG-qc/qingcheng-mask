@@ -567,8 +567,11 @@ final class MaskPage implements MainActivity.Page {
             return;
         }
         RootManager.Info info = a.root();
-        String target = other ? "非活动槽（" + siblingSlot(info == null ? "" : info.slotSuffix) + "）"
-                : "当前活动槽（" + (info == null ? "?" : info.slotSuffix) + "）";
+        // Freeze the slot that was shown in the confirmation dialog; re-reading a.root()
+        // at flash time could confirm _a and write _b (or disagree with itself).
+        final String slot = info == null ? "" : info.slotSuffix;
+        String target = other ? "非活动槽（" + siblingSlot(slot) + "）"
+                : "当前活动槽（" + (slot.isEmpty() ? "?" : slot) + "）";
         String msg = "镜像：" + image.getAbsolutePath() + "\n"
                 + "目标：" + partition + " · " + target + "\n\n"
                 + "写入前会完整备份原分区；不会自动重启，也不会自动切换活动槽。\n"
@@ -576,7 +579,7 @@ final class MaskPage implements MainActivity.Page {
         a.confirm(other ? "安装到其他槽位" : "直接安装", msg, new Runnable() {
             @Override
             public void run() {
-                runFlash(image, partition, other);
+                runFlash(image, partition, other, slot);
             }
         });
     }
@@ -587,17 +590,16 @@ final class MaskPage implements MainActivity.Page {
         return "未知";
     }
 
-    private void runFlash(final File image, final String partition, final boolean other) {
+    private void runFlash(final File image, final String partition, final boolean other,
+                          final String confirmedSlot) {
         final MainActivity.ProgressHandle ph = a.showProgress("哼，正在刷入，乖乖等着",
                 "正在备份原分区并写入 " + partition + "…\n请勿强制关机。");
         a.runBg(new Runnable() {
             @Override
             public void run() {
                 FlashManager.Result r = other
-                        ? FlashManager.flashOtherSlot(image, partition,
-                                a.root() == null ? "" : a.root().slotSuffix)
-                        : FlashManager.flashCurrent(image, partition,
-                                a.root() == null ? "" : a.root().slotSuffix);
+                        ? FlashManager.flashOtherSlot(image, partition, confirmedSlot)
+                        : FlashManager.flashCurrent(image, partition, confirmedSlot);
                 final FlashManager.Result result = r;
                 ph.dismiss();
                 a.post(new Runnable() {

@@ -747,7 +747,10 @@ final class HideManager {
                 // does not work" folklore. Never let it overwrite an existing real config.
                 + "    if [ -f \"$C\" ] && [ ! -L \"$C\" ]; then\n"
                 + "      if [ -e \"$REAL\" ]; then\n"
-                + "        DBK=\"$REAL.decoy.bak.$(date +%s)\"\n"
+                + "        QC_STAMP=\"$(date +%s)_$$\"\n"
+                + "        DBK=\"$REAL.decoy.bak.$QC_STAMP\"\n"
+                + "        i=0; while [ -e \"$DBK\" ] && [ $i -lt 100 ]; do i=$((i+1)); DBK=\"$REAL.decoy.bak.$QC_STAMP.$i\"; done\n"
+                + "        [ -e \"$DBK\" ] && { echo '备份文件名冲突'; exit 1; }\n"
                 + "        cp -a \"$C\" \"$DBK\" || exit 1\n"
                 + "        chmod 600 \"$DBK\" 2>/dev/null || true\n"
                 + "      else\n"
@@ -761,7 +764,10 @@ final class HideManager {
                 + "esac\n"
                 + "[ -f \"$T\" ] || : > \"$T\" || exit 1\n"
                 // Back up the REAL file behind the symlink, not the symlink itself.
-                + "BK=\"$T.bak.$(date +%s)\"\n"
+                + "QC_STAMP=\"$(date +%s)_$$\"\n"
+                + "BK=\"$T.bak.$QC_STAMP\"\n"
+                + "i=0; while [ -e \"$BK\" ] && [ $i -lt 100 ]; do i=$((i+1)); BK=\"$T.bak.$QC_STAMP.$i\"; done\n"
+                + "[ -e \"$BK\" ] && { echo '备份文件名冲突'; exit 1; }\n"
                 + "cp -a \"$T\" \"$BK\" || exit 1\n"
                 + "chmod 600 \"$BK\" 2>/dev/null || true\n"
                 // Key-wise edit: only these four keys are replaced; tls_insecure / mode /
@@ -856,7 +862,7 @@ final class HideManager {
                 + "grep -q '\"configVersion\":'\"$VER\" \"$TMPCFG\" || { echo 'HMA configVersion 校验失败'; exit 3; }\n"
                 + "MISS=0\n"
                 + "for p in " + pkgs + "; do\n"
-                + "  grep -q \"\\\"$p\\\"\" \"$TMPCFG\" || { echo \"缺少：$p\"; MISS=$((MISS+1)); }\n"
+                + "  grep -Fq \"\\\"$p\\\"\" \"$TMPCFG\" || { echo \"缺少：$p\"; MISS=$((MISS+1)); }\n"
                 + "done\n"
                 + "[ \"$MISS\" -eq 0 ] || { echo \"HMA 隐藏目标缺失 $MISS / " + total + "\"; exit 3; }\n"
                 + "mv -f \"$TMPCFG\" \"$DIR/config.json\"\n"
@@ -912,7 +918,9 @@ final class HideManager {
                 if (depth == 0) return i;
             }
         }
-        return s.length() - 1;
+        // Unbalanced JSON must fail closed; returning the last index silently
+        // clones a truncated object and writes malformed HMA config.
+        return -1;
     }
 
     private static String mergeHmaConfig(String json, List<String> custom) {
@@ -930,6 +938,7 @@ final class HideManager {
                 if (tpl >= 0) {
                     int obj = tpl + "\"com.anycheck.app\"".length();
                     int end = matchBrace(json, obj);
+                    if (end < obj) continue;
                     String clone = json.substring(tpl, end + 1)
                             .replace("\"com.anycheck.app\":", "\"" + p + "\":");
                     json = json.substring(0, open + 1) + clone + "," + json.substring(open + 1);
@@ -1056,7 +1065,7 @@ final class HideManager {
                 + "    com.maple.detect) Sfx='!' ;;\n"
                 + "    *) Sfx='A' ;;\n"
                 + "  esac\n"
-                + "  grep -qx \"${p}${Sfx}\" /data/adb/t_store_c/target.txt || { echo \"target 缺失: $p$Sfx\"; BAD=$((BAD+1)); }\n"
+                + "  grep -Fxq \"${p}${Sfx}\" /data/adb/t_store_c/target.txt || { echo \"target 缺失: $p$Sfx\"; BAD=$((BAD+1)); }\n"
                 + "done\n"
                 + "[ \"$BAD\" -eq 0 ] || { echo \"TrickyStore target 写入校验失败：$BAD 个缺失\"; exit 1; }\n"
                 + "chmod 0644 /data/adb/t_store_c/mode.txt /data/adb/t_store_c/target.txt 2>/dev/null || true\n"
@@ -1096,7 +1105,8 @@ final class HideManager {
                 + "  SHA=$(sha256sum \"$S\" | cut -d' ' -f1)\n"
                 + "  [ -n \"$SHA\" ] || { echo '脚本哈希读取失败'; exit 1; }\n"
                 + "  if [ ! -s \"$PIN\" ]; then\n"
-                + "    printf '%s\\n' \"$SHA\" > \"$PIN\"\n"
+                + "    printf '%s\\n' \"$SHA\" > \"$PIN\" || { echo '首次记录脚本 SHA-256 失败，拒绝执行未校验脚本'; exit 1; }\n"
+                + "    [ \"$(cat \"$PIN\" 2>/dev/null)\" = \"$SHA\" ] || { echo '首次记录 SHA-256 回读失败，拒绝执行未校验脚本'; exit 1; }\n"
                 + "    echo \"首次记录脚本 SHA-256: $SHA\"\n"
                 + "  else\n"
                 + "    OLD=$(cat \"$PIN\")\n"
@@ -1337,7 +1347,7 @@ final class HideManager {
                 + "if [ -n \"$D\" ] && [ -f \"$D/config.json\" ]; then\n"
                 + "  HMC=0\n"
                 + "  for p in " + DetectCatalog.packageListShell(ctx) + " " + DetectCatalog.hideManagerListShell() + "; do\n"
-                + "    grep -q \"\\\"$p\\\"\" \"$D/config.json\" && HMC=$((HMC+1))\n"
+                + "    grep -Fq \"\\\"$p\\\"\" \"$D/config.json\" && HMC=$((HMC+1))\n"
                 + "  done\n"
                 + "  echo \"$HMC\"\n"
                 + "else echo 0; fi\n"
@@ -1346,7 +1356,7 @@ final class HideManager {
                 + "  TSC=0\n"
                 + "  for p in " + DetectCatalog.packageListShell(ctx) + "; do\n"
                 + "    case \"$p\" in com.maple.detect) Sfx='!' ;; *) Sfx='A' ;; esac\n"
-                + "    grep -qx \"${p}${Sfx}\" /data/adb/t_store_c/target.txt && TSC=$((TSC+1))\n"
+                + "    grep -Fxq \"${p}${Sfx}\" /data/adb/t_store_c/target.txt && TSC=$((TSC+1))\n"
                 + "  done\n"
                 + "  echo \"$TSC\"\n"
                 + "else echo 0; fi\n"
@@ -1428,7 +1438,7 @@ final class HideManager {
                 // Line-start anchors: `last_online=1` or a comment saying "root Google" must not
                 // be mistaken for a live B end / Google root. `challenge=not_bound` is rejected too.
                 + "    if grep -Eqi '^[[:space:]]*online[[:space:]]*[:=][[:space:]]*(1|true|yes)' \"$S\"; then echo online=1; else echo online=0; fi\n"
-                + "    if grep -Eqi '^[[:space:]]*[^#]*securityLevel.*(TrustedEnvironment|StrongBox)' \"$S\"; then echo level=1; fi\n"
+                + "    if grep -Eqi '^[[:space:]]*securityLevel[[:space:]]*[:=][[:space:]]*(TrustedEnvironment|StrongBox)([[:space:]]|$|#)' \"$S\"; then echo level=1; fi\n"
                 + "    if grep -Eqi '^[[:space:]]*root[[:space:]]*[:=][[:space:]]*Google' \"$S\"; then echo root=1; fi\n"
                 + "    if grep -Eqi '^[[:space:]]*revoked[[:space:]]*[:=][[:space:]]*(0|false|no|none)[[:space:]]*(#.*)?$' \"$S\"; then echo revokedok=1; fi\n"
                 + "    if grep -Eqi '^[[:space:]]*challenge[[:space:]]*[:=][[:space:]]*(bound|match|ok|verified|1|true)' \"$S\" "
@@ -1525,6 +1535,7 @@ final class HideManager {
         if (s.fpHide && !s.fpHideEffective) return false;
         if (s.fpUmount && !s.fpUmountEffective) return false;
         if (s.fpPathHide && !s.fpPathHideEffective) return false;
+        if (s.fpSpoof && !s.fpSpoofEffective) return false;
         return true;
     }
 
