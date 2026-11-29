@@ -143,7 +143,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`14,110,031` 字节（约 13.46 MiB）
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
-- 已推送 Gitee `origin/master`（代码 commit `3f876a6`）、tag `v1.0.22`，Release ID `1383191` / 附件 ID `3884904`
+- 已推送 Gitee `origin/master`（代码 commit `c57ac81`）、tag `v1.0.22`，Release ID `1383414` / 附件 ID `3885582`
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义
 - 直链重新下载 `14,110,031` 字节 / SHA-256 与本地一致，`releases/latest` = `v1.0.22`；未向 GitHub 发布
 - 新增：设置页「外观 · 自定义背景图」，选择本地图片后只复制到 App 私有目录；恢复默认退回内置猫咪背景。图片不联网、不上传，解码失败或超过 12 MiB 时保留原背景
@@ -286,8 +286,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
     能力仅限 UID 定向的环境视图融合：包可见性、路径、挂载、部分 syscall 视图、Keystore/证明链配置；
     不修改游戏行为、不绕过服务端风控、不伪造真实 TEE/硬件证明，也不覆盖 TracerPid、inline-hook 自检、行为检测。
     KPM 真机验证仍 0/9；所有「达标」只指结构回读，不等于真机通过或硬件证明伪造。
-12. **发布状态**：代码 commit `3f876a6` / tag `v1.0.22` 已推送 Gitee，Release ID `1383191` /
-    附件 ID `3884904`，发布说明只有一个半角 `SHA-256:`，直链重新下载哈希一致，
+12. **发布状态**：代码 commit `c57ac81` / tag `v1.0.22` 已推送 Gitee，Release ID `1383414` /
+    附件 ID `3885582`，发布说明只有一个半角 `SHA-256:`，直链重新下载哈希一致，
     `releases/latest` = `v1.0.22`；未向 GitHub 发布。4 系 kpimg/kptools 刷 boot 路线未实施。
 13. **发布前复查修复**：HMA 配置合并把管理器包同时写入 `appList` 与 `scope`，避免必做步骤因
     `MISS=20` 假失败；FuseHide 配置计数改用自身目标域，不再把管理器计入分母；
