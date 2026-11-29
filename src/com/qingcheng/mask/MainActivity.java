@@ -724,8 +724,8 @@ public class MainActivity extends Activity {
                 AppUi.dp(this, 12), AppUi.dp(this, 10));
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)
                 .setTitle("哼，KPM SuperKey")
-                .setMessage("只有你用别的 key 修补过 boot 才需要填；倾城自己修补仍用固定 key。"
-                        + "只保存在本 App 私有目录，不回显、不上传。")
+                .setMessage("KPM status 回读与倾城自身修补 boot 都使用这里配置的 key；"
+                        + "未设置时使用内置默认值。只保存在本 App 私有目录，不回显、不上传。")
                 .setView(input)
                 .setNegativeButton("哼，算了", null)
                 .setPositiveButton("哼，保存", new DialogInterface.OnClickListener() {

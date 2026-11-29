@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -298,21 +299,24 @@ final class HideManager {
         }
         s.detectTargets = DetectCatalog.installedCount(ctx);
 
-        // Config-count probes (FuseHide XML / TrickyStore target.txt) cover the FULL configured
-        // set, not just packages installed on this device. Keep one consistent denominator so we
-        // never print "已隐藏 40 / 1"; installedCount is reported separately as a fact.
-        int configTargetCount = DetectCatalog.allPackages(ctx).size() + DetectCatalog.HIDE_MANAGERS.length;
-        int configTsCount = DetectCatalog.allPackages(ctx).size();
+        // Config-count probes cover the FULL configured set, not just packages installed here.
+        // Use each probe's own denominator so we never print "已隐藏 40 / 1"; installedCount is
+        // reported separately as a fact.
+        int configFuseCount = DetectCatalog.allPackages(ctx).size();
+        int configTsCount = configFuseCount;
+        // HMA and TrickyStore also cover manager packages; FuseHide only receives detectors,
+        // games and custom targets. Use the matching denominator for each probe.
+        int configHmaCount = configFuseCount + DetectCatalog.HIDE_MANAGERS.length;
         int fuseN = parseCount(fuseCount);
         s.fuse.modulePresent = mods.contains("zygisk_fusehide") || "1".equals(fuseApp);
-        s.fuse.configured = configTargetCount > 0 && fuseN > 0 && fuseN >= configTargetCount;
+        s.fuse.configured = configFuseCount > 0 && fuseN > 0 && fuseN >= configFuseCount;
         s.fuse.detail = s.fuse.modulePresent
-                ? ("已隐藏 " + fuseN + " / " + configTargetCount + " 个配置目标"
+                ? ("已隐藏 " + fuseN + " / " + configFuseCount + " 个配置目标"
                         + "（本机已安装 " + s.detectTargets + " 个；配置命中不等于通过游戏反作弊）")
                 : "未检测到 FuseHide 模块";
 
         int hmaN = parseCount(hmaCount);
-        int targetCount = configTargetCount;
+        int targetCount = configHmaCount;
         s.hma.modulePresent = mods.contains("hma_oss_zygisk") || !hmaDir.isEmpty();
         s.hma.configured = !hmaDir.isEmpty() && hmaN >= targetCount;
         s.hma.detail = hmaDir.isEmpty()
@@ -1109,7 +1113,13 @@ final class HideManager {
         int builtinVer = configVersion(builtin);
         if (builtinVer <= 0) return new StepResult(false, "内置 HMA configVersion 读取失败");
         String source = base.isEmpty() ? builtin : base;
-        String merged = mergeHmaConfig(source, DetectCatalog.allPackages(ctx));
+        // HMA must hide both detectors/games/custom targets and the manager packages from the
+        // configured scope. Managers are already in appList but not in scope, so include them here.
+        List<String> hmaTargets = new ArrayList<>(DetectCatalog.allPackages(ctx));
+        for (String manager : DetectCatalog.HIDE_MANAGERS) {
+            hmaTargets.add(manager);
+        }
+        String merged = mergeHmaConfig(source, hmaTargets);
         if (merged == null) return new StepResult(false,
                 "HMA 配置合并失败（scope 克隆不平衡），已放弃写入，原配置未改动");
         int newVer = Math.max(existingVer + 1, builtinVer);
@@ -1212,25 +1222,31 @@ final class HideManager {
         }
     }
 
-    /** @return merged JSON, or null when any target could not be cloned into scope (fail closed). */
-    private static String mergeHmaConfig(String json, List<String> custom) {
-        for (String p : custom) {
-            if (json.contains("\"" + p + "\"")) continue;
+    /** @return merged JSON, or null when the expected structure is absent (fail closed). */
+    private static String mergeHmaConfig(String json, List<String> targets) {
+        for (String p : targets) {
             int appList = json.indexOf("\"appList\":[");
-            if (appList < 0) return null;
-            int at = appList + "\"appList\":[".length();
-            json = json.substring(0, at) + "\"" + p + "\"," + json.substring(at);
             int scope = json.indexOf("\"scope\":{");
-            if (scope < 0) return null;
-            int open = scope + "\"scope\":".length();
-            int tpl = json.indexOf("\"com.anycheck.app\":{", open);
-            if (tpl < 0) return null;
-            int obj = tpl + "\"com.anycheck.app\"".length();
-            int end = matchBrace(json, obj);
-            if (end < obj) return null;
-            String clone = json.substring(tpl, end + 1)
-                    .replace("\"com.anycheck.app\":", "\"" + p + "\":");
-            json = json.substring(0, open + 1) + clone + "," + json.substring(open + 1);
+            if (appList < 0 || scope < 0 || scope <= appList) return null;
+            // Managers already live in appList but not in scope. Check each section separately;
+            // a bare json.contains() would skip the required scope clone and make verification fail.
+            if (!json.substring(appList, scope).contains("\"" + p + "\"")) {
+                int at = appList + "\"appList\":[".length();
+                json = json.substring(0, at) + "\"" + p + "\"," + json.substring(at);
+                scope = json.indexOf("\"scope\":{");
+                if (scope < 0) return null;
+            }
+            if (!json.substring(scope).contains("\"" + p + "\"")) {
+                int open = scope + "\"scope\":".length();
+                int tpl = json.indexOf("\"com.anycheck.app\":{", open);
+                if (tpl < 0) return null;
+                int obj = tpl + "\"com.anycheck.app\"".length();
+                int end = matchBrace(json, obj);
+                if (end < obj) return null;
+                String clone = json.substring(tpl, end + 1)
+                        .replace("\"com.anycheck.app\":", "\"" + p + "\":");
+                json = json.substring(0, open + 1) + clone + "," + json.substring(open + 1);
+            }
         }
         return json;
     }

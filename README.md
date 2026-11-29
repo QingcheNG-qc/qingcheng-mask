@@ -3,13 +3,13 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 当前发布版本：`1.0.21`（versionCode 22，检测/游戏目标域 + qc-hide KPM status 回读 + 门控/门禁修复；已发布）
-- 本地候选：`1.0.22`（versionCode 23，自定义背景图 + raw 名单/KP 版本/SuperKey/KPM 完整性与失败回滚/Root 信号鉴权/HMA 合并/去 awk 修复；待发布）
-- 上一版本：`1.0.20`（versionCode 21，KSU 逐 App 授权 + 临时/永久隐藏二选一预设 + LKM 模式增强隐藏；已发布）
+- 当前发布版本：`1.0.22`（versionCode 23，自定义背景图 + raw 名单/KP 版本/SuperKey/KPM 完整性与失败回滚/Root 信号鉴权/HMA 合并/去 awk 修复；已发布）
+- 上一版本：`1.0.21`（versionCode 22，检测/游戏目标域 + qc-hide KPM status 回读 + 门控/门禁修复；已发布）
+- 更早版本：`1.0.20`（versionCode 21，KSU 逐 App 授权 + 临时/永久隐藏二选一预设 + LKM 模式增强隐藏；已发布）
 - 更早版本：`1.0.19`（versionCode 20，Root/超时/扫描/隐藏生效判定正确性修复；已发布）
 - 更早版本：`1.0.17`（versionCode 18，隐藏效果验证 + 开机后台自启 / 模式种子）
 - 更早版本：`1.0.16`（versionCode 17，安全口径收紧 + vendor_boot 魔数修复）
-- 上一版本：`1.0.15`（versionCode 16）
+- 更早版本：`1.0.15`（versionCode 16）
 - 最低 SDK：24（Android 7.0） / target SDK：34
 - 架构：仅 `arm64-v8a`
 - 许可证：GPL-3.0
@@ -136,17 +136,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-本地构建产物（发布候选，发布信息见下方「已发布产物」）：`qingcheng-mask-v1.0.22.apk`
+已发布产物：`qingcheng-mask-v1.0.22.apk`
 
-- SHA-256：`5cdf70df3456ff65020848655f0b180afce278bffb940f0a5672052b91ac400f`
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`
+- SHA-256：`b57642b493560de48e38d43a411ca30e489b1bc48fb25587c297884dea02041b`
 - 大小：`14,110,031` 字节（约 13.46 MiB）
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- 已推送 Gitee `origin/master`（代码 commit `411b387`）、tag `v1.0.22`，Release ID `1383133` / 附件 ID `3884749`
+- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义
+- 直链重新下载 `14,110,031` 字节 / SHA-256 与本地一致，`releases/latest` = `v1.0.22`；未向 GitHub 发布
 - 新增：设置页「外观 · 自定义背景图」，选择本地图片后只复制到 App 私有目录；恢复默认退回内置猫咪背景。图片不联网、不上传，解码失败或超过 12 MiB 时保留原背景
 - 修复：raw 名单对齐、KP 版本探测、SuperKey、KPM 失败回滚/状态门禁、脚本注入面、FuseHide 临时文件、Root 信号鉴权、HMA profile 合并与全部 P1/P2/P3 复查项（详见 v1.0.22 变更）
-- versionCode 23 / versionName 1.0.22；KPM 真机验证仍 0/9，未向 GitHub 发布
+- 真机验证：0/9。KPM status 未回读达标前不得写「已生效」；缺口清单见 `kpm/HOOK-GAPS.md`
 
-已发布产物：`qingcheng-mask-v1.0.21.apk`
+上一版已发布产物：`qingcheng-mask-v1.0.21.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.21`
 - SHA-256：`41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44`
@@ -155,7 +159,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 - 已推送 Gitee `origin/master`（代码 commit `234d74b`、文档 commit `503d98f`）、tag `v1.0.21`，Release ID `1382906` / 附件 ID `3884145`
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义
-- 直链重新下载 `14,101,839` 字节 / SHA-256 与本地一致，`releases/latest` = `v1.0.21`；未向 GitHub 发布
+- 直链重新下载 `14,101,839` 字节 / SHA-256 与本地一致，当时 `releases/latest` = `v1.0.21`；未向 GitHub 发布
 - 新增资产：`assets/patch/qc-hide.kpm`（`45515d82…`）、`assets/patch/qc_props.sh`（`5d0695d0…`）、`lib/arm64-v8a/libqckpmctl.so`（`c98514c8…`），均已写入 `build.ps1` 门禁
 - 真机验证：0/9。KPM status 未回读达标前不得写「已生效」；缺口清单见 `kpm/HOOK-GAPS.md`
 
@@ -240,14 +244,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
-### v1.0.22 变更（发布候选）
+### v1.0.22 变更（已发布）
 
 1. **自定义背景图**：设置页新增「外观 · 自定义背景图」入口，选择本地图片后复制到
    `filesDir/custom_background.img`；`AppUi.background()` 优先使用自定义位图并沿用居中裁剪与白色蒙层。
    图片只存 App 私有目录，不联网、不上传；写入前验证可解码、边长不超过 8192、大小不超过 12 MiB，
    原子替换，失败保留原背景；「恢复默认」退回内置猫咪背景。
 2. **版本与产物门禁**：versionCode 22 → 23 / versionName 1.0.21 → 1.0.22；APK SHA-256
-   `5cdf70df3456ff65020848655f0b180afce278bffb940f0a5672052b91ac400f`，大小
+   `b57642b493560de48e38d43a411ca30e489b1bc48fb25587c297884dea02041b`，大小
    `14,110,031` 字节，签名方案与证书不变。`build.ps1` 把两份 raw 名单、native 源码哈希与
    二进制哈希成对绑定，源码变动但资产未重编会直接失败。
 3. **raw 名单与目标域**：`res/raw/fusehide_config.sh` 与 `res/raw/hma_config.json` 移除永不存在的
@@ -269,7 +273,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
    KPM 硬前置缺失按「跳过」处理，不计失败也不算生效；待重启只由真实配置写入触发。
 8. **Root 信号与开机复查**：boot 服务用 App 私有 token 鉴权，不依赖 API 34 `getSentFromUid()` opt-in；
    token 文件原子写入；USER_PRESENT / 显式广播仍有来源校验；开机复查带节流，无待复查项不写「全部生效」。
-9. **脚本注入面与 HMA**：`flash_image()` 去 eval 并校验 gzip 源；`boot_patch.sh` 固定 SuperKey 契约、
+9. **脚本注入面与 HMA**：`flash_image()` 去 eval 并校验 gzip 源；`boot_patch.sh` 传递当前配置的 SuperKey 并校验契约、
    写入 `ori.img.sha256`/`ori.img.slot`；`boot_unpatch.sh` 校验 SHA/slot/magic 才回刷；
    KsuGrant JSON 行补换行；HMA 选最高 configVersion 的活跃 profile、合并到 `max(existing+1, builtin)`、
    空格宽容解析、结构回读要求目标在 appList 与 scope 各出现一次，合并失败前不写盘；
@@ -282,6 +286,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
     能力仅限 UID 定向的环境视图融合：包可见性、路径、挂载、部分 syscall 视图、Keystore/证明链配置；
     不修改游戏行为、不绕过服务端风控、不伪造真实 TEE/硬件证明，也不覆盖 TracerPid、inline-hook 自检、行为检测。
     KPM 真机验证仍 0/9；所有「达标」只指结构回读，不等于真机通过或硬件证明伪造。
+12. **发布状态**：代码 commit `411b387` / tag `v1.0.22` 已推送 Gitee，Release ID `1383133` /
+    附件 ID `3884749`，发布说明只有一个半角 `SHA-256:`，直链重新下载哈希一致，
+    `releases/latest` = `v1.0.22`；未向 GitHub 发布。4 系 kpimg/kptools 刷 boot 路线未实施。
+13. **发布前复查修复**：HMA 配置合并把管理器包同时写入 `appList` 与 `scope`，避免必做步骤因
+    `MISS=20` 假失败；FuseHide 配置计数改用自身目标域，不再把管理器计入分母；
+    SuperKey 文案与代码统一为「KPM 回读和自身修补 boot 都使用当前配置值」。
+
 ### v1.0.21 变更（已发布）
 
 1. **目标域拆分**：`DetectCatalog` 新增 20 个内置游戏目标（含《三角洲行动》），
@@ -307,7 +318,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
    `41d454ab…`，大小 `14,101,839` 字节，签名方案与证书不变。
 7. **发布状态**：commit `234d74b` / `503d98f`、tag `v1.0.21` 已推送 Gitee，Release ID
    `1382906` / 附件 ID `3884145`，发布说明只有一个半角 `SHA-256:`，直链重新下载哈希一致，
-   `releases/latest` = `v1.0.21`；未向 GitHub 发布。4 系 kpimg/kptools 刷 boot 路线需要单独点头，本版本不实施。
+   当时 `releases/latest` = `v1.0.21`；未向 GitHub 发布。4 系 kpimg/kptools 刷 boot 路线需要单独点头，本版本不实施。
 
 ### v1.0.20 变更（已发布）
 

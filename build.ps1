@@ -373,7 +373,7 @@ if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unex
 
 # The published Release body must carry this exact digest. Rebuilding with changed sources must
 # update this guard, README.md, DELIVERY.md and the Release body together before publishing.
-$expectedApkHash = '5cdf70df3456ff65020848655f0b180afce278bffb940f0a5672052b91ac400f'
+$expectedApkHash = 'b57642b493560de48e38d43a411ca30e489b1bc48fb25587c297884dea02041b'
 $actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
 if ($actualApkHash -ne $expectedApkHash) {
     throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"

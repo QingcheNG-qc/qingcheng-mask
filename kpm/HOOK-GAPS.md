@@ -88,7 +88,7 @@ native `open()+read()` 可以直接读到真实 `/proc/*`、`/data/adb/*` 内容
    `CONFIG_GCC_PLUGIN_RANDSTRUCT=y` 必须显式降级。
 2. **CTL0 status 必须回读**：缺任一位、出现 `WARN`、或 `ret != 0` 都不算生效。
 3. **不刷 boot**：4 系 kpimg/kptools 修补镜像路线需单独授权。
-4. **不发版**：本地构建只验证签名/哈希/pairs；commit/push/tag/Release 等用户点头。
+4. **发布状态**：v1.0.22 已按用户授权发布 Gitee；本地构建仍逐次验证签名/哈希/pairs，未向 GitHub 发布。
 5. **三条口径**必须在 UI、README、DELIVERY、Release body 同步：
    - 本项目改善 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），不保证通过任何具体游戏反作弊；
    - 腾讯 ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；

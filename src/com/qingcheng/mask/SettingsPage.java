@@ -375,8 +375,8 @@ final class SettingsPage implements MainActivity.Page {
         card.addView(AppUi.section(a, "KERNELPATCH / KPM 控制"),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 13), 0, 0));
-        card.addView(AppUi.text(a, "qc-hide KPM 的 status 回读要用修补 boot 时的 SuperKey。"
-                        + "倾城自己修补仍用固定 key；只有外部用别的 key 打过 boot 才需要设置。"
+        card.addView(AppUi.text(a, "qc-hide KPM 的 status 回读与倾城自身修补 boot 都使用这里配置的 SuperKey。"
+                        + "未设置时使用内置默认值；外部修补若用了别的 key，也在这里填写。"
                         + "当前：" + (PatchEngine.hasCustomSuperkey(a)
                                 ? "自定义 SuperKey（本地保存，不回显）"
                                 : "倾城默认 SuperKey"),

@@ -68,15 +68,15 @@ final class PatchEngine {
             "sevenk.ko", "kernelsu.ko", "init.real", "kernelpatch", "ksu_config"
     };
 
-    /** Default SuperKey used by the fixed FP / exclusive boot-injection routes. */
+    /** Built-in fallback SuperKey; all patch routes and KPM control use the configured value. */
     static final String DEFAULT_SUPERKEY = "qingcheng123";
 
     private static final String KP_KEY_PREFS = "qingcheng_kp_key";
     private static final String KP_KEY_PREF = "superkey";
 
     /**
-     * SuperKey for the KPM control path only. Our own patch routes still use the fixed key above;
-     * a device patched elsewhere with a different key needs the value the user actually flashed.
+     * Configured SuperKey shared by the KPM control path and our own boot-patch routes.
+     * A device patched elsewhere with a different key needs the value the user actually flashed.
      */
     static String superkey(Context c) {
         String s = c.getSharedPreferences(KP_KEY_PREFS, Context.MODE_PRIVATE)
