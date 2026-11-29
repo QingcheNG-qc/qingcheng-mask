@@ -135,17 +135,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-本地构建产物（**未发布**）：`qingcheng-mask-v1.0.21.apk`
+已发布产物：`qingcheng-mask-v1.0.21.apk`
 
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.21`
 - SHA-256：`41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44`
 - 大小：`14,101,839` 字节（约 13.45 MiB）
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- 已推送 Gitee `origin/master`（代码 commit `234d74b`、文档 commit `503d98f`）、tag `v1.0.21`，Release ID `1382906` / 附件 ID `3884145`
+- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义
+- 直链重新下载 `14,101,839` 字节 / SHA-256 与本地一致，`releases/latest` = `v1.0.21`；未向 GitHub 发布
 - 新增资产：`assets/patch/qc-hide.kpm`（`45515d82…`）、`assets/patch/qc_props.sh`（`5d0695d0…`）、`lib/arm64-v8a/libqckpmctl.so`（`c98514c8…`），均已写入 `build.ps1` 门禁
 - 真机验证：0/9。KPM status 未回读达标前不得写「已生效」；缺口清单见 `kpm/HOOK-GAPS.md`
-- 未 commit / push / tag / Release；未上传 Gitee；未向 GitHub 发布
 
-已发布产物：`qingcheng-mask-v1.0.20.apk`
+上一版已发布产物：`qingcheng-mask-v1.0.20.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.20`
 - SHA-256：`944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815`
@@ -226,7 +229,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
-### v1.0.21 变更（本地构建，未发布）
+### v1.0.21 变更（已发布）
 
 1. **目标域拆分**：`DetectCatalog` 新增 20 个内置游戏目标（含《三角洲行动》），
    `allPackages()` / UID 解析 / PathHide `QC_UIDS` / HMA / TrickyStore target 共用同一集合；
@@ -249,8 +252,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 6. **发版门禁**：`build.ps1` 增加 `qc-hide.kpm` / `qc_props.sh` / `libqckpmctl.so` 三项存在性与
    SHA-256 断言；versionCode 21 → 22 / versionName 1.0.20 → 1.0.21；APK SHA-256
    `41d454ab…`，大小 `14,101,839` 字节，签名方案与证书不变。
-7. **未执行**：按用户要求「先不发布」，未 commit / push / tag / Release，未上传 Gitee，
-   未向 GitHub 发布；4 系 kpimg/kptools 刷 boot 路线需要单独点头，本版本不实施。
+7. **发布状态**：commit `234d74b` / `503d98f`、tag `v1.0.21` 已推送 Gitee，Release ID
+   `1382906` / 附件 ID `3884145`，发布说明只有一个半角 `SHA-256:`，直链重新下载哈希一致，
+   `releases/latest` = `v1.0.21`；未向 GitHub 发布。4 系 kpimg/kptools 刷 boot 路线需要单独点头，本版本不实施。
 
 ### v1.0.20 变更（已发布）
 
