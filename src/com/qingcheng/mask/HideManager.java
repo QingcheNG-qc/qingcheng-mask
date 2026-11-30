@@ -87,6 +87,11 @@ final class HideManager {
         String mountHideDetail = "";
         boolean kernelUmount;
         String kernelUmountDetail = "";
+        /** Inverse KSU feature view: true means umount_modules=0 and module mounts stay visible. */
+        boolean ksuModulesOpen;
+        boolean ksuModulesDesired;
+        boolean ksuModulesSupported;
+        String ksuModulesOpenDetail = "";
         boolean denyList;
         String denyListDetail = "";
         int detectTargets;
@@ -175,6 +180,7 @@ final class HideManager {
         String fpSpoofVal = RootManager.firstLine(RootManager.section(out, "@@FP_SPOOF"));
         String umount = RootManager.section(out, "@@KUMOUNT").trim();
         String mount = RootManager.section(out, "@@MOUNTHIDE").trim();
+        String ksuModules = RootManager.section(out, "@@KSUMODULES").trim();
         String deny = RootManager.firstLine(RootManager.section(out, "@@DENYLIST"));
         String key = RootManager.section(out, "@@KEYMINT").trim();
         String om = RootManager.section(out, "@@OMMEGA").trim();
@@ -448,6 +454,21 @@ final class HideManager {
                     : "已开启，但检测视角仍能看到模块挂载（待重启或未生效）")
                 : "未开启\n后端返回：" + umount.replace("\n", " · ")));
 
+        // KSU's "Umount modules by default" is inverted here for the user-facing switch:
+        // feature=0 keeps module mounts visible, feature=1 hides them from non-root processes.
+        int ksuModulesState = featureState(ksuModules);
+        s.ksuModulesSupported = ksuModulesState >= 0;
+        s.ksuModulesOpen = ksuModulesState == 0;
+        s.ksuModulesDesired = ksuModulesOpen(ctx);
+        s.ksuModulesOpenDetail = ksuModules.isEmpty()
+                ? "未读取到 KernelSU umount_modules 状态（当前可能不是 KSU 后端）"
+                : (!s.ksuModulesSupported
+                    ? "当前后端不支持或由模块托管 umount_modules\n后端返回：" + ksuModules
+                    : (s.ksuModulesOpen
+                        ? "已打开：umount_modules=0，非 Root 进程保留模块挂载视图（仅视图配置，不代表检测通过）"
+                        : "已关闭：umount_modules=1，非 Root 进程的模块挂载会被卸载\n后端返回："
+                                + ksuModules.replace("\n", " · ")));
+
         int denyN = parseCount(deny);
         s.denyList = denyN > 0;
         s.denyListDetail = denyN > 0
@@ -592,6 +613,12 @@ final class HideManager {
             say(progress, log, "\n[" + (i + 1) + "/8] " + names[i] + " …");
             StepResult r = applyStep(i);
             log.append(r.log).append('\n');
+            // One-click hide writes the preferred umount_modules value too. Keep a separate
+            // pending bit so the reboot recheck verifies that exact module-mount preference
+            // instead of letting the generic one_click_hide verdict clear it prematurely.
+            if (i == 3 && r.log.contains("umount_modules get:")) {
+                addPendingFeature(ctx, "ksu_modules_open");
+            }
             if (r.skipped) {
                 skipped++;
                 say(progress, log, "— " + names[i] + " 跳过（"
@@ -606,13 +633,18 @@ final class HideManager {
                 say(progress, log, "✘ " + names[i] + " 未完成");
             }
         }
-        // LKM hardening: per-app non_root profile umount_modules for all detector UIDs.
-        // This is an additional config write, not a substitute for the honest effect readback.
+        // LKM hardening writes per-app non_root.umount_modules=true, which would override the
+        // user's explicit "KSU modules open" preference for those detector UIDs. Keep the two
+        // modes mutually exclusive; the manual Superuser action is gated by the same preference.
         if (StealthManager.mode(ctx, info) == StealthManager.MODE_LKM) {
-            say(progress, log, "\n[LKM 增强] 逐 App 加固检测 App 的 non_root profile …");
-            String hardening = KsuGrantManager.hardenDetectors(ctx, info);
-            log.append(hardening).append('\n');
-            say(progress, log, hardening);
+            if (ksuModulesOpen(ctx)) {
+                say(progress, log, "\n[LKM 增强] 跳过：KSU 模块挂载保持打开，不下发 umount_modules=true。");
+            } else {
+                say(progress, log, "\n[LKM 增强] 逐 App 加固检测 App 的 non_root profile …");
+                String hardening = KsuGrantManager.hardenDetectors(ctx, info);
+                log.append(hardening).append('\n');
+                say(progress, log, hardening);
+            }
         }
         String tail = "\n实际完成 " + ok + "/8 步（必做 " + requiredOk + "/" + requiredTotal
                 + "）；跳过 " + skipped + " 步；失败 " + failed
@@ -1346,11 +1378,13 @@ final class HideManager {
                 + "if [ -n \"$KSUD\" ]; then\n"
                 + "  echo \"内核后端: $KSUD\"\n"
                 + "  SET_FEATURES=''\n"
+                + "  MOD_OPEN=" + (ksuModulesOpen(ctx) ? 1 : 0) + "\n"
+                + "  echo \"KSU 模块挂载偏好: $([ \"$MOD_OPEN\" -eq 1 ] && echo '打开 umount_modules=0' || echo '关闭 umount_modules=1')\"\n"
                 + "  LKM_EVIDENCE=$((\"$KSUD\" debug info 2>/dev/null) | tr '\\n' ' ')\n"
                 + "  case \"$(printf '%s' \"$LKM_EVIDENCE\" | tr 'A-Z' 'a-z')\" in\n"
                 + "    *lkm*|*late_load*) echo \"LKM 模式证据: $LKM_EVIDENCE\" ;;\n"
                 + "  esac\n"
-                + "  for f in selinux_hide mount_hide kernel_umount umount_modules; do\n"
+                + "  for f in selinux_hide mount_hide kernel_umount; do\n"
                 + "    CHK=$(\"$KSUD\" feature check \"$f\" 2>&1)\n"
                 + "    echo \"$f check: $CHK\"\n"
                 + "    CHK=$(printf '%s' \"$CHK\" | tr 'A-Z' 'a-z')\n"
@@ -1373,6 +1407,34 @@ final class HideManager {
                 + "|| { echo \"$f 回读未生效（未落盘或内核不支持）\"; RC=1; }\n"
                 + "    done\n"
                 + "  fi\n"
+                // KSU module visibility is deliberately inverted and persisted separately:
+                // "modules open" means umount_modules=0. Never pin it to 1 as v1.0.23 did.
+                + "  UMOD=1\n"
+                + "  [ \"$MOD_OPEN\" -eq 1 ] && UMOD=0\n"
+                + "  UCHK=$(\"$KSUD\" feature check umount_modules 2>&1)\n"
+                + "  echo \"umount_modules check: $UCHK\"\n"
+                + "  UCHK=$(printf '%s' \"$UCHK\" | tr 'A-Z' 'a-z')\n"
+                + "  case \"$UCHK\" in\n"
+                + "    *unsupported*|*not\\ supported*) echo 'umount_modules 不受当前内核支持（内核 config 缺能力）' ;;\n"
+                + "    *managed*) echo 'umount_modules 由模块托管' ;;\n"
+                + "    *) \"$KSUD\" feature set umount_modules \"$UMOD\" 2>&1 "
+                + "|| { echo 'umount_modules 下发失败'; RC=1; }\n"
+                + "       DID=1\n"
+                + "       \"$KSUD\" feature save 2>&1 || { echo 'feature save 失败'; RC=1; }\n"
+                + "       UGET=$(\"$KSUD\" feature get umount_modules 2>&1)\n"
+                + "       echo \"umount_modules get: $UGET\"\n"
+                + "       UGETL=$(printf '%s' \"$UGET\" | tr 'A-Z' 'a-z')\n"
+                + "       if [ \"$UMOD\" -eq 0 ]; then\n"
+                + "         printf '%s' \"$UGETL\" | grep -Eq "
+                + "'value[[:space:]]*[:=][[:space:]]*0|status[[:space:]]*[:=][[:space:]]*(disabled|disable|off)' "
+                + "|| { echo 'umount_modules 回读未关闭（模块视图仍会被卸载）'; RC=1; }\n"
+                + "       else\n"
+                + "         printf '%s' \"$UGETL\" | grep -Eq "
+                + "'value[[:space:]]*[:=][[:space:]]*[1-9]|status[[:space:]]*[:=][[:space:]]*(enabled|enable|on)' "
+                + "|| { echo 'umount_modules 回读未开启'; RC=1; }\n"
+                + "       fi\n"
+                + "       ;;\n"
+                + "  esac\n"
                 + "fi\n"
                 + "APBACK=0\n"
                 + "for x in /data/adb/apd /data/adb/ap/bin/apd /data/adb/apatch/bin/apd \\\n"
@@ -1836,6 +1898,8 @@ final class HideManager {
                 + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get kernel_umount 2>/dev/null | tr '\\n' ' ')\"; fi\n"
                 + "echo '@@MOUNTHIDE'\n"
                 + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get mount_hide 2>/dev/null | tr '\\n' ' ')\"; fi\n"
+                + "echo '@@KSUMODULES'\n"
+                + "if [ -n \"$KSUD\" ]; then echo \"ksud=$(\"$KSUD\" feature get umount_modules 2>/dev/null | tr '\\n' ' ')\"; fi\n"
                 + "echo '@@DENYLIST'\n"
                 + "MG=$(command -v magisk 2>/dev/null); [ -z \"$MG\" ] && [ -x /data/adb/magisk/magisk ] && MG=/data/adb/magisk/magisk\n"
                 + "if [ -n \"$MG\" ]; then \"$MG\" --denylist ls 2>/dev/null | grep -c .; else echo 0; fi\n"
@@ -1930,6 +1994,20 @@ final class HideManager {
     private static final String PENDING_REBOOT = "hide_pending_reboot";
     private static final String PENDING_FEATURES = "hide_pending_features";
     private static final String FEATURE_EFFECT_DELIMITER = ",";
+    /** User preference: default to KSU module mounts staying open, never silently hide them. */
+    private static final String KSU_MODULES_OPEN = "ksu_modules_open";
+
+    static boolean ksuModulesOpen(Context c) {
+        // A missing preference means "open": v1.0.23 force-enabled umount_modules must not linger.
+        return c == null || c.getSharedPreferences(HIDE_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KSU_MODULES_OPEN, true);
+    }
+
+    static void setKsuModulesOpen(Context c, boolean open) {
+        if (c == null) return;
+        c.getSharedPreferences(HIDE_PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KSU_MODULES_OPEN, open).commit();
+    }
 
     /** Set only after a successful write; a failed toggle must not promise a reboot will fix it. */
     static boolean pendingReboot(Context c) {
@@ -2039,6 +2117,7 @@ final class HideManager {
         if ("selinux_hide".equals(feature)) return "selinuxHideEffective";
         if ("mount_hide".equals(feature)) return "mountHideEffective";
         if ("kernel_umount".equals(feature)) return "kernelUmountEffective";
+        if ("ksu_modules_open".equals(feature)) return "ksuModulesOpen";
         if ("apatch_hide".equals(feature)) return "apatchHideEffective";
         if ("fp_hide".equals(feature)) return "fpHideEffective";
         if ("fp_umount".equals(feature)) return "fpUmountEffective";
@@ -2051,12 +2130,16 @@ final class HideManager {
         // The one-click marker has no single toggle: it is satisfied only when every configured
         // hide feature has real detection-view evidence.
         if ("one_click_hide".equals(feature)) return allEffective(s);
+        // This is an inverted user preference: effective only when the kernel feature matches
+        // what the user asked for, in either direction. Readback is structural, not a game verdict.
+        if ("ksu_modules_open".equals(feature)) return s.ksuModulesOpen == s.ksuModulesDesired;
         String key = effectKeyForFeature(feature);
         if (key == null) return false;
         if ("fpSpoofEffective".equals(key)) return s.fpSpoofEffective;
         if ("selinuxHideEffective".equals(key)) return s.selinuxHideEffective;
         if ("mountHideEffective".equals(key)) return s.mountHideEffective;
         if ("kernelUmountEffective".equals(key)) return s.kernelUmountEffective;
+        if ("ksuModulesOpen".equals(key)) return s.ksuModulesOpen;
         if ("apatchHideEffective".equals(key)) return s.apatchHideEffective;
         if ("fpHideEffective".equals(key)) return s.fpHideEffective;
         if ("fpUmountEffective".equals(key)) return s.fpUmountEffective;

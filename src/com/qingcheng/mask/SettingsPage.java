@@ -31,6 +31,8 @@ final class SettingsPage implements MainActivity.Page {
     private Boolean fpSpoof;
     private Boolean kernelUmount;
     private Boolean mountHide;
+    /** True means KSU umount_modules=0; checked = module mounts stay visible. */
+    private Boolean ksuModulesOpen;
     private Boolean denyList;
     /** Stale async status loads must never overwrite a user's toggle. */
     private long statusGeneration;
@@ -98,6 +100,7 @@ final class SettingsPage implements MainActivity.Page {
                         fpSpoof = ok && status.fpSpoof;
                         kernelUmount = ok && status.kernelUmount;
                         mountHide = ok && status.mountHide;
+                        ksuModulesOpen = ok && status.ksuModulesSupported && status.ksuModulesOpen;
                         denyList = ok && status.denyList;
                         effectState.clear();
                         effectState.put("selinux_hide", ok && status.selinuxHideEffective);
@@ -345,6 +348,7 @@ final class SettingsPage implements MainActivity.Page {
         addHideToggle(card, "内核卸载挂载（kernel_umount）",
                 "非 Root 进程的模块挂载由内核卸载。不支持的内核自动跳过。",
                 kernelUmount, 0, "kernel_umount");
+        addKsuModulesToggle(card);
 
         card.addView(AppUi.section(a, "4 系 / KERNELPATCH · APATCH / FOLKPATCH"),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
@@ -481,6 +485,76 @@ final class SettingsPage implements MainActivity.Page {
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
     }
 
+    /**
+     * User-facing KSU module switch. It is inverted on purpose: checked means the global
+     * umount_modules feature is OFF, so module mounts stay visible to non-root processes.
+     * The write is still verified by ksud feature get before any preference or toast changes.
+     */
+    private void addKsuModulesToggle(LinearLayout parent) {
+        final Boolean state = ksuModulesOpen;
+        boolean on = state != null && state;
+        String shown = "KSU umount_modules=0：非 Root 进程保留模块挂载视图；"
+                + "关闭则写 umount_modules=1。切换需重启，不影响游戏行为或服务端判定。\n状态："
+                + (state == null ? "读取中或当前不是 KSU 后端"
+                        : on ? "已打开（umount_modules=0）" : "已关闭（umount_modules=1）");
+        android.widget.CompoundButton.OnCheckedChangeListener listener =
+                new android.widget.CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
+                        if (suppressSwitch) return;
+                        if (a.root() == null || !a.root().granted) {
+                            a.toast("请先授予 Root 权限，笨蛋。");
+                            revertSwitch(button, !checked);
+                            return;
+                        }
+                        final boolean want = checked;
+                        invalidateStatusLoad();
+                        final long seq = ++toggleSeq;
+                        latestToggleSeq.put("ksu_modules_open", seq);
+                        pendingToggles++;
+                        writeHideState(3, "ksu_modules_open", want);
+                        a.toast("哼，收到，正在下发「KSU 模块挂载」…");
+                        final Runnable finish = new Runnable() {
+                            @Override public void run() {
+                                pendingToggles--;
+                                if (!a.alive()) return;
+                                if (pendingToggles == 0) {
+                                    render();
+                                    loadHideStatus();
+                                }
+                            }
+                        };
+                        Runnable ok = new Runnable() {
+                            @Override public void run() {
+                                if (a.alive() && Long.valueOf(seq).equals(
+                                        latestToggleSeq.get("ksu_modules_open"))) {
+                                    writeHideState(3, "ksu_modules_open", want);
+                                    HideManager.setKsuModulesOpen(a, want);
+                                    a.toast("哼，KSU 模块挂载已按回读结果"
+                                            + (want ? "打开" : "关闭") + "，重启后完整生效。");
+                                }
+                                finish.run();
+                            }
+                        };
+                        Runnable no = new Runnable() {
+                            @Override public void run() {
+                                if (a.alive() && Long.valueOf(seq).equals(
+                                        latestToggleSeq.get("ksu_modules_open"))) {
+                                    writeHideState(3, "ksu_modules_open", !want);
+                                    a.toast("笨蛋，没改成，开关已经帮你恢复；日志里有原因。");
+                                }
+                                finish.run();
+                            }
+                        };
+                        setKsuFeature("umount_modules", want ? 0 : 1, ok, no);
+                    }
+                };
+        parent.addView(AppUi.taggedToggleRow(a, "KSU 模块挂载（打开）", shown, "免解 BL",
+                        AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT, on, listener),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+    }
+
     private void writeHideState(int kind, String feature, boolean want) {
         if (kind == 1) {
             if ("apatch_hide".equals(feature)) apatchHide = want;
@@ -490,6 +564,8 @@ final class SettingsPage implements MainActivity.Page {
             else if ("fp_spoof".equals(feature)) fpSpoof = want;
         } else if (kind == 2) {
             denyList = want;
+        } else if (kind == 3) {
+            ksuModulesOpen = want;
         } else if ("mount_hide".equals(feature)) {
             mountHide = want;
         } else if ("kernel_umount".equals(feature)) {
@@ -821,7 +897,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 24）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 25）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"
@@ -908,6 +984,7 @@ final class SettingsPage implements MainActivity.Page {
             cmd += "\"$KSUD\" feature get selinux_hide 2>&1\n"
                     + "\"$KSUD\" feature get kernel_umount 2>&1\n"
                     + "\"$KSUD\" feature get mount_hide 2>&1\n"
+                    + "\"$KSUD\" feature get umount_modules 2>&1\n"
                     + "\"$KSUD\" feature get su_log 2>&1\n"
                     + "\"$KSUD\" feature get adb_root 2>&1\n";
         }
@@ -965,8 +1042,17 @@ final class SettingsPage implements MainActivity.Page {
                     a.toast("当前内核不支持或已由模块托管，已跳过。哼，才不想乱动你的内核。");
                     if (onNotApplied != null) onNotApplied.run();
                 } else if (r.ok() && applied) {
-                    if (value == 1) HideManager.addPendingFeature(a, name);
-                    else HideManager.removePendingFeature(a, name);
+                    if ("umount_modules".equals(name)) {
+                        // Module mount visibility is a user preference, not a hide feature.
+                        // Persist only after readback and keep a separate pending bit so the
+                        // reboot recheck verifies the actual kernel feature value.
+                        HideManager.setKsuModulesOpen(a, value == 0);
+                        HideManager.addPendingFeature(a, "ksu_modules_open");
+                    } else if (value == 1) {
+                        HideManager.addPendingFeature(a, name);
+                    } else {
+                        HideManager.removePendingFeature(a, name);
+                    }
                     if (onSuccess != null) onSuccess.run();
                 } else if (onNotApplied != null) {
                     a.toast(actual < 0 ? "哼，回读失败，去看日志啦。"

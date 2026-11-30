@@ -408,6 +408,9 @@ final class CheckPage implements MainActivity.Page {
                     hs.mountHideDetail));
             out.add(new Item("KSU kernel_umount", level(hs.kernelUmount, hs.kernelUmountEffective),
                     hs.kernelUmountDetail));
+            out.add(new Item("KSU 模块挂载", hs.ksuModulesSupported
+                            ? (hs.ksuModulesOpen ? OK : WARN) : WARN,
+                    hs.ksuModulesOpenDetail));
             out.add(new Item("APatch/KP selinux_hide", level(hs.apatchHide, hs.apatchHideEffective),
                     hs.apatchHideDetail));
             out.add(new Item("FolkPatch Hide", level(hs.fpHide, hs.fpHideEffective), hs.fpHideDetail));

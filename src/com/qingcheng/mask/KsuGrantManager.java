@@ -209,7 +209,9 @@ final class KsuGrantManager {
             JSONObject nonRoot = new JSONObject();
             try {
                 nonRoot.put("use_default", true);
-                nonRoot.put("umount_modules", true);
+                // When the user asks for KSU modules to stay open, revoked apps must follow the
+                // global umount_modules=0 default instead of gaining a per-app hide override.
+                if (!HideManager.ksuModulesOpen(c)) nonRoot.put("umount_modules", true);
                 target.put("allow_su", false);
                 target.put("non_root", nonRoot);
                 target.remove("root");
@@ -330,6 +332,10 @@ final class KsuGrantManager {
     static String hardenDetectors(Context c, RootManager.Info info) {
         if (c == null || !reachable(info) || !supported(info)) {
             return "KSU profile 不可用，跳过 LKM 逐 App 隐藏增强（未改变任何授权）。";
+        }
+        if (HideManager.ksuModulesOpen(c)) {
+            return "当前设置要求 KSU 模块挂载打开，未下发 umount_modules=true；"
+                    + "如需逐 App 隐藏模块视图，请先在设置页关闭「KSU 模块挂载（打开）」。";
         }
         List<String> targets = new ArrayList<>();
         for (String p : DetectCatalog.allPackages(c)) {

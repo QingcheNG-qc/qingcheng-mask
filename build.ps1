@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.23.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.24.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.23.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.24.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,22 +34,29 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="24"') {
-    throw 'AndroidManifest.xml versionCode must be 24 for this release'
+if ($manifest -notmatch 'android:versionCode="25"') {
+    throw 'AndroidManifest.xml versionCode must be 25 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.23"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.23 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.24"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.24 for this release'
 }
-if ($Out -ne 'qingcheng-mask-v1.0.23.apk') {
-    throw 'output APK name must be exactly qingcheng-mask-v1.0.23.apk for this release'
+if ($Out -ne 'qingcheng-mask-v1.0.24.apk') {
+    throw 'output APK name must be exactly qingcheng-mask-v1.0.24.apk for this release'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Encoding UTF8 -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.23"') {
-    throw 'UpdateManager.VERSION must be 1.0.23'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.24"') {
+    throw 'UpdateManager.VERSION must be 1.0.24'
 }
 $settingsSrc = Get-Content "$root\src\com\qingcheng\mask\SettingsPage.java" -Encoding UTF8 -Raw
-if ($settingsSrc -notmatch 'versionCode 24') {
-    throw 'SettingsPage about text must say versionCode 24'
+if ($settingsSrc -notmatch 'versionCode 25') {
+    throw 'SettingsPage about text must say versionCode 25'
+}
+$hideSrc = Get-Content "$root\src\com\qingcheng\mask\HideManager.java" -Encoding UTF8 -Raw
+if ($hideSrc -notmatch 'ksu_modules_open' -or $hideSrc -notmatch '@@KSUMODULES') {
+    throw 'HideManager must keep the KSU module-open preference and status readback'
+}
+if ($settingsSrc -notmatch 'ksu_modules_open' -or $settingsSrc -notmatch 'umount_modules') {
+    throw 'SettingsPage must expose the KSU module-open switch'
 }
 if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
     throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'
@@ -383,7 +390,7 @@ if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unex
 
 # The published Release body must carry this exact digest. Rebuilding with changed sources must
 # update this guard, README.md, DELIVERY.md and the Release body together before publishing.
-$expectedApkHash = '44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0'
+$expectedApkHash = 'eb1b5148f4ca05857f6536c88db6a667dd427e954690446933d97a7700432feb'
 $actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
 if ($actualApkHash -ne $expectedApkHash) {
     throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"

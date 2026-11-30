@@ -176,7 +176,8 @@ final class SuperUserPage implements MainActivity.Page {
             card.addView(harden, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
             card.addView(AppUi.text(a, "把检测 App 的 non_root profile 设为 umount_modules=true；"
-                            + "已有 Root 授权与排除列表里的 App 不会被覆盖，并逐项回读。",
+                            + "已有 Root 授权与排除列表里的 App 不会被覆盖，并逐项回读。"
+                            + "当前设置要求 KSU 模块挂载打开时不会下发。",
                     10f, AppUi.FAINT, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
         }
@@ -415,6 +416,13 @@ final class SuperUserPage implements MainActivity.Page {
     }
 
     private void runLkmHarden(final RootManager.Info info) {
+        if (HideManager.ksuModulesOpen(a)) {
+            a.showText("哼，模块挂载保持打开",
+                    "当前设置要求 KSU 模块挂载打开，本小姐不会给检测 App 下发 "
+                            + "non_root.umount_modules=true。若确实要逐 App 隐藏模块视图，"
+                            + "请先在设置页关闭「KSU 模块挂载（打开）」。");
+            return;
+        }
         final MainActivity.ProgressHandle ph = a.showProgress("哼，逐 App 隐藏增强",
                 "正在下发并回读 profile…");
         a.runBg(new Runnable() {
