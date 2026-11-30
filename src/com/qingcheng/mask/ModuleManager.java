@@ -240,6 +240,8 @@ final class ModuleManager {
             if ("id".equals(key)) m.id = value;
             else if ("name".equals(key)) m.name = value;
             else if ("version".equals(key)) m.version = value;
+            else if ("versionCode".equals(key)) m.versionCode = ModuleUpdateManager.parseInt(value);
+            else if ("updateJson".equals(key)) m.updateJson = value;
             else if ("author".equals(key)) m.author = value;
             else if ("description".equals(key)) m.description = value;
             else if ("metamodule".equals(key) && ("1".equals(value) || "true".equalsIgnoreCase(value))) m.metamodule = true;

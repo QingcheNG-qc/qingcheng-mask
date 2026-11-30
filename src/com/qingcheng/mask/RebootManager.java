@@ -60,7 +60,7 @@ final class RebootManager {
             "哼，KSU 后端优先走 libksud.so；LKM / 非 KSU 环境自动改用通用重启，才不会静默装死。",
             "__KSUD_SOFT_REBOOT__", null, true);
     static final Option NORMAL_REBOOT = new Option("哼，重启",
-            "哼，正常重启设备。LKM 模式下会额外提醒重启后可能失去临时 Root。",
+            "哼，正常重启设备。「哼，借你的内核用一用罢了」下会额外提醒重启后可能失去临时 Root。",
             rebootCommand(""));
     static final Option USERSPACE_REBOOT = new Option("哼，用户空间重启",
             "哼，只重启用户空间（Android 11+ 支持时显示）。", rebootCommand("userspace"));
@@ -250,7 +250,7 @@ final class RebootManager {
         }
         String message = option.desc;
         if (a.currentMaskMode() == StealthManager.MODE_LKM) {
-            message += "\n\n笨蛋，当前 LKM 模式的 Root 由内核模块 / 外部工具临时提供；"
+            message += "\n\n笨蛋，当前「哼，借你的内核用一用罢了」的 Root 由内核模块 / 外部工具临时提供；"
                     + "任何重启都可能失去 Root，开机后需重新走 LKM / 提权链路。";
         }
         if (option.soft) {

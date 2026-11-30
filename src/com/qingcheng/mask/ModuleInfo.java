@@ -7,6 +7,8 @@ final class ModuleInfo {
     String id = "";
     String name = "";
     String version = "";
+    int versionCode;
+    String updateJson = "";
     String author = "";
     String description = "";
     boolean disabled;

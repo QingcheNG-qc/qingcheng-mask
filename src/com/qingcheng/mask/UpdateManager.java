@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 /** Checks the public Gitee release feed and downloads the published APK. */
 final class UpdateManager {
 
-    static final String VERSION = "1.0.22";
+    static final String VERSION = "1.0.23";
     private static final String API =
             "https://gitee.com/api/v5/repos/z20121226/qingcheng-mask/releases/latest";
     private static final long MAX_JSON = 256L * 1024;

@@ -28,6 +28,7 @@ final class KsuGrantManager {
         final String label;
         boolean stored;
         boolean allowed;
+        boolean excluded;
         int uid;
         boolean readable;
 
@@ -67,12 +68,7 @@ final class KsuGrantManager {
             // ksud profile shape varies by version. `non_root` is a per-app state: a
             // root-granted app carries `root` instead, so requiring `non_root` here
             // misclassifies our own root-granted profile as "backend unsupported".
-            // Some builds prepend log lines, so isolate the JSON object before parsing.
-            int first = out.indexOf('{');
-            int last = out.lastIndexOf('}');
-            if (first < 0 || last <= first) return false;
-            JSONObject p = new JSONObject(out.substring(first, last + 1));
-            return p.has("allow_su");
+            return parseProfile(out).has("allow_su");
         } catch (Exception e) {
             return false;
         }
@@ -93,6 +89,15 @@ final class KsuGrantManager {
     }
 
     /** Read one profile. A failed command returns an empty string, never a fabricated grant. */
+    /** Some ksud builds prepend log lines; only the outermost JSON object is authoritative. */
+    private static JSONObject parseProfile(String raw) throws Exception {
+        if (raw == null) throw new Exception("空 profile");
+        int first = raw.indexOf('{');
+        int last = raw.lastIndexOf('}');
+        if (first < 0 || last <= first) throw new Exception("profile 中没有 JSON 对象");
+        return new JSONObject(raw.substring(first, last + 1));
+    }
+
     private static String profile(String bin, RootManager.Info info, String pkg) {
         if (!validPackage(pkg)) return "";
         Shell.Result r = Shell.run(Shell.quote(bin) + " profile get " + Shell.quote(pkg)
@@ -140,10 +145,11 @@ final class KsuGrantManager {
                 pending = null;
                 if (app == null) continue;
                 try {
-                    JSONObject o = new JSONObject(line.trim());
+                    JSONObject o = parseProfile(line);
                     app.readable = true;
                     app.stored = o.optBoolean("stored", false);
                     app.allowed = o.optBoolean("allow_su", false);
+                    app.excluded = isExcluded(o);
                     app.uid = o.optInt("uid", -1);
                 } catch (Exception ignored) {
                     // Unreadable stays "unknown"; never paint an unknown profile as revoked.
@@ -173,7 +179,7 @@ final class KsuGrantManager {
         }
         JSONObject target;
         try {
-            target = new JSONObject(current);
+            target = parseProfile(current);
         } catch (Exception e) {
             return new Result(false, "读取到的 App Profile 不是合法 JSON，已停止写入。");
         }
@@ -228,7 +234,7 @@ final class KsuGrantManager {
         if (wrote) {
             String read = profile(bin, info, pkg);
             try {
-                verified = new JSONObject(read).optBoolean("allow_su", !allow) == allow;
+                verified = parseProfile(read).optBoolean("allow_su", !allow) == allow;
             } catch (Exception ignored) {
             }
         }
@@ -238,6 +244,82 @@ final class KsuGrantManager {
         }
         return new Result(true, (allow ? "已授权 " : "已撤销 ") + pkg
                 + "（ksud profile 回读一致；下次启动 su 时生效）");
+    }
+
+    /** Explicit opt-out from module unmounting, exactly the KSU exclusion-list field. */
+    private static boolean isExcluded(JSONObject profile) {
+        if (profile == null) return false;
+        JSONObject nr = profile.optJSONObject("non_root");
+        if (nr == null || !nr.has("umount_modules")) return false;
+        // use_default=true means the backend uses global policy, not an explicit user exclusion.
+        if (nr.optBoolean("use_default", true)) return false;
+        return !nr.optBoolean("umount_modules", true);
+    }
+
+    /**
+     * Add/remove one app from the KSU-style exclusion list. An excluded app is kept NON-root but
+     * gets an explicit `non_root.umount_modules=false`, so global module unmounting skips it.
+     * Root-granted apps are refused: changing those here could silently revoke a working grant.
+     * Every write is followed by a profile readback; no binary allowlist is ever touched.
+     */
+    static Result setExclusion(Context c, RootManager.Info info, String pkg, boolean exclude) {
+        if (c == null || !reachable(info)) {
+            return new Result(false, "当前不是可用的 KernelSU 会话，本小姐不能改排除列表。");
+        }
+        if (!validPackage(pkg)) return new Result(false, "包名不合法，拒绝下发。");
+        if (pkg.equals(c.getPackageName())) return new Result(false, "不能把倾城自己加入排除列表。");
+        String bin = binary(info);
+        if (bin.isEmpty()) return new Result(false, "没有找到本次会话可用的 ksud。");
+        String current = profile(bin, info, pkg);
+        if (current.isEmpty()) {
+            return new Result(false, "当前 KSU 后端不支持 profile JSON 命令（需要 KernelSU-Next 3.4+ / SukiSU 同等实现）。");
+        }
+        JSONObject target;
+        try {
+            target = parseProfile(current);
+        } catch (Exception e) {
+            return new Result(false, "读取到的 App Profile 不是合法 JSON，已停止写入。");
+        }
+        if (target.optBoolean("allow_su", false)) {
+            return new Result(false, "该 App 已授权 Root；请先撤销授权，再来设置排除。");
+        }
+        JSONObject nr = target.optJSONObject("non_root");
+        if (nr == null) nr = new JSONObject();
+        try {
+            if (exclude) {
+                nr.put("use_default", false);
+                nr.put("umount_modules", false);
+            } else {
+                nr.put("use_default", true);
+                nr.remove("umount_modules");
+            }
+            target.put("allow_su", false);
+            target.put("non_root", nr);
+            target.remove("root");
+        } catch (Exception ignored) {
+        }
+        String cmd = "BIN=" + Shell.quote(bin) + "\n"
+                + "\"$BIN\" profile set - <<'QC_EXCLUDE_JSON'\n"
+                + target.toString() + "\n"
+                + "QC_EXCLUDE_JSON\n"
+                + "echo \"QC_SET_RC=$?\"\n";
+        Shell.Result r = Shell.run(cmd, 20000L);
+        String out = r.out == null ? "" : r.out;
+        if (!out.contains("QC_SET_RC=0")) {
+            return new Result(false, "下发失败：" + (out.trim().isEmpty() ? "ksud 无输出" : out.trim().replace('\n', ' ')));
+        }
+        String back = profile(bin, info, pkg);
+        boolean verified = false;
+        try {
+            JSONObject read = parseProfile(back);
+            verified = !read.optBoolean("allow_su", true) && isExcluded(read) == exclude;
+        } catch (Exception ignored) {
+        }
+        if (!verified) {
+            return new Result(false, "回读与请求不一致，已停止；请到原生管理器确认 profile 状态。");
+        }
+        return new Result(true, (exclude ? "已排除 " : "已取消排除 ") + pkg
+                + "（ksud profile 回读一致；仅影响模块卸载视图）");
     }
 
     /**
@@ -281,9 +363,13 @@ final class KsuGrantManager {
                 String pkg = pending;
                 pending = null;
                 try {
-                    JSONObject o = new JSONObject(line.trim());
+                    JSONObject o = parseProfile(line);
                     if (o.optBoolean("allow_su", false)) continue; // never strip existing grants
                     JSONObject nr = o.optJSONObject("non_root");
+                    // An explicit non-default umount_modules=false is the user's KSU exclusion
+                    // choice; do not silently overwrite it with the hardening batch. Profiles that
+                    // still use backend default policy are not exclusions and may be hardened.
+                    if (isExcluded(o)) continue;
                     if (nr != null && nr.optBoolean("umount_modules", false)) continue;
                     need.add(pkg);
                 } catch (Exception ignored) {

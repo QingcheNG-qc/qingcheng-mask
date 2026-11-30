@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.22.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.23.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.22.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.23.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,28 +34,28 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="23"') {
-    throw 'AndroidManifest.xml versionCode must be 23 for this release'
+if ($manifest -notmatch 'android:versionCode="24"') {
+    throw 'AndroidManifest.xml versionCode must be 24 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.22"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.22 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.23"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.23 for this release'
 }
-if ($Out -ne 'qingcheng-mask-v1.0.22.apk') {
-    throw 'output APK name must be exactly qingcheng-mask-v1.0.22.apk for this release'
+if ($Out -ne 'qingcheng-mask-v1.0.23.apk') {
+    throw 'output APK name must be exactly qingcheng-mask-v1.0.23.apk for this release'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Encoding UTF8 -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.22"') {
-    throw 'UpdateManager.VERSION must be 1.0.22'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.23"') {
+    throw 'UpdateManager.VERSION must be 1.0.23'
 }
 $settingsSrc = Get-Content "$root\src\com\qingcheng\mask\SettingsPage.java" -Encoding UTF8 -Raw
-if ($settingsSrc -notmatch 'versionCode 23') {
-    throw 'SettingsPage about text must say versionCode 23'
+if ($settingsSrc -notmatch 'versionCode 24') {
+    throw 'SettingsPage about text must say versionCode 24'
 }
 if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
     throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'
 }
 
-$srcAll = Get-ChildItem -Recurse -File "$root\src" -Filter *.java | ForEach-Object { Get-Content $_.FullName -Raw }
+$srcAll = Get-ChildItem -Recurse -File "$root\src" -Filter *.java | ForEach-Object { Get-Content $_.FullName -Encoding UTF8 -Raw }
 $srcText = $srcAll -join "`n"
 if ($srcText -match 'package com\.qingcheng\.assistant') {
     throw 'old package com.qingcheng.assistant leaked into the new project'
@@ -122,6 +122,12 @@ foreach ($rel in $expectedAssetHashes.Keys) {
     $actual = (Get-FileHash -Algorithm SHA256 $p).Hash.ToLowerInvariant()
     if ($actual -ne $expectedAssetHashes[$rel]) { throw "asset hash mismatch: $rel" }
 }
+# Unknown files must not be silently bundled: every asset needs an explicit pinned hash.
+$assetDiff = @(Compare-Object -ReferenceObject @($expectedAssetHashes.Keys | Sort-Object) `
+    -DifferenceObject @($assetFiles | Sort-Object))
+if ($assetDiff.Count -gt 0) {
+    throw ('unexpected asset set: ' + (($assetDiff | ForEach-Object { $_.InputObject }) -join ', '))
+}
 $hideSrc = Get-Content "$root\src\com\qingcheng\mask\HideManager.java" -Encoding UTF8 -Raw
 if ($hideSrc -notmatch '43288e75595d10316dc950be9215271f24e89571448ce94a69618ba862e878af') {
     throw 'HideManager.KPM_SHA256 must match the pinned qc-hide.kpm asset hash'
@@ -181,11 +187,11 @@ if ((Get-FileHash -Algorithm SHA256 $qckpmctl).Hash.ToLowerInvariant() -ne
     '41e5800b7fae3695ed0f074b8a2c0b05a3f919f4dcdc111f005ae2fc5edc9c7f') {
     throw 'libqckpmctl.so must be the checked-in static PIE supercall client'
 }
-$managerHash = 'fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2'
+$expectedCert = 'fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2'
 foreach ($f in (Get-ChildItem (Join-Path $assetRoot 'patch\kernelsu') -Filter *.ko)) {
     $bytes = [IO.File]::ReadAllBytes($f.FullName)
     $ascii = [Text.Encoding]::ASCII.GetString($bytes)
-    if (-not $ascii.Contains($managerHash)) {
+    if (-not $ascii.Contains($expectedCert)) {
         throw "kernelsu.ko does not trust the Qingcheng manager certificate: $($f.Name)"
     }
 }
@@ -293,7 +299,6 @@ if ($LASTEXITCODE -ne 0) { throw 'zipalign failed' }
 if (-not (Test-Path "$root\keystore.jks")) {
     throw 'keystore.jks is missing; refusing to generate a new key because the certificate must stay unchanged'
 }
-$expectedCert = 'fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2'
 # The pinned keystore is reproducible; allow CI/local overrides instead of hard-coding secrets.
 $storePass = $env:QC_KEYSTORE_PASS
 if ([string]::IsNullOrEmpty($storePass)) { $storePass = 'android' }
@@ -378,7 +383,7 @@ if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unex
 
 # The published Release body must carry this exact digest. Rebuilding with changed sources must
 # update this guard, README.md, DELIVERY.md and the Release body together before publishing.
-$expectedApkHash = '66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3'
+$expectedApkHash = '44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0'
 $actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
 if ($actualApkHash -ne $expectedApkHash) {
     throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"

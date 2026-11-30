@@ -3,8 +3,9 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 当前发布版本：`1.0.22`（versionCode 23，自定义背景图 + raw 名单/KP 版本/SuperKey/KPM 完整性与失败回滚/Root 信号鉴权/HMA 合并/去 awk 修复；已发布）
-- 上一版本：`1.0.21`（versionCode 22，检测/游戏目标域 + qc-hide KPM status 回读 + 门控/门禁修复；已发布）
+- 当前发布版本：`1.0.23`（versionCode 24，超级用户独立页 + 排除列表 / KSU 风格模块更新 / 悬浮透明底座 / 设置开关即时反馈 / LKM .ko 加载 / 模式文案；已发布）
+- 上一版本：`1.0.22`（versionCode 23，自定义背景图 + raw 名单/KP 版本/SuperKey/KPM 完整性与失败回滚/Root 信号鉴权/HMA 合并/去 awk 修复；已发布）
+- 更早版本：`1.0.21`（versionCode 22，检测/游戏目标域 + qc-hide KPM status 回读 + 门控/门禁修复；已发布）
 - 更早版本：`1.0.20`（versionCode 21，KSU 逐 App 授权 + 临时/永久隐藏二选一预设 + LKM 模式增强隐藏；已发布）
 - 更早版本：`1.0.19`（versionCode 20，Root/超时/扫描/隐藏生效判定正确性修复；已发布）
 - 更早版本：`1.0.17`（versionCode 18，隐藏效果验证 + 开机后台自启 / 模式种子）
@@ -28,34 +29,35 @@
 
 ## 功能概览
 
-### 四个主页面
+### 五个主页面
 
 1. **面具** —— KSU 风格首页，使用全局浅色猫系背景图 + 半透明玻璃卡片（不影响桌面图标）。顶部状态卡点击进入，包含：
    1. 选择并修补一个文件
    2. 直接安装
    3. 安装到其他槽位
 
-   右上角 ⋮ 是 KSU 风格重启菜单：软重启（KSU 后端优先 libksud.so，LKM / 非 KSU 自动回退通用重启）、重启、用户空间重启（设备支持时显示）、重启到 Recovery / Bootloader / Download / EDL；每项二次确认，通过已授权的 su 执行，不提供 Fastboot 条目（与 KSU 当前菜单一致）。
+   右上角 ⋮ 是 KSU 风格重启菜单（入口加大、菜单行更紧凑）：软重启（KSU 后端优先 libksud.so，LKM / 非 KSU 自动回退通用重启）、重启、用户空间重启（设备支持时显示）、重启到 Recovery / Bootloader / Download / EDL；每项二次确认，通过已授权的 su 执行，不提供 Fastboot 条目（与 KSU 当前菜单一致）。
 
    卡片下方展示机型 / Android / 内核 / KMI / Root 后端 / 槽位等信息，并显示**自动检测**的模式（不可手动切换）：
 
-   - 未安装：未检测到可用 Root（默认状态）
-   - 寄生模式：Magisk / KernelSU / APatch 等外部管理器已授予 Root
-   - 工作中：已刷入倾城修补镜像并拿到内核级 Root
-   - LKM 模式：`ksud debug info` 报告 lkm / late-load，或外部提权工具提供临时 Root，**不创造漏洞**
+   - 哼，还不奉上内核给本小姐：未检测到可用 Root（默认状态）
+   - 你的身体可是本小姐的了哦：Magisk / KernelSU / APatch 等外部管理器已授予 Root
+   - 乖，内核已经被本小姐收服了：已刷入倾城修补镜像并拿到内核级 Root
+   - 哼，借你的内核用一用罢了：`ksud debug info` 报告 lkm / late-load，或外部提权工具提供临时 Root，**不创造漏洞**
 
-   两种状态不再混用：LKM 模式是真实 Root 状态（旧称「越狱模式」）；「应用未安装」伪装页是设置页里的独立开关。模式判定只认本次 su 会话的实证（版本探测 / su 路径 / `@@LKM_INFO`），不会因为设备上安装了管理器就把临时 Root 误判成寄生模式。LKM 模式下一键隐藏会额外对各检测 App 下发 `non_root.umount_modules=true`（逐 App 回读确认），并保留 mountinfo / su 双侧检测口径。
+   两种状态不再混用：「哼，借你的内核用一用罢了」是真实 Root 状态（旧称「越狱模式」）；「应用未安装」伪装页是设置页里的独立开关。模式判定只认本次 su 会话的实证（版本探测 / su 路径 / `@@LKM_INFO`）；若本次 su 会话来自已知外部管理器，则归到「你的身体可是本小姐的了哦」，不会因为设备上安装了管理器就把临时 Root 误判成寄生模式。该模式下隐藏会额外对各检测 App 下发 `non_root.umount_modules=true`（逐 App 回读确认），并保留 mountinfo / su 双侧检测口径。
 
     隐身（伪装页）规则：隐身下不主动检查更新、不弹普通弹窗 / Toast、不拉起 APK 安装；切到隐身会 dismiss 已跟踪的进度框与普通弹窗，并把在飞更新的回调 token 作废，后台结果不会再弹窗或安装。已发出的网络检查 / 下载请求不做 socket 级硬取消，下载完的 APK 只会落到 `update/` 目录且不会被安装；唯一刻意保留的窗口是伪装页的密码解锁框。
 
-   兼容 DF / GhostLock 直接提权到倾城：在提权工具的 SU Manager 卡片选择倾城面具（`com.qingcheng.mask`），内核模块已信任倾城证书，Root 直接授予本应用，不要求另装 KSU / Magisk / APatch 管理器。若外部工具只把 Root 留在 shell（如月虹 `late-load --allow-shell`），则走标准 Shizuku / Stellar Binder 回退，借用该已提权 shell 并验证 `id -u = 0` 后进入 LKM 模式。**不制造漏洞、不刷入攻击、不绕过 BL/FRP/企业锁。** 首次使用 Binder 回退需在月虹/Shizuku 管理器中给倾城授权一次 API 权限。
+   兼容 DF / GhostLock 直接提权到倾城：在提权工具的 SU Manager 卡片选择倾城面具（`com.qingcheng.mask`），内核模块已信任倾城证书，Root 直接授予本应用，不要求另装 KSU / Magisk / APatch 管理器。若外部工具只把 Root 留在 shell（如月虹 `late-load --allow-shell`），则走标准 Shizuku / Stellar Binder 回退，借用该已提权 shell 并验证 `id -u = 0` 后进入「哼，借你的内核用一用罢了」。**不制造漏洞、不刷入攻击、不绕过 BL/FRP/企业锁。** 首次使用 Binder 回退需在月虹/Shizuku 管理器中给倾城授权一次 API 权限。
 
    提权信号改为事件驱动：外部工具可发送 `com.qingcheng.mask.action.ROOT_GRANTED` 显式广播（另有 `USER_PRESENT` / `BOOT_COMPLETED` 兜底），应用收到后立即刷新并跳回面具页；不在前台时静默检测并缓存结果。
 
    下方还有「临时 Root」快捷区：临时 root 隐藏 / 永久 root 隐藏（二选一预设，移植自原倾城一键隐藏的两套模块）、一键配置隐藏、环境自查、打开功能页。
-2. **模块 / 内核级** —— 扫描 `/data/adb/modules`，解析 `module.prop`，支持启用/禁用、标记卸载、Action、详情、自定义图标；ZIP 安装前离线检查 `.ko` / KMI / WebUI / Zygisk；内核级页展示后端、SU 路径、原生管理器入口与内核能力。KernelSU-Next 3.4+ / SukiSU 会话提供「KSU 超级用户授权」：像原生管理器一样列出应用，通过本会话 ksud 的 `profile get/set` JSON 接口授权/撤销，写后回读，绝不手写二进制 allowlist；LKM 模式额外提供「LKM 逐 App 隐藏增强」按钮。不支持 profile JSON 的后端只提示，不写坏内核策略。
+2. **模块** —— 扫描 `/data/adb/modules`，解析 `module.prop`，支持启用/禁用、标记卸载、Action、详情、自定义图标；ZIP 安装前离线检查 `.ko` / KMI / WebUI / Zygisk。支持 KSU 风格 `updateJson` 更新检查：仅 HTTPS 代码托管地址、可选 SHA-256、下载后先做 ZIP 兼容性检查再确认安装；设置页提供自动检查开关。
 3. **功能** —— 一键隐藏（FuseHide、Zygisk Next、HMA-OSS、内核级隐藏、TrickyStore、隐藏 BL）与环境自查，两个子标签页共存在同一页。
-4. **设置** —— 全部隐藏能力以开关呈现：KSU 系（selinux_hide / mount_hide / kernel_umount）、内核 4 系（APatch/KernelPatch selinux_hide、FolkPatch Hide / Umount / 路径隐藏 / 内核伪装）、Magisk DenyList；另有云端地址、Root Shell、日志、版本检查与更新、密码修改。KSU 特性读取/保存放在诊断工具区，不作为隐藏按钮。
+4. **设置** —— 全部隐藏能力以开关呈现：KSU 系（selinux_hide / mount_hide / kernel_umount）、内核 4 系（APatch/KernelPatch selinux_hide、FolkPatch Hide / Umount / 路径隐藏 / 内核伪装）、Magisk DenyList；另有云端地址、Root Shell、日志、版本检查与模块更新自动检查、密码修改。开关点击后立即显示目标位置，慢速 shell 工作静默执行并用短提示反馈；KSU 特性读取/保存放在诊断工具区，不作为隐藏按钮。
+5. **超级用户** —— 独立页面，授权与排除列表分标签。授权/排除只走本会话 ksud 的 `profile get/set` JSON 接口，写后回读，绝不手写二进制 allowlist；不支持 profile JSON 的后端只提示，不写坏内核策略。「哼，借你的内核用一用罢了」下还能选择本地 `.ko`，经 `ksud insmod` 加载并要求加载前基线为空、加载后 `/proc/modules` 回读且返回码为 0 才报告成功；检测到其他面具接管本会话时不再显示该入口。
 
 ### 修补与安装
 
@@ -136,7 +138,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-已发布产物：`qingcheng-mask-v1.0.22.apk`
+已发布产物：`qingcheng-mask-v1.0.23.apk`
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.23`
+- SHA-256: `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0`
+- 大小：`14,126,415` 字节（约 13.47 MiB）
+- 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- 已推送 Gitee `origin/master`、tag `v1.0.23`；未向 GitHub 发布
+- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义，并包含精确资产名与 versionCode 24
+- 直链重新下载 `14,126,415` 字节 / SHA-256 与本地一致，`releases/latest` = `v1.0.23`
+- 新增：超级用户独立页 / 排除列表、KSU 风格模块更新、悬浮透明底座、设置开关即时反馈、LKM `.ko` 加载、模式文案更新
+- 修复：超级用户页会话探测去重、`.ko` 加载前置基线与临时文件清理、模块自动检查闩锁与更新 ZIP 检查、开关触摸目标、排除列表 `use_default` 判定
+- 真机验证：KPM 仍 0/9；所有“生效”回读仅表示结构状态，不代表游戏通过或硬件证明伪造
+
+上一版已发布产物：`qingcheng-mask-v1.0.22.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`
 - SHA-256: `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3`
@@ -150,7 +166,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 修复：raw 名单对齐、KP 版本探测、SuperKey、KPM 失败回滚/状态门禁、脚本注入面、FuseHide 临时文件、Root 信号鉴权、HMA profile 合并与多项复查项（详见 v1.0.22 变更；未覆盖项见已知限制）
 - 真机验证：0/9。KPM status 未回读达标前不得写「已生效」；缺口清单见 `kpm/HOOK-GAPS.md`
 
-上一版已发布产物：`qingcheng-mask-v1.0.21.apk`
+更早版本已发布产物：`qingcheng-mask-v1.0.21.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.21`
 - SHA-256：`41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44`
@@ -243,6 +259,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
+
+### v1.0.23 变更（已发布）
+
+1. **超级用户独立页**：导航从四页扩为五页，授权与排除列表分标签；走 KSU `profile get/set -` JSON 并回读确认，排除列表按 `non_root.use_default=false && umount_modules=false` 判定，批量加固不覆盖用户显式排除；全程不手写二进制 allowlist。
+2. **模块更新**：按 `module.prop` 的可选 `updateJson` 检查 `versionCode` 更新，仅接受 HTTPS 代码托管地址，可选 SHA-256；下载后先做 `.ko` / KMI / WebUI / Zygisk 兼容性检查，再显示单次确认；安装仍复用统一模块安装链；设置页新增模块自动检查开关。
+3. **外观与交互**：底部导航改为悬浮半透明底座，背景亮度略降；重启入口加大、菜单行更紧凑；开机自启等开关缩小但保留 44dp 触摸目标；设置开关点击后立即显示目标位置，慢速 shell 静默执行并用短 Toast 反馈。
+4. **LKM `.ko` 加载**：超级用户页在「哼，借你的内核用一用罢了」下可选本地 `.ko`，经 `ksud insmod` 加载；要求加载前 `/proc/modules` 基线为空、加载后回读到模块且返回码为 0，已加载模块不算本次成功；临时文件在取消、伪装和生命周期结束时清理。
+5. **模式文案**：未安装 / 寄生 / 工作 / LKM 分别改为「哼，还不奉上内核给本小姐」「你的身体可是本小姐的了哦」「乖，内核已经被本小姐收服了」「哼，借你的内核用一用罢了」；已知外部管理器接管本次 su 会话时归到寄生文案，不再误报 LKM。
+6. **版本与产物门禁**：versionCode 23 → 24 / versionName 1.0.22 → 1.0.23；APK SHA-256
+   `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0`，大小
+   `14,126,415` 字节，签名方案与证书不变；发布说明绑定精确资产名、versionCode 24 与该哈希。
+7. **诚实边界**：本项目改善 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），不保证通过任何具体游戏反作弊；腾讯 ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；PC 端 Vanguard / EAC / BattlEye 完全不适用。能力仅限 UID 定向环境视图融合，不修改游戏行为、不绕过服务端风控、不伪造真实 TEE/硬件证明；TracerPid、inline-hook 自检与行为检测不覆盖。KPM 真机验证仍 0/9，所有“生效”回读仅表示结构状态。
 
 ### v1.0.22 变更（已发布）
 

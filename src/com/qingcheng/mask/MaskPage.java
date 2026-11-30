@@ -102,9 +102,14 @@ final class MaskPage implements MainActivity.Page {
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(AppUi.pill(a, modeName(mode), AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
-        TextView reboot = AppUi.text(a, "⋮", 21f, AppUi.ACCENT_DEEP, true);
+        // Reboot entry: a real 48dp tap target instead of the old tiny overflow glyph.
+        TextView reboot = AppUi.text(a, "⋮", 28f, AppUi.ACCENT_DEEP, true);
         reboot.setGravity(Gravity.CENTER);
-        reboot.setPadding(AppUi.dp(a, 10), 0, AppUi.dp(a, 2), 0);
+        reboot.setMinWidth(AppUi.dp(a, 48));
+        reboot.setMinHeight(AppUi.dp(a, 48));
+        reboot.setPadding(AppUi.dp(a, 6), AppUi.dp(a, 4),
+                AppUi.dp(a, 6), AppUi.dp(a, 4));
+        reboot.setBackground(AppUi.ripple(a, AppUi.ACCENT_TINT, 14, 0, AppUi.RIPPLE));
         reboot.setClickable(true);
         reboot.setFocusable(true);
         reboot.setOnClickListener(new View.OnClickListener() {
@@ -113,8 +118,11 @@ final class MaskPage implements MainActivity.Page {
                 showRebootMenu();
             }
         });
-        top.addView(reboot, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+        LinearLayout.LayoutParams rebootLp = new LinearLayout.LayoutParams(
+                AppUi.dp(a, 48), AppUi.dp(a, 48));
+        rebootLp.setMargins(AppUi.dp(a, 8), 0, 0, 0);
+        rebootLp.gravity = Gravity.CENTER;
+        top.addView(reboot, rebootLp);
         hero.addView(top);
 
         TextView state = AppUi.text(a, modeName(mode), 30f, AppUi.TEXT, true);
@@ -148,20 +156,20 @@ final class MaskPage implements MainActivity.Page {
     }
 
     private static String modeName(int mode) {
-        if (mode == StealthManager.MODE_PARASITIC) return "寄生模式";
-        if (mode == StealthManager.MODE_WORKING) return "工作中";
-        if (mode == StealthManager.MODE_LKM) return "LKM 模式";
-        return "未安装";
+        if (mode == StealthManager.MODE_PARASITIC) return "你的身体可是本小姐的了哦";
+        if (mode == StealthManager.MODE_WORKING) return "乖，内核已经被本小姐收服了";
+        if (mode == StealthManager.MODE_LKM) return "哼，借你的内核用一用罢了";
+        return "哼，还不奉上内核给本小姐";
     }
 
     private static String modeHint(int mode) {
         if (mode == StealthManager.MODE_PARASITIC)
-            return "寄生模式 · 由外部管理器授予 Root";
+            return "你的身体可是本小姐的了哦 · 由外部管理器授予 Root";
         if (mode == StealthManager.MODE_WORKING)
-            return "工作中 · 已刷入镜像的内核级 Root";
+            return "乖，内核已经被本小姐收服了 · 已刷入镜像的内核级 Root";
         if (mode == StealthManager.MODE_LKM)
-            return "LKM 模式 · 内核模块 / 外部提权链路提供 Root，不内置漏洞";
-        return "未安装 · 等待检测 Root 或选择修补 / 安装";
+            return "哼，借你的内核用一用罢了 · 内核模块 / 外部提权链路提供 Root，不内置漏洞";
+        return "哼，还不奉上内核给本小姐 · 等待检测 Root 或选择修补 / 安装";
     }
 
     /** Top-right overflow: KSU-style soft reboot / reboot / reboot-to-mode actions. */
@@ -185,7 +193,7 @@ final class MaskPage implements MainActivity.Page {
                             if (holder[0] != null) holder[0].dismiss();
                             RebootManager.confirmAndRun(a, option);
                         }
-                    }));
+                    }, true));
         }
         ScrollView sv = new ScrollView(a);
         sv.addView(box);
@@ -245,28 +253,38 @@ final class MaskPage implements MainActivity.Page {
     }
 
     private View menuRow(String number, String title, String desc, View.OnClickListener click) {
+        return menuRow(number, title, desc, click, false);
+    }
+
+    /** Compact rows are used by the reboot menu so all options fit without scrolling. */
+    private View menuRow(String number, String title, String desc, View.OnClickListener click,
+                         boolean compact) {
         LinearLayout row = AppUi.row(a);
-        row.setPadding(AppUi.dp(a, 12), AppUi.dp(a, 13),
-                AppUi.dp(a, 12), AppUi.dp(a, 13));
+        int padH = AppUi.dp(a, compact ? 8 : 12);
+        int padV = AppUi.dp(a, compact ? 9 : 13);
+        row.setPadding(padH, padV, padH, padV);
         row.setBackground(AppUi.ripple(a, AppUi.SURFACE_SOFT, 14, AppUi.LINE, AppUi.RIPPLE));
         row.setClickable(true);
         row.setFocusable(true);
         row.setOnClickListener(click);
 
-        TextView num = AppUi.text(a, number, 17f, AppUi.ACCENT_DEEP, true);
+        TextView num = AppUi.text(a, number, compact ? 14f : 17f,
+                AppUi.ACCENT_DEEP, true);
         num.setGravity(Gravity.CENTER);
         num.setBackground(AppUi.solid(a, AppUi.ACCENT_TINT, 14, 0));
-        num.setWidth(AppUi.dp(a, 36));
-        num.setHeight(AppUi.dp(a, 36));
+        int badge = AppUi.dp(a, compact ? 30 : 36);
+        num.setWidth(badge);
+        num.setHeight(badge);
         row.addView(num);
 
+        int gap = AppUi.dp(a, compact ? 9 : 12);
         LinearLayout texts = AppUi.column(a);
-        texts.addView(AppUi.text(a, title, 13f, AppUi.TEXT, true),
+        texts.addView(AppUi.text(a, title, compact ? 12f : 13f, AppUi.TEXT, true),
                 AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 12), 0, 0, 0));
-        texts.addView(AppUi.text(a, desc, 10f, AppUi.MUTED, false),
+                        LinearLayout.LayoutParams.WRAP_CONTENT, gap, 0, 0, 0));
+        texts.addView(AppUi.text(a, desc, compact ? 9.5f : 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 12), AppUi.dp(a, 3), 0, 0));
+                        LinearLayout.LayoutParams.WRAP_CONTENT, gap, AppUi.dp(a, 3), 0, 0));
         row.addView(texts, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         return row;
@@ -632,13 +650,13 @@ final class MaskPage implements MainActivity.Page {
     private void renderModes() {
         AppUi.add(col, AppUi.section(a, "模式 · 本小姐自动替你盯着"), 20);
         final int current = a.currentMaskMode();
-        addModeCard(1, "未安装", "还没摸到可用 Root；先乖乖待着，面具顶部也会保持“未安装”。",
+        addModeCard(1, modeName(StealthManager.MODE_UNINSTALLED), "还没摸到可用 Root；先把内核奉上来，本小姐才肯住进去。",
                 StealthManager.MODE_UNINSTALLED, current);
-        addModeCard(2, "寄生模式", "Magisk / KernelSU / APatch 这些外部管理器，已经把 Root 递到本小姐手心里了。",
+        addModeCard(2, modeName(StealthManager.MODE_PARASITIC), "Magisk / KernelSU / APatch 这些外部管理器，已经把 Root 递到本小姐手心里了。",
                 StealthManager.MODE_PARASITIC, current);
-        addModeCard(3, "工作中", "倾城修补镜像已经刷好，内核级 Root 稳稳的——哼，满意了吧。",
+        addModeCard(3, modeName(StealthManager.MODE_WORKING), "倾城修补镜像已经刷好，内核级 Root 稳稳的——哼，满意了吧。",
                 StealthManager.MODE_WORKING, current);
-        addModeCard(4, "LKM 模式", "ksud 报告 lkm / late-load，或 DF / GhostLock 等外部链路把 Root 借给本小姐；记得在提权工具里选倾城当 SU 管理器哦。",
+        addModeCard(4, modeName(StealthManager.MODE_LKM), "ksud 报告 lkm / late-load，或 DF / GhostLock 等外部链路把 Root 借给本小姐；记得在提权工具里选倾城当 SU 管理器哦。",
                 StealthManager.MODE_LKM, current);
         AppUi.add(col, AppUi.text(a,
                 "模式由 Root 状态自动判定，想手动切？本小姐不允许。\n"
@@ -903,7 +921,7 @@ final class MaskPage implements MainActivity.Page {
                 "• 真正的内核 Root 只来自启动镜像内核注入，或 KMI 精确匹配的 LKM/ramdisk 注入；本小姐不编故事。\n"
                         + "• 不内置提权漏洞，也不绕过 Bootloader / FRP / 企业锁，哼。\n"
                         + "• 拨号盘密令已经删掉了；伪装页只能用密码恢复，笨蛋。\n"
-                        + "• LKM 模式由内核模块 / 外部提权自动检测，想手动切？不允许。\n"
+                        + "• 「哼，借你的内核用一用罢了」由内核模块 / 外部提权自动检测，想手动切？不允许。\n"
                         + "• 刷入前先备份原分区，刷错可能开不了机——到时可别抱着本小姐哭。",
                 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,

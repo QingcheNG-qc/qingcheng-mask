@@ -33,6 +33,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Locale;
 
 /** Qingcheng: a manager/hide studio for existing kernel-level root backends. */
 public class MainActivity extends Activity {
@@ -40,6 +41,14 @@ public class MainActivity extends Activity {
     private static final int REQ_ZIP = 4101;
     private static final int REQ_ICON = 4102;
     private static final int REQ_BOOT = 4103;
+    private static final int REQ_KO = 4104;
+
+    static final int TAB_MASK = 0;
+    static final int TAB_MODULES = 1;
+    static final int TAB_FUNCTIONS = 2;
+    static final int TAB_SETTINGS = 3;
+    static final int TAB_SUPERUSER = 4;
+    private static final int TAB_COUNT = 5;
 
     /** Official Ommega Releases page. Never bundled in the cloud repo or fetched by the App. */
     static final String OMMEGA_RELEASES = "https://github.com/jiyin004-jpg/ommega/releases";
@@ -51,6 +60,11 @@ public class MainActivity extends Activity {
     }
 
     interface ZipCallback {
+        void onFile(File file);
+    }
+
+    /** Runtime .ko picker callback; the file is copied to app cache before any su call. */
+    interface KoCallback {
         void onFile(File file);
     }
 
@@ -80,12 +94,13 @@ public class MainActivity extends Activity {
     private FrameLayout stage;
     private LinearLayout nav;
     private View backgroundRoot;
-    private final TextView[] navIcons = new TextView[4];
-    private final TextView[] navLabels = new TextView[4];
-    private final Page[] pages = new Page[4];
-    private final View[] pageViews = new View[4];
+    private final TextView[] navIcons = new TextView[TAB_COUNT];
+    private final TextView[] navLabels = new TextView[TAB_COUNT];
+    private final Page[] pages = new Page[TAB_COUNT];
+    private final View[] pageViews = new View[TAB_COUNT];
 
     private ZipCallback zipCallback;
+    private KoCallback koCallback;
     private BootCallback bootCallback;
     private ImageCallback imageCallback;
     private boolean installingCloud;
@@ -133,8 +148,8 @@ public class MainActivity extends Activity {
     private int hideRecheckAttempts;
     private long lastHideRecheckAt;
 
-    private static final String[] NAV_ICONS = new String[]{"◆", "▤", "◈", "⚙"};
-    private static final String[] NAV_LABELS = new String[]{"面具", "模块", "功能", "设置"};
+    private static final String[] NAV_ICONS = new String[]{"◆", "▤", "◈", "⚙", "盾"};
+    private static final String[] NAV_LABELS = new String[]{"面具", "模块", "功能", "设置", "超级用户"};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -228,7 +243,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (tab > 0) {
-            switchTab(0);
+            switchTab(TAB_MASK);
             return;
         }
         super.onBackPressed();
@@ -265,8 +280,11 @@ public class MainActivity extends Activity {
         root.addView(stage, stageLp);
 
         nav = buildNav();
-        root.addView(nav, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, AppUi.dp(this, 62)));
+        LinearLayout.LayoutParams navLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, AppUi.dp(this, 62));
+        navLp.setMargins(AppUi.dp(this, 12), AppUi.dp(this, 6),
+                AppUi.dp(this, 12), AppUi.dp(this, 10));
+        root.addView(nav, navLp);
 
         setContentView(root);
         if (tab < 0) tab = 0;
@@ -282,8 +300,10 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(AppUi.dp(this, 8), AppUi.dp(this, 6),
                 AppUi.dp(this, 8), AppUi.dp(this, 6));
-        bar.setBackground(AppUi.glass(this, 18, AppUi.LINE));
-        bar.setElevation(AppUi.dp(this, 12));
+        // Floating 7ksu-style dock: the same translucent glass as the cards, lifted off the
+        // wallpaper with margins and a stronger shadow so the base looks suspended.
+        bar.setBackground(AppUi.gradient(this, new int[]{0x7AFFFFFF, 0x55D4F0FF}, 22, AppUi.LINE));
+        bar.setElevation(AppUi.dp(this, 18));
 
         for (int i = 0; i < NAV_ICONS.length; i++) {
             final int index = i;
@@ -349,26 +369,28 @@ public class MainActivity extends Activity {
 
     /** Open the Functions page and select a sub-tab (0 = one-tap hide, 1 = self-check). */
     void openFunctions(int subTab) {
-        switchTab(2);
-        Page p = pages[2];
+        switchTab(TAB_FUNCTIONS);
+        Page p = pages[TAB_FUNCTIONS];
         if (p instanceof FunctionsPage) ((FunctionsPage) p).focus(subTab);
     }
 
     /** Trigger the existing one-tap hide configuration pipeline from the mask page. */
     void runOneTapHide() {
-        switchTab(2);
-        Page p = pages[2];
+        switchTab(TAB_FUNCTIONS);
+        Page p = pages[TAB_FUNCTIONS];
         if (p instanceof FunctionsPage) ((FunctionsPage) p).runHide();
     }
 
     private Page createPage(int index) {
         switch (index) {
-            case 1:
+            case TAB_MODULES:
                 return new ModulesPage(this);
-            case 2:
+            case TAB_FUNCTIONS:
                 return new FunctionsPage(this);
-            case 3:
+            case TAB_SETTINGS:
                 return new SettingsPage(this);
+            case TAB_SUPERUSER:
+                return new SuperUserPage(this);
             default:
                 return new MaskPage(this);
         }
@@ -467,11 +489,15 @@ public class MainActivity extends Activity {
 
     private void applyDetectedMode(RootManager.Info info) {
         int next = StealthManager.mode(this, info);
+        // A known external manager driving this same su session is a decisive hand-off:
+        // jailbreak/LKM mode must become parasitic immediately, not after a two-strike grace.
+        boolean managerHandoff = next == StealthManager.MODE_PARASITIC
+                && info != null && info.hasKnownManager();
         // A transient su/Binder failure right after an external grant must not immediately
         // undo a confirmed LKM state (to 未安装, 寄生 or 工作中). Require two consecutive
         // differing detections before leaving the LKM state.
         if (modeKnown && currentMode == StealthManager.MODE_LKM
-                && next != StealthManager.MODE_LKM) {
+                && next != StealthManager.MODE_LKM && !managerHandoff) {
             if (++consecutiveLostRoot < 2) return;
         } else {
             consecutiveLostRoot = 0;
@@ -485,7 +511,7 @@ public class MainActivity extends Activity {
         if (!firstDetection && !StealthManager.isStealth(this) && stage != null) {
             // An external escalation tool can grant Root while the app is open. Bring the
             // mask home forward so the state change is immediately visible.
-            if (tab != 0) switchTab(0);
+            if (tab != TAB_MASK) switchTab(TAB_MASK);
             else refreshVisible();
             toast("哼，已自动帮你切到" + label + "，别谢我。");
         } else {
@@ -494,10 +520,10 @@ public class MainActivity extends Activity {
     }
 
     private static String modeLabel(int mode) {
-        if (mode == StealthManager.MODE_PARASITIC) return "寄生模式";
-        if (mode == StealthManager.MODE_WORKING) return "工作中";
-        if (mode == StealthManager.MODE_LKM) return "LKM 模式";
-        return "未安装";
+        if (mode == StealthManager.MODE_PARASITIC) return "你的身体可是本小姐的了哦";
+        if (mode == StealthManager.MODE_WORKING) return "乖，内核已经被本小姐收服了";
+        if (mode == StealthManager.MODE_LKM) return "哼，借你的内核用一用罢了";
+        return "哼，还不奉上内核给本小姐";
     }
 
     void toast(String text) {
@@ -759,6 +785,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Pick a kernel module for the LKM runtime loader. */
+    void pickKo(KoCallback cb) {
+        koCallback = cb;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        try {
+            startActivityForResult(i, REQ_KO);
+        } catch (Exception e) {
+            koCallback = null;
+            toast("哼，没有可用的文件选择器");
+        }
+    }
+
     /** Pick a stock boot.img for the on-device KernelPatch engine. */
     void pickBootImg(BootCallback cb) {
         bootCallback = cb;
@@ -799,6 +839,7 @@ public class MainActivity extends Activity {
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             // Clear pending callbacks on cancel too, otherwise a stale callback can fire later.
             zipCallback = null;
+            koCallback = null;
             bootCallback = null;
             imageCallback = null;
             return;
@@ -833,6 +874,40 @@ public class MainActivity extends Activity {
                             @Override
                             public void run() {
                                 showText("笨蛋，读取失败", e.getMessage() == null ? "哼，读不到这个文件" : e.getMessage());
+                            }
+                        });
+                    }
+                }
+            });
+        } else if (requestCode == REQ_KO) {
+            final KoCallback cb = koCallback;
+            koCallback = null;
+            if (cb == null) return;
+            final String sourceName = displayName(uri);
+            if (sourceName == null || !sourceName.toLowerCase(Locale.ROOT).endsWith(".ko")) {
+                showText("哼，文件不对", "只接受 .ko 内核模块文件，别拿别的东西糊弄本小姐。");
+                return;
+            }
+            final ProgressHandle ph = showProgress("准备 .ko", "正在读取 " + sourceName + "…");
+            runBg(new Runnable() {
+                @Override
+                public void run() {
+                    File f = null;
+                    try {
+                        f = File.createTempFile("picked_ko_", ".ko", getCacheDir());
+                        copyUri(uri, f);
+                        ph.dismiss();
+                        final File file = f;
+                        post(new Runnable() {
+                            @Override public void run() { cb.onFile(file); }
+                        });
+                    } catch (final Exception e) {
+                        if (f != null) f.delete();
+                        ph.dismiss();
+                        post(new Runnable() {
+                            @Override public void run() {
+                                showText("笨蛋，读取失败",
+                                        e.getMessage() == null ? "无法读取 .ko" : e.getMessage());
                             }
                         });
                     }
@@ -1043,7 +1118,7 @@ public class MainActivity extends Activity {
                         public void run() {
                             showText(r.ok ? "安装完成" : "安装失败",
                                     (r.ok ? "后端：" + r.backend + "\n\n" : "") + r.log);
-                            refreshPage(1);
+                            refreshPage(TAB_MODULES);
                             reloadRoot();
                         }
                     });
@@ -1268,7 +1343,7 @@ public class MainActivity extends Activity {
                                 post(new Runnable() {
                                     @Override
                                     public void run() {
-                                        refreshPage(2); // re-read status so new values show without a manual tap
+                                        refreshPage(TAB_FUNCTIONS); // re-read status so new values show without a manual tap
                                         showText(r.ok ? "哼，配置写好啦" : "哼，没配上，笨蛋", r.log);
                                     }
                                 });
@@ -1623,6 +1698,17 @@ public class MainActivity extends Activity {
 
     ProgressHandle showProgress(String title, String message) {
         return showProgress(title, message, true);
+    }
+
+    /** Settings toggles use this: the switch itself is the feedback, never a blocking dialog. */
+    ProgressHandle silentProgress() {
+        return new ProgressHandle() {
+            @Override public void setMessage(String message) {
+            }
+
+            @Override public void dismiss() {
+            }
+        };
     }
 
     /** Update downloads use their own handle: other operations' global dismiss must not close it. */

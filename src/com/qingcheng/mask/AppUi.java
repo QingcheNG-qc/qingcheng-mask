@@ -103,10 +103,13 @@ final class AppUi {
         }
         Drawable wallpaper = bm != null ? new CenterCropDrawable(bm) : src;
         if (wallpaper == null) return;
-        // A soft white scrim keeps the dark light-theme text readable on every page.
+        // A whisper of dark scrim lowers wallpaper brightness just enough to make the glass
+        // cards float; the white veil then keeps the dark light-theme text readable on every page.
+        GradientDrawable dim = new GradientDrawable();
+        dim.setColor(0x12000000);
         GradientDrawable veil = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x14FFFFFF, 0x0AFFFFFF, 0x1AFFFFFF});
-        v.setBackground(new LayerDrawable(new Drawable[]{wallpaper, veil}));
+        v.setBackground(new LayerDrawable(new Drawable[]{wallpaper, dim, veil}));
     }
 
     /** Cover the whole view, preserve aspect ratio, crop the overflow around the centre. */
@@ -296,6 +299,14 @@ final class AppUi {
     static LinearLayout taggedToggleRow(Context c, CharSequence label, CharSequence sub,
                                         CharSequence badge, int badgeFg, int badgeBg,
                                         boolean checked, CompoundButton.OnCheckedChangeListener listener) {
+        return taggedToggleRow(c, label, sub, badge, badgeFg, badgeBg, checked, listener, false);
+    }
+
+    /** Same row, with an optionally compact switch (used by the boot/reboot-related toggle). */
+    static LinearLayout taggedToggleRow(Context c, CharSequence label, CharSequence sub,
+                                        CharSequence badge, int badgeFg, int badgeBg,
+                                        boolean checked, CompoundButton.OnCheckedChangeListener listener,
+                                        boolean compactSwitch) {
         LinearLayout row = row(c);
         row.setPadding(0, dp(c, 6), 0, dp(c, 6));
         LinearLayout col = column(c);
@@ -318,10 +329,29 @@ final class AppUi {
         }
         row.addView(col, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Switch sw = new Switch(c);
+        final Switch sw = new Switch(c);
         sw.setChecked(checked);
         sw.setClickable(true);
         sw.setOnCheckedChangeListener(listener);
+        if (compactSwitch) {
+            // Scaling shrinks the Switch's own hit box too. Draw it smaller but wrap it in an
+            // unscaled 44dp touch target so it is easier to read without becoming hard to tap.
+            sw.setScaleX(0.82f);
+            sw.setScaleY(0.82f);
+            sw.setClickable(false);
+            LinearLayout touch = new LinearLayout(c);
+            touch.setMinimumWidth(dp(c, 44));
+            touch.setMinimumHeight(dp(c, 44));
+            touch.setGravity(Gravity.CENTER);
+            touch.setClickable(true);
+            touch.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { sw.toggle(); }
+            });
+            touch.addView(sw);
+            row.addView(touch, margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(c, 12), 0, 0, 0));
+            return row;
+        }
         row.addView(sw, margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(c, 12), 0, 0, 0));
         return row;

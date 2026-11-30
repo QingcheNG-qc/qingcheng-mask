@@ -4,7 +4,6 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Color;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -18,10 +17,12 @@ import android.widget.TextView;
 
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
-/** Module manager + native superuser/kernel controls. */
+/** Module manager. Superuser grants, exclusions and LKM loading live in {@link SuperUserPage}. */
 final class ModulesPage implements MainActivity.Page {
 
     private final MainActivity a;
@@ -34,8 +35,16 @@ final class ModulesPage implements MainActivity.Page {
     private boolean loadedGranted;
     private boolean scanFailed;
     private int loadEpoch;
-    private boolean superuserTab;
     private String query = "";
+
+    private final Map<String, ModuleUpdateManager.Update> updates =
+            new HashMap<String, ModuleUpdateManager.Update>();
+    private final List<String> updateErrors = new ArrayList<String>();
+    private boolean checkingUpdates;
+    private boolean updateCheckScheduled;
+    private long lastUpdateCheckAt;
+    private int updateEpoch;
+    private static final long AUTO_UPDATE_INTERVAL = 6L * 60L * 60L * 1000L;
 
     ModulesPage(MainActivity a) {
         this.a = a;
@@ -66,6 +75,13 @@ final class ModulesPage implements MainActivity.Page {
             // callback must not survive the loss.
             loadEpoch++;
             loading = false;
+            // A stale update card is just as misleading as a stale module list: drop both and
+            // invalidate any in-flight update check when Root goes away.
+            updateEpoch++;
+            checkingUpdates = false;
+            updateCheckScheduled = false;
+            updates.clear();
+            updateErrors.clear();
             if (loaded || loadedGranted || !modules.isEmpty()) {
                 modules.clear();
                 loaded = false;
@@ -81,6 +97,11 @@ final class ModulesPage implements MainActivity.Page {
             loaded = false;
             scanFailed = false;
             modules.clear();
+            updateEpoch++;
+            checkingUpdates = false;
+            updateCheckScheduled = false;
+            updates.clear();
+            updateErrors.clear();
         }
         if (!loading && !loaded) loadModules();
     }
@@ -89,9 +110,7 @@ final class ModulesPage implements MainActivity.Page {
         if (col == null) return;
         col.removeAllViews(); // render() is also called directly after async loads; always redraw from scratch
         renderHeader();
-        renderTabs();
-        if (superuserTab) renderSuperuser();
-        else renderModules();
+        renderModules();
     }
 
     private void renderHeader() {
@@ -117,41 +136,6 @@ final class ModulesPage implements MainActivity.Page {
         });
         top.addView(install);
         AppUi.add(col, top, 4);
-    }
-
-    private void renderTabs() {
-        LinearLayout tabs = AppUi.row(a);
-        tabs.setPadding(AppUi.dp(a, 4), AppUi.dp(a, 4), AppUi.dp(a, 4), AppUi.dp(a, 4));
-        tabs.setBackground(AppUi.solid(a, AppUi.SURFACE, 16, AppUi.LINE));
-        TextView m = tab("模块", !superuserTab);
-        m.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                superuserTab = false;
-                render();
-            }
-        });
-        tabs.addView(m, new LinearLayout.LayoutParams(0,
-                AppUi.dp(a, 36), 1f));
-        TextView s = tab("内核级", superuserTab);
-        s.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                superuserTab = true;
-                render();
-            }
-        });
-        tabs.addView(s, new LinearLayout.LayoutParams(0,
-                AppUi.dp(a, 36), 1f));
-        AppUi.add(col, tabs, 14);
-    }
-
-    private TextView tab(String text, boolean selected) {
-        TextView t = AppUi.text(a, text, 12f, selected ? AppUi.ACCENT : AppUi.MUTED, true);
-        t.setGravity(Gravity.CENTER);
-        if (selected) t.setBackground(AppUi.solid(a, AppUi.ACCENT_TINT, 12, 0));
-        else t.setBackgroundColor(Color.TRANSPARENT);
-        return t;
     }
 
     private void renderModules() {
@@ -180,6 +164,8 @@ final class ModulesPage implements MainActivity.Page {
         summary.addView(cap, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
         AppUi.add(col, summary, 12);
+
+        renderUpdateCard();
 
         search = new EditText(a);
         search.setSingleLine(true);
@@ -212,6 +198,264 @@ final class ModulesPage implements MainActivity.Page {
         renderList();
 
         renderCloudCard();
+    }
+
+    /** KSU-style module updates driven by module.prop updateJson; auto-check is a setting. */
+    private void renderUpdateCard() {
+        LinearLayout card = AppUi.card(a);
+        LinearLayout top = AppUi.row(a);
+        top.addView(AppUi.text(a, "哼，模块更新", 14f, AppUi.TEXT, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(AppUi.pill(a, updates.isEmpty() ? "暂无更新"
+                : "发现 " + updates.size() + " 个", AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
+        card.addView(top);
+        card.addView(AppUi.text(a, "读取 module.prop 的 updateJson（KSU 同款字段）；"
+                        + "只访问 Gitee / GitHub 的 HTTPS 地址，下载前会显示确切 URL，"
+                        + "有 sha256 时强制校验。自动检查可在设置页关闭。",
+                10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
+
+        LinearLayout row = AppUi.row(a);
+        TextView check = AppUi.smallAction(a, checkingUpdates ? "哼，检查中…" : "检查模块更新", AppUi.ACCENT);
+        check.setEnabled(!checkingUpdates);
+        check.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { checkUpdates(true); }
+        });
+        row.addView(check, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView auto = AppUi.smallAction(a, ModuleUpdateManager.autoCheck(a)
+                ? "自动检查：开" : "自动检查：关", AppUi.MUTED);
+        auto.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                a.switchTab(MainActivity.TAB_SETTINGS);
+                a.toast("去设置页的「版本更新」里改自动检查开关。");
+            }
+        });
+        row.addView(auto, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+        card.addView(row, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 10), 0, 0));
+
+        for (final ModuleUpdateManager.Update u : updates.values()) {
+            LinearLayout item = AppUi.row(a);
+            LinearLayout meta = AppUi.column(a);
+            meta.addView(AppUi.text(a, u.title() + " · v" + u.version, 11.5f, AppUi.TEXT, true));
+            meta.addView(AppUi.text(a, u.zipUrl, 9f, AppUi.FAINT, false));
+            item.addView(meta, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            TextView get = AppUi.smallAction(a, "更新", AppUi.ACCENT);
+            get.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { installUpdate(u); }
+            });
+            item.addView(get, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
+            card.addView(item, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+        }
+        if (!updateErrors.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            for (String e : updateErrors) sb.append("· ").append(e).append('\n');
+            card.addView(AppUi.text(a, "检查失败：" + sb.toString().trim(),
+                    9.5f, AppUi.WARN, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
+        }
+        AppUi.add(col, card, 12);
+    }
+
+    private void maybeAutoCheckUpdates() {
+        if (!ModuleUpdateManager.autoCheck(a) || checkingUpdates || updateCheckScheduled) return;
+        long last = Math.max(lastUpdateCheckAt, ModuleUpdateManager.lastCheck(a));
+        if (last > 0 && System.currentTimeMillis() - last < AUTO_UPDATE_INTERVAL) return;
+        checkUpdates(false);
+    }
+
+    private void checkUpdates(final boolean manual) {
+        if (checkingUpdates || updateCheckScheduled) {
+            if (manual) a.toast("哼，上一次检查还没结束，别催我。");
+            return;
+        }
+        final RootManager.Info info = a.root();
+        if (info == null || !info.granted) {
+            updateCheckScheduled = false;
+            return;
+        }
+        if (modules.isEmpty()) {
+            updateCheckScheduled = false;
+            if (manual) a.toast("还没有模块列表，先扫描一次。");
+            return;
+        }
+        checkingUpdates = true;
+        // Set only after every guard has passed; an early return must never strand the latch.
+        updateCheckScheduled = true;
+        final int epoch = ++updateEpoch;
+        final List<ModuleInfo> snapshot = new ArrayList<ModuleInfo>(modules);
+        render();
+        a.runBg(new Runnable() {
+            @Override public void run() {
+                final List<ModuleUpdateManager.Update> found =
+                        new ArrayList<ModuleUpdateManager.Update>();
+                final List<String> errors = new ArrayList<String>();
+                int checked = 0;
+                for (ModuleInfo m : snapshot) {
+                    if (m == null || m.disabled || m.removePending || m.updatePending
+                            || m.updateJson == null || m.updateJson.trim().isEmpty()
+                            || ModuleUpdateManager.validateUrl(m.updateJson.trim()) != null) continue;
+                    checked++;
+                    try {
+                        ModuleUpdateManager.Update u = ModuleUpdateManager.check(m);
+                        if (u != null) found.add(u);
+                    } catch (Exception e) {
+                        String msg = e.getMessage() == null ? "未知错误" : e.getMessage();
+                        errors.add(m.displayName() + "：" + msg);
+                    }
+                }
+                final int checkedCount = checked;
+                ModuleUpdateManager.markChecked(a);
+                a.post(new Runnable() {
+                    @Override public void run() {
+                        if (epoch != updateEpoch || !a.alive()) return;
+                        checkingUpdates = false;
+                        updateCheckScheduled = false;
+                        updates.clear();
+                        for (ModuleUpdateManager.Update u : found) {
+                            if (u.module != null && u.module.id != null) updates.put(u.module.id, u);
+                        }
+                        updateErrors.clear();
+                        updateErrors.addAll(errors);
+                        render();
+                        if (!a.alive() || StealthManager.isStealth(a)) return;
+                        if (manual) {
+                            StringBuilder sb = new StringBuilder("检查了 ")
+                                    .append(checkedCount).append(" 个带 updateJson 的模块，发现 ")
+                                    .append(found.size()).append(" 个更新。");
+                            for (ModuleUpdateManager.Update u : found) {
+                                sb.append("\n· ").append(u.title()).append(" v").append(u.version);
+                            }
+                            for (String e : errors) sb.append("\n· 失败 ").append(e);
+                            a.showText("哼，模块更新检查结果", sb.toString());
+                        } else if (!found.isEmpty()) {
+                            a.toast("哼，发现 " + found.size() + " 个模块更新，去模块页看一眼。");
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private void installUpdate(final ModuleUpdateManager.Update u) {
+        final RootManager.Info info = a.root();
+        if (info == null || !info.granted) {
+            a.toast("请先授予 Root 权限，笨蛋。");
+            return;
+        }
+        final MainActivity.ProgressHandle ph = a.showProgress("哼，下载模块更新",
+                "正在连接更新地址…");
+        a.runBg(new Runnable() {
+            @Override public void run() {
+                java.io.File zip = null;
+                try {
+                    zip = ModuleUpdateManager.download(a, u, new ModuleUpdateManager.Progress() {
+                        @Override public void onProgress(String message) { ph.setMessage(message); }
+                    });
+                    // Updates must pass the same offline KMI/.ko/WebUI inspection as local ZIPs.
+                    final ModuleManager.ZipInfo zi = ModuleManager.inspect(zip, info);
+                    final java.io.File downloaded = zip;
+                    ph.dismiss();
+                    a.post(new Runnable() {
+                        @Override public void run() {
+                            if (!a.alive() || StealthManager.isStealth(a)) {
+                                downloaded.delete();
+                                return;
+                            }
+                            if (!zi.valid) {
+                                a.showText("哼，这不是有效模块", zi.warning);
+                                downloaded.delete();
+                                return;
+                            }
+                            String changelog = u.changelog == null ? "" : u.changelog.trim();
+                            if (changelog.length() > 400) changelog = changelog.substring(0, 400) + "…";
+                            StringBuilder msg = new StringBuilder()
+                                    .append("模块：").append(u.title())
+                                    .append("\n版本：v").append(u.version)
+                                    .append("\n下载地址：").append(u.zipUrl)
+                                    .append("\nSHA-256：")
+                                    .append(u.sha256 == null ? "更新说明未提供" : u.sha256)
+                                    .append("\n兼容性：")
+                                    .append(zi.warning.isEmpty() ? "未发现明显冲突" : "⚠ " + zi.warning);
+                            if (!changelog.isEmpty()) msg.append("\n更新说明：").append(changelog);
+                            msg.append("\n\n模块脚本会以 Root 执行，确认来源后再继续。");
+                            AlertDialog d = new AlertDialog.Builder(a, R.style.QcDialog)
+                                    .setTitle("安装模块更新")
+                                    .setMessage(msg.toString())
+                                    .setNegativeButton("哼，算了", new DialogInterface.OnClickListener() {
+                                        @Override public void onClick(DialogInterface dialog, int which) {
+                                            downloaded.delete();
+                                        }
+                                    })
+                                    .setPositiveButton("哼，继续安装", new DialogInterface.OnClickListener() {
+                                        @Override public void onClick(DialogInterface dialog, int which) {
+                                            installDownloadedUpdate(downloaded, info, u, zi);
+                                        }
+                                    })
+                                    .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                                        @Override public void onCancel(DialogInterface dialog) {
+                                            downloaded.delete();
+                                        }
+                                    }).create();
+                            a.trackAndShow(d);
+                        }
+                    });
+                } catch (final Exception e) {
+                    if (zip != null) zip.delete();
+                    ph.dismiss();
+                    a.post(new Runnable() {
+                        @Override public void run() {
+                            if (!a.alive()) return;
+                            String msg = e.getMessage() == null ? "下载失败" : e.getMessage();
+                            LogStore.add(a, "下载模块更新失败：" + msg);
+                            a.showText("哼，更新中止了", msg);
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private void installDownloadedUpdate(final java.io.File zip, final RootManager.Info info,
+                                         final ModuleUpdateManager.Update u,
+                                         final ModuleManager.ZipInfo zi) {
+        final MainActivity.ProgressHandle ph = a.showProgress("哼，正在安装模块更新",
+                "交给 " + info.backend + " 后端处理…");
+        a.runBg(new Runnable() {
+            @Override public void run() {
+                try {
+                    final ModuleManager.InstallResult r = ModuleUpdateManager.install(a, info, zip);
+                    ph.dismiss();
+                    LogStore.add(a, "安装模块更新 " + u.title() + "："
+                            + (r.ok ? "成功" : "失败") + "\n" + r.log);
+                    a.post(new Runnable() {
+                        @Override public void run() {
+                            if (!a.alive()) return;
+                            a.showText(r.ok ? "哼，更新装好了" : "哼，更新没装上", r.log);
+                            if (u.module != null && u.module.id != null) updates.remove(u.module.id);
+                            loadModules();
+                        }
+                    });
+                } catch (final Exception e) {
+                    ph.dismiss();
+                    a.post(new Runnable() {
+                        @Override public void run() {
+                            if (!a.alive()) return;
+                            String msg = e.getMessage() == null ? "安装失败" : e.getMessage();
+                            LogStore.add(a, "安装模块更新失败：" + msg);
+                            a.showText("哼，更新没装上", msg);
+                        }
+                    });
+                } finally {
+                    zip.delete();
+                }
+            }
+        });
     }
 
     private void renderList() {
@@ -404,6 +648,15 @@ final class ModulesPage implements MainActivity.Page {
             actions.addView(run, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 7), 0, 0, 0));
         }
+        final ModuleUpdateManager.Update update = updates.get(m.id);
+        if (update != null) {
+            TextView upgrade = AppUi.smallAction(a, "更新 v" + update.version, AppUi.ACCENT_DEEP);
+            upgrade.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { installUpdate(update); }
+            });
+            actions.addView(upgrade, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 7), 0, 0, 0));
+        }
         card.addView(actions, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 9), 0, 0));
 
@@ -435,226 +688,6 @@ final class ModulesPage implements MainActivity.Page {
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 4), 0, 0));
         AppUi.add(col, card, 14);
-    }
-
-    private void renderSuperuser() {
-        RootManager.Info info = a.root();
-        LinearLayout card = AppUi.card(a);
-        LinearLayout top = AppUi.row(a);
-        top.addView(AppUi.text(a, "哼，内核级授权", 15f, AppUi.TEXT, true),
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, info != null && info.granted ? "已连接" : "未授权",
-                info != null && info.granted ? AppUi.OK : AppUi.DANGER,
-                info != null && info.granted ? AppUi.OK_TINT : AppUi.DANGER_TINT));
-        card.addView(top);
-        card.addView(AppUi.text(a, info == null ? "读取中…" :
-                        "后端：" + info.backend + "\n内核：" + info.kernelDisplay()
-                                + "\nSU 路径：" + (info.suPath.isEmpty() ? "—" : info.suPath)
-                                + "\nSELinux：" + info.selinux,
-                11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-
-        LinearLayout actions = AppUi.row(a);
-        TextView manager = AppUi.smallAction(a, "哼，打开原生管理器", AppUi.ACCENT);
-        manager.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                a.openManager();
-            }
-        });
-        actions.addView(manager);
-        TextView shell = AppUi.smallAction(a, "Root Shell", AppUi.MUTED);
-        shell.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                a.showShellDialog();
-            }
-        });
-        actions.addView(shell, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
-        card.addView(actions, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 12), 0, 0));
-        AppUi.add(col, card, 12);
-
-        renderKsuGrant(info);
-
-        LinearLayout note = AppUi.card(a);
-        note.addView(AppUi.text(a, "哼，授权列表与 App Profile", 14f, AppUi.TEXT, true));
-        note.addView(AppUi.text(a, "KernelSU / APatch 的二进制 allowlist 存在内核中，倾城绝不手写它；"
-                        + "上方的 KSU 授权走本会话 ksud 的 profile JSON 接口，写后回读。\n\n"
-                        + "Magisk / APatch 的授权增删仍请使用原生管理器，避免把内核策略写坏。",
-                11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-        TextView magisk = AppUi.smallAction(a, "哼，读取 Magisk 授权记录", AppUi.ACCENT);
-        magisk.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                readMagiskPolicies();
-            }
-        });
-        note.addView(magisk, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
-        AppUi.add(col, note, 12);
-
-        LinearLayout kernel = AppUi.card(a);
-        kernel.addView(AppUi.text(a, "哼，内核能力", 14f, AppUi.TEXT, true));
-        kernel.addView(AppUi.text(a, "SELinux hide · Kernel umount · SU log · ADB Root · SU compatibility\n"
-                        + "这些开关由 KernelSU / APatch 内核执行，倾城只负责统一下发与状态展示。",
-                11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
-        TextView go = AppUi.smallAction(a, "哼，打开内核控制", AppUi.ACCENT);
-        go.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                a.switchTab(3);
-            }
-        });
-        kernel.addView(go, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
-        AppUi.add(col, kernel, 12);
-    }
-
-    /** KernelSU-style Superuser sheet: read the kernel profile and toggle it through ksud. */
-    private void renderKsuGrant(final RootManager.Info info) {
-        if (!KsuGrantManager.reachable(info)) return;
-        LinearLayout card = AppUi.card(a);
-        card.addView(AppUi.text(a, "哼，KSU 超级用户授权", 14f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "像 KernelSU 的 Superuser 一样列出已安装应用；开关走本会话 ksud 的 "
-                + "profile JSON 接口，写后回读，不会手写二进制 allowlist。",
-                10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
-        TextView open = AppUi.action(a, "哼，打开授权列表", true);
-        open.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openKsuGrant(info);
-            }
-        });
-        card.addView(open, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 11), 0, 0));
-        if (a.currentMaskMode() == StealthManager.MODE_LKM) {
-            TextView harden = AppUi.smallAction(a, "哼，LKM 逐 App 隐藏增强", AppUi.ACCENT_DEEP);
-            harden.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    runLkmHarden(info);
-                }
-            });
-            card.addView(harden, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
-            card.addView(AppUi.text(a, "把检测 App 的 non_root profile 设为 umount_modules=true，"
-                    + "有 Root 授权的应用保持不变；下发后会逐项回读。",
-                    10f, AppUi.FAINT, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
-        }
-        card.addView(AppUi.text(a, "需要 KernelSU-Next 3.4+ / SukiSU 同等 profile JSON 实现；"
-                + "不支持时本小姐只提示，不会手写二进制 allowlist。", 10f, AppUi.FAINT, false),
-                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
-        AppUi.add(col, card, 12);
-    }
-
-    private void runLkmHarden(final RootManager.Info info) {
-        final MainActivity.ProgressHandle ph = a.showProgress("哼，LKM 隐藏增强", "正在逐 App 下发并回读 profile…");
-        a.runBg(new Runnable() {
-            @Override
-            public void run() {
-                final String summary = KsuGrantManager.hardenDetectors(a, info);
-                ph.dismiss();
-                a.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (!a.alive()) return;
-                        LogStore.add(a, "LKM 隐藏增强：" + summary);
-                        a.showText("哼，LKM 隐藏增强结果", summary);
-                    }
-                });
-            }
-        });
-    }
-
-    private void openKsuGrant(final RootManager.Info info) {
-        final MainActivity.ProgressHandle ph = a.showProgress("哼，读取授权列表", "正在向 ksud 询问 App Profile…");
-        a.runBg(new Runnable() {
-            @Override
-            public void run() {
-                final List<KsuGrantManager.App> apps = KsuGrantManager.list(a, info);
-                ph.dismiss();
-                a.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (a.alive()) showKsuGrantDialog(info, apps);
-                    }
-                });
-            }
-        });
-    }
-
-    private void showKsuGrantDialog(final RootManager.Info info, final List<KsuGrantManager.App> apps) {
-        if (apps.isEmpty()) {
-            a.showText("哼，没有可授权的应用",
-                    "还没有已安装的第三方应用，或者本次 ksud 会话读不到 profile。先去 KSU 管理器确认后端。");
-            return;
-        }
-        final LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(AppUi.dp(a, 14), AppUi.dp(a, 6), AppUi.dp(a, 14), AppUi.dp(a, 6));
-        for (final KsuGrantManager.App app : apps) {
-            LinearLayout row = AppUi.row(a);
-            LinearLayout meta = AppUi.column(a);
-            TextView name = AppUi.text(a, app.label, 12f, AppUi.TEXT, true);
-            name.setMaxLines(1);
-            name.setEllipsize(TextUtils.TruncateAt.END);
-            meta.addView(name);
-            String state = !app.readable ? "读取失败" : (app.allowed ? "已授权 Root" : "未授权");
-            meta.addView(AppUi.text(a, app.pkg + " · " + state
-                    + (app.uid >= 0 ? " · UID " + app.uid : ""), 9f, AppUi.FAINT, false));
-            row.addView(meta, new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            TextView toggle = AppUi.smallAction(a, app.allowed ? "撤销" : "授权",
-                    app.allowed ? AppUi.DANGER : AppUi.ACCENT);
-            toggle.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    toggleGrant(info, app.pkg, !app.allowed);
-                }
-            });
-            row.addView(toggle, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
-            box.addView(row, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
-        }
-        ScrollView sv = new ScrollView(a);
-        sv.addView(box);
-        AlertDialog d = new AlertDialog.Builder(a, R.style.QcDialog)
-                .setTitle("哼，KSU Superuser")
-                .setMessage("只改你点过的那一个 App；授权后需要那个 App 重新启动 su 才会拿到 Root。")
-                .setView(sv)
-                .setNegativeButton("关闭", null)
-                .create();
-        a.trackDialog(d);
-        d.show();
-    }
-
-    private void toggleGrant(final RootManager.Info info, final String pkg, final boolean allow) {
-        final MainActivity.ProgressHandle ph = a.showProgress("哼，正在改授权", pkg);
-        a.runBg(new Runnable() {
-            @Override
-            public void run() {
-                final KsuGrantManager.Result r = KsuGrantManager.setGrant(a, info, pkg, allow);
-                ph.dismiss();
-                a.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (!a.alive()) return;
-                        a.toast(r.ok ? "哼，" + (allow ? "授权" : "撤销") + "成功了。"
-                                : "笨蛋，授权没改成：" + r.message);
-                        LogStore.add(a, "KSU 授权 " + pkg + " -> " + allow + "：" + r.message);
-                        openKsuGrant(info);
-                    }
-                });
-            }
-        });
     }
 
     private void pickZip() {
@@ -719,6 +752,7 @@ final class ModulesPage implements MainActivity.Page {
                         loadedGranted = true;
                         scanFailed = false;
                         render();
+                        maybeAutoCheckUpdates();
                     }
                 });
             }
@@ -781,6 +815,7 @@ final class ModulesPage implements MainActivity.Page {
         info.append("\n作者：").append(m.author.isEmpty() ? "未知" : m.author);
         info.append("\n状态：").append(m.stateText());
         info.append("\n路径：").append(m.dir);
+        if (!m.updateJson.isEmpty()) info.append("\nupdateJson：已配置（自动检查可在设置页关闭）");
         if (!m.badges().isEmpty()) info.append("\n标记：").append(m.badges());
         TextView meta = AppUi.text(a, info.toString(), 10f, AppUi.MUTED, false);
         meta.setTextIsSelectable(true);

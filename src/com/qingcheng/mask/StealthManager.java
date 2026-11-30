@@ -138,10 +138,13 @@ final class StealthManager {
      */
     static int mode(Context c, RootManager.Info info) {
         if (info == null || !info.granted) return MODE_UNINSTALLED;
-        // External privilege evidence always wins. A DF/GhostLock/GhostKey hand-off or a borrowed
-        // Stellar/Shizuku root shell is LKM mode even when a manager app is installed, because the
-        // Root in this session came from the escalation/late-load path, not from that manager.
-        if (info.externalBridge || info.externalEscalation) return MODE_LKM;
+        // External privilege evidence wins ONLY when no known manager is driving this su session.
+        // DF/GhostLock/GhostKey hand-off or a borrowed Stellar/Shizuku root shell is LKM mode when
+        // the Root came from the escalation/late-load path itself. Once another mask manager is
+        // detected on that same session, the jailbreak state must hand off to parasitic mode.
+        if (info.externalBridge || info.externalEscalation) {
+            return info.hasKnownManager() ? MODE_PARASITIC : MODE_LKM;
+        }
         // A live `ksud debug info` report of lkm/late_load plus this session's own kernel Root,
         // with no known manager driving it, is the precise LKM signature. A flashed patched image
         // without LKM evidence stays "工作中".

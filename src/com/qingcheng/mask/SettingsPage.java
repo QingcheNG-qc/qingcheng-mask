@@ -218,8 +218,8 @@ final class SettingsPage implements MainActivity.Page {
                 stealth ? AppUi.WARN : AppUi.OK, stealth ? AppUi.WARN_TINT : AppUi.OK_TINT));
         card.addView(top);
 
-        card.addView(AppUi.text(a, "这里只控制进入应用时的伪装页，不是面具页的「LKM 模式」。\n"
-                        + "LKM 模式由内核模块 / 外部提权状态自动检测，无法手动切换。\n\n"
+        card.addView(AppUi.text(a, "这里只控制进入应用时的伪装页，不是面具页的「哼，借你的内核用一用罢了」。\n"
+                        + "哼，借你的内核用一用罢了由内核模块 / 外部提权状态自动检测，无法手动切换。\n\n"
                         + "开启后，再次进入倾城只会显示「应用未安装」伪装页；"
                         + "模块、功能页全部隐藏。桌面图标保持可见。\n\n"
                         + "恢复：在伪装页连点 7 次后输入字母密码；未改过则为发布说明中的初始密码。"
@@ -432,7 +432,10 @@ final class SettingsPage implements MainActivity.Page {
                         pendingToggles++;
                         // Optimistic cache update keeps the switch stable if another render happens
                         // while the command is in flight; failures reload the authoritative state.
+                        // The user's own click already moved the switch, so rebuilding the whole
+                        // page here would reset scroll and destroy the row mid-dispatch.
                         writeHideState(kind, feature, want);
+                        a.toast("哼，收到，正在下发「" + label + "」…");
                         final Runnable finish = new Runnable() {
                             @Override public void run() {
                                 pendingToggles--;
@@ -449,6 +452,9 @@ final class SettingsPage implements MainActivity.Page {
                             @Override public void run() {
                                 if (a.alive() && Long.valueOf(seq).equals(latestToggleSeq.get(feature))) {
                                     writeHideState(kind, feature, want);
+                                    a.toast(kind == 1 ? "哼，标记已写入，重启后完整生效。"
+                                            : kind == 2 ? "哼，DenyList 已按回读结果更新。"
+                                                    : "哼，内核特性回读一致，本小姐没骗你。");
                                 }
                                 finish.run();
                             }
@@ -457,6 +463,7 @@ final class SettingsPage implements MainActivity.Page {
                             @Override public void run() {
                                 if (a.alive() && Long.valueOf(seq).equals(latestToggleSeq.get(feature))) {
                                     writeHideState(kind, feature, !want);
+                                    a.toast("笨蛋，没改成，开关已经帮你恢复；日志里有原因。");
                                 }
                                 finish.run();
                             }
@@ -703,7 +710,7 @@ final class SettingsPage implements MainActivity.Page {
                         a.toast(checked ? "哼，开机后本小姐自己干活。"
                                 : "哼，关了，开机就不管了。");
                     }
-                }),
+                }, true),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
         TextView bootMod = AppUi.smallAction(a, "哼，安装自启模块", AppUi.ACCENT);
@@ -739,9 +746,24 @@ final class SettingsPage implements MainActivity.Page {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，版本更新", 15f, AppUi.TEXT, true));
         card.addView(AppUi.text(a, "当前 v" + UpdateManager.VERSION
-                        + " · 启动时自动检查，也可手动检查 Gitee 发布页。",
+                        + " · 应用更新启动时检查发布页；模块更新每 6 小时最多检查一次。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        card.addView(AppUi.taggedToggleRow(a, "哼，自动检查模块更新",
+                        "按 module.prop 的 updateJson 检查 Gitee / GitHub HTTPS 地址；关闭后只保留手动检查。",
+                        "本地", AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT,
+                        ModuleUpdateManager.autoCheck(a),
+                        new android.widget.CompoundButton.OnCheckedChangeListener() {
+                            @Override
+                            public void onCheckedChanged(android.widget.CompoundButton button, boolean checked) {
+                                if (suppressSwitch) return;
+                                ModuleUpdateManager.setAutoCheck(a, checked);
+                                a.toast(checked ? "哼，本小姐会悄悄看一眼模块更新。"
+                                        : "哼，自动检查关了，想看自己点。");
+                            }
+                        }),
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 8), 0, 0));
         TextView check = AppUi.smallAction(a, checkingUpdate ? "哼，检查中…" : "哼，检查更新", AppUi.ACCENT);
         check.setEnabled(!checkingUpdate);
         check.setOnClickListener(new View.OnClickListener() {
@@ -799,7 +821,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 23）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 24）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"
@@ -952,7 +974,7 @@ final class SettingsPage implements MainActivity.Page {
                     onNotApplied.run();
                 }
             }
-        });
+        }, false);
     }
 
     /** KernelPatch branch marker toggle. Absence of a 4-series backend is a skip, never a success. */
@@ -977,7 +999,7 @@ final class SettingsPage implements MainActivity.Page {
                     onNotApplied.run();
                 }
             }
-        });
+        }, false);
     }
 
     private static String markerLabel(String feature) {
@@ -1133,7 +1155,7 @@ final class SettingsPage implements MainActivity.Page {
                 else if (r.ok()) { if (onSuccess != null) onSuccess.run(); }
                 else if (onNotApplied != null) onNotApplied.run();
             }
-        });
+        }, false);
     }
 
     private interface ShellCallback {
@@ -1145,12 +1167,22 @@ final class SettingsPage implements MainActivity.Page {
     }
 
     private void runShell(String title, final String cmd, final ShellCallback cb) {
+        runShell(title, cmd, cb, true);
+    }
+
+    /**
+     * Toggle commands run silently: the switch already moved, the callback prints a short toast,
+     * and a modal "shell output" dialog after every switch is what made settings feel stuck.
+     */
+    private void runShell(String title, final String cmd, final ShellCallback cb,
+                          final boolean verbose) {
         if (a.root() == null || !a.root().granted) {
             a.toast("请先授予 Root 权限，笨蛋。");
             if (cb != null) cb.onResult(new Shell.Result(-1, "无 Root 授权"));
             return;
         }
-        final MainActivity.ProgressHandle ph = a.showProgress(title, "正在执行内核命令…");
+        final MainActivity.ProgressHandle ph = verbose
+                ? a.showProgress(title, "正在执行内核命令…") : a.silentProgress();
         a.runBg(new Runnable() {
             @Override
             public void run() {
@@ -1159,8 +1191,9 @@ final class SettingsPage implements MainActivity.Page {
                 a.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (a.alive()) a.showText(title, (r.out == null || r.out.trim().isEmpty()
-                                ? "没有输出。" : r.out) + "\n\n[exit " + r.code + "]");
+                        if (verbose && a.alive()) a.showText(title,
+                                (r.out == null || r.out.trim().isEmpty()
+                                        ? "没有输出。" : r.out) + "\n\n[exit " + r.code + "]");
                         if (cb != null) cb.onResult(r);
                     }
                 });
