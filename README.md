@@ -3,8 +3,9 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 当前发布版本：`1.0.23`（versionCode 24，超级用户独立页 + 排除列表 / KSU 风格模块更新 / 悬浮透明底座 / 设置开关即时反馈 / LKM .ko 加载 / 模式文案；已发布）
-- 上一版本：`1.0.22`（versionCode 23，自定义背景图 + raw 名单/KP 版本/SuperKey/KPM 完整性与失败回滚/Root 信号鉴权/HMA 合并/去 awk 修复；已发布）
+- 当前发布版本：`1.0.24`（versionCode 25，KSU 模块挂载默认打开 + 回读开关 / 一键隐藏保持模块视图 / Profile 一致性修复；已发布）
+- 上一版本：`1.0.23`（versionCode 24，超级用户独立页 + 排除列表 / KSU 风格模块更新 / 悬浮透明底座 / 设置开关即时反馈 / LKM .ko 加载 / 模式文案；已发布）
+- 更早版本：`1.0.22`（versionCode 23，自定义背景图 + raw 名单/KP 版本/SuperKey/KPM 完整性与失败回滚/Root 信号鉴权/HMA 合并/去 awk 修复；已发布）
 - 更早版本：`1.0.21`（versionCode 22，检测/游戏目标域 + qc-hide KPM status 回读 + 门控/门禁修复；已发布）
 - 更早版本：`1.0.20`（versionCode 21，KSU 逐 App 授权 + 临时/永久隐藏二选一预设 + LKM 模式增强隐藏；已发布）
 - 更早版本：`1.0.19`（versionCode 20，Root/超时/扫描/隐藏生效判定正确性修复；已发布）
@@ -138,7 +139,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-已发布产物：`qingcheng-mask-v1.0.23.apk`
+已发布产物：`qingcheng-mask-v1.0.24.apk`
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.24`
+- SHA-256: `b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32`
+- 大小：`14,130,511` 字节（约 13.48 MiB）
+- 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- 已推送 Gitee `origin/master`（代码 commit `af6cde2`（含基线 `fab3626`））、tag `v1.0.24`，Release ID `PENDING_RELEASE` / 附件 ID `PENDING_ASSET`；未向 GitHub 发布
+- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义，并包含精确资产名与 versionCode 25
+- 直链重新下载 `14,130,511` 字节 / SHA-256 与本地一致，`releases/latest` = `v1.0.24`
+- 新增：KSU 模块挂载开关（打开 = `umount_modules=0`）、状态页直接回读、独立重启回查位
+- 修复：一键隐藏不再强制关闭模块视图；撤销 Root 与 LKM 加固不再在模块打开时写入 `umount_modules=true`
+- 真机验证：KPM 仍 0/9；所有“生效”回读仅表示结构状态，不代表游戏通过或硬件证明伪造
+
+上一版已发布产物：`qingcheng-mask-v1.0.23.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.23`
 - SHA-256: `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0`
@@ -152,7 +167,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 修复：超级用户页会话探测去重、`.ko` 加载前置基线与临时文件清理、模块自动检查闩锁与更新 ZIP 检查、开关触摸目标、排除列表 `use_default` 判定
 - 真机验证：KPM 仍 0/9；所有“生效”回读仅表示结构状态，不代表游戏通过或硬件证明伪造
 
-上一版已发布产物：`qingcheng-mask-v1.0.22.apk`
+更早发布产物：`qingcheng-mask-v1.0.22.apk`
 
 - 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`
 - SHA-256: `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3`
@@ -259,6 +274,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
+
+### v1.0.24 变更（已发布）
+
+1. **KSU 模块挂载开关**：设置页新增「KSU 模块挂载（打开）」，勾选表示内核 `umount_modules=0`，非 Root 进程保留模块挂载视图；关闭则写 `1`。每次下发都用 `ksud feature get umount_modules` 回读，失败或不支持时自动回滚开关，偏好默认打开。
+2. **一键隐藏一致性**：内核隐藏步骤不再把 `umount_modules` 强制设为 `1`，改为写入用户偏好值、`feature save` 落盘并回读；同时写入独立 `ksu_modules_open` 待重启位，只有实际重启后回读与偏好一致才清除该位。
+3. **旧版本纠正与竞态修复**：升级后首次拿到 Root 时后台检查一次 `umount_modules`，把 v1.0.23 遗留的 `1` 纠正为 `0` 并回读；开关偏好与待重启位只在带序号校验的最新命令回写，慢速旧命令不会覆盖新选择；偏好与内核回读分开显示，非 KSU 后端显示「未知」而非「关闭」。
+4. **Profile 与游戏门禁一致性**：撤销 Root 授权时，模块挂载打开状态下只写 `non_root.use_default=true`，不再附带 `umount_modules=true`；LKM 逐 App 加固与超级用户页手动加固在模块打开时不下发，关闭模块开关后才恢复原有路径，仍走 JSON profile 并回读。内置游戏进程存活时拒绝切换模块挂载，启动纠正同样遵守该门禁；不改变游戏行为或服务端判定。
+5. **版本与产物门禁**：versionCode 24 → 25 / versionName 1.0.23 → 1.0.24；APK SHA-256 `b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32`，大小 `14,130,511` 字节；新增构建期开关与状态回读守卫，签名方案与证书不变。
+6. **边界与发布**：本项目改善 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），不保证通过任何具体游戏反作弊；腾讯 ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；PC 端 Vanguard / EAC / BattlEye 完全不适用。KPM 真机验证仍 0/9；发布说明只有一个半角 `SHA-256:`，未向 GitHub 发布。
 
 ### v1.0.23 变更（已发布）
 

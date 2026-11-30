@@ -2,8 +2,9 @@
 
 ## 产物
 
-- **发布 APK**：`qingcheng-mask-v1.0.23.apk`（versionCode 24；已推送 Gitee `origin/master`，代码 commit `f5eb3e9`，tag `v1.0.23`，Release ID `1386581` / 附件 ID `3904066`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.23`；直链重新下载 `14,126,415` 字节，SHA-256 `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0` 与本地一致，`releases/latest` = `v1.0.23`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
-- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.23.apk` 与 versionCode 24 存在
+- **发布 APK**：`qingcheng-mask-v1.0.24.apk`（versionCode 25；已推送 Gitee `origin/master`，代码 commit `af6cde2`（含基线 `fab3626`），tag `v1.0.24`，Release ID `PENDING_RELEASE` / 附件 ID `PENDING_ASSET`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.24`；直链重新下载 `14,130,511` 字节，SHA-256 `b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32` 与本地一致，`releases/latest` = `v1.0.24`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
+- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.24.apk` 与 versionCode 25 存在
+- **上一版发布 APK**：`qingcheng-mask-v1.0.23.apk`（versionCode 24；已推送 Gitee `origin/master`，代码 commit `f5eb3e9`，tag `v1.0.23`，Release ID `1386581` / 附件 ID `3904066`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.23`；直链重新下载 `14,126,415` 字节，SHA-256 `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0` 与本地一致，当时 `releases/latest` = `v1.0.23`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 上一版发布 APK：`qingcheng-mask-v1.0.22.apk`（versionCode 23；已推送 Gitee `origin/master`，代码 commit `febb8a0`，tag `v1.0.22`，Release ID `1383429` / 附件 ID `3885677`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`；直链重新下载 `14,110,031` 字节，SHA-256 `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3` 与本地一致，`releases/latest` = `v1.0.22`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.22.apk` 存在
 - 更早发布 APK：`qingcheng-mask-v1.0.21.apk`（versionCode 22；已推送 Gitee `origin/master`，代码 commit `234d74b`、文档 commit `503d98f`，tag `v1.0.21`，Release ID `1382906` / 附件 ID `3884145`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.21`；直链重新下载 `14,101,839` 字节，SHA-256 `41d454abe46db7d213b06302bc962746ce1edb69991ac633330c49607b2f1f44` 与本地一致，当时 `releases/latest` = `v1.0.21`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
@@ -14,7 +15,8 @@
 - 更上一版发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
 - 本地构建门禁：`assets/patch/qc-hide.kpm`（`43288e75…`）、`assets/patch/qc_props.sh`（`67f72af1…`）、`lib/arm64-v8a/libqckpmctl.so`（`41e5800b…`）哈希断言已进 `build.ps1`，并把 native 源码哈希与二进制哈希成对绑定；两份 raw 名单门禁已加；KPM 真机验证仍 0/9
-- 当前发布版本：`1.0.23`（versionCode 24），minSdk 24 / targetSdk 34，SHA-256 `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0`，大小 `14,126,415` 字节（详见上方发布 APK 条目）
+- 当前发布版本：`1.0.24`（versionCode 25），minSdk 24 / targetSdk 34，SHA-256 `b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32`，大小 `14,130,511` 字节（详见上方发布 APK 条目）
+- 上一发布版本：`1.0.23`（versionCode 24），minSdk 24 / targetSdk 34，SHA-256 `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0`，大小 `14,126,415` 字节（详见上方发布 APK 条目）
 - 更早发布版本：`1.0.20`（versionCode 21），minSdk 24 / targetSdk 34，SHA-256 `944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815`，大小 `14,077,049` 字节（详见上方发布 APK 条目）
 - 更早版本：`1.0.17`（versionCode 18，已发布），SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`，Gitee Release ID `1379663` / 附件 ID `3868177`
 - 更早版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
@@ -49,6 +51,15 @@
 - 切到 stock 槽（无 Root）后 App 落「未安装 / 寄生」是预期行为，自查报告照实显示，不假装「工作中」。
 
 ---
+
+## v1.0.24 变更（已发布）
+
+1. **KSU 模块挂载开关**：设置页新增「KSU 模块挂载（打开）」，勾选即 `umount_modules=0`，非 Root 进程保留模块挂载视图；关闭即 `1`。每次下发都以 `ksud feature get umount_modules` 回读，失败或不支持时回滚开关，偏好默认打开。
+2. **一键隐藏一致性**：不再把 `umount_modules` 强制设为 `1`；改为写用户偏好值、`feature save` 落盘、回读，并写独立 `ksu_modules_open` 待重启位，只有实际重启后回读与偏好一致才清除该位。
+3. **旧版本纠正与竞态修复**：升级后首次拿到 Root 时后台检查一次 `umount_modules`，把 v1.0.23 遗留的 `1` 纠正为 `0` 并回读；开关偏好与待重启位只在带序号校验的最新命令回写；偏好与内核回读分开显示，非 KSU 后端显示「未知」而非「关闭」。
+4. **Profile 与游戏门禁一致性**：撤销 Root 授权时在模块打开状态下只写 `non_root.use_default=true`，不再附带 `umount_modules=true`；LKM 逐 App 加固和超级用户页手动加固在模块打开时不下发，关闭后才恢复原路径，仍走 JSON profile 并回读。内置游戏进程存活时拒绝切换模块挂载，启动纠正同样遵守该门禁；不改变游戏行为或服务端判定。
+5. **版本与产物门禁**：versionCode 24 → 25 / versionName 1.0.23 → 1.0.24；APK SHA-256 `b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32`，大小 `14,130,511` 字节；新增构建期开关与状态回读守卫，签名方案与证书不变。
+6. **边界与发布**：本项目改善 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），不保证通过任何具体游戏反作弊；腾讯 ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；PC 端 Vanguard / EAC / BattlEye 完全不适用。KPM 真机验证仍 0/9；发布说明只有一个半角 `SHA-256:`，未向 GitHub 发布。
 
 ## v1.0.23 变更（已发布）
 
