@@ -2,7 +2,7 @@
 
 ## 产物
 
-- **发布 APK**：`qingcheng-mask-v1.0.23.apk`（versionCode 24；已推送 Gitee `origin/master`，tag `v1.0.23`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.23`；直链重新下载 `14,126,415` 字节，SHA-256 `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0` 与本地一致，`releases/latest` = `v1.0.23`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
+- **发布 APK**：`qingcheng-mask-v1.0.23.apk`（versionCode 24；已推送 Gitee `origin/master`，代码 commit `f5eb3e9`，tag `v1.0.23`，Release ID `1386581` / 附件 ID `3904066`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.23`；直链重新下载 `14,126,415` 字节，SHA-256 `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0` 与本地一致，`releases/latest` = `v1.0.23`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.23.apk` 与 versionCode 24 存在
 - 上一版发布 APK：`qingcheng-mask-v1.0.22.apk`（versionCode 23；已推送 Gitee `origin/master`，代码 commit `febb8a0`，tag `v1.0.22`，Release ID `1383429` / 附件 ID `3885677`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`；直链重新下载 `14,110,031` 字节，SHA-256 `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3` 与本地一致，`releases/latest` = `v1.0.22`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.22.apk` 存在
@@ -59,6 +59,7 @@
 5. **模式文案**：未安装 / 寄生 / 工作 / LKM 改为「哼，还不奉上内核给本小姐」「你的身体可是本小姐的了哦」「乖，内核已经被本小姐收服了」「哼，借你的内核用一用罢了」；已知外部管理器接管本次 su 会话时归到寄生文案。
 6. **版本与产物门禁**：versionCode 23 → 24 / versionName 1.0.22 → 1.0.23；APK SHA-256 `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0`，大小 `14,126,415` 字节，签名方案与证书不变；发布说明绑定精确资产名、versionCode 24 与该哈希。
 7. **边界与状态**：本项目改善 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），不保证通过任何具体游戏反作弊；腾讯 ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；PC 端 Vanguard / EAC / BattlEye 完全不适用。能力仅限 UID 定向环境视图融合，不修改游戏行为、不绕过服务端风控、不伪造真实 TEE/硬件证明；TracerPid、inline-hook 自检与行为检测不覆盖。KPM 真机验证仍 0/9，所有“生效”回读仅表示结构状态。
+8. **发布状态**：代码 commit `f5eb3e9` / tag `v1.0.23` 已推送 Gitee，Release ID `1386581` / 附件 ID `3904066`，发布说明只有一个半角 `SHA-256:`，直链重新下载哈希一致，`releases/latest` = `v1.0.23`；未向 GitHub 发布。4 系 kpimg/kptools 刷 boot 路线未实施。
 
 ## v1.0.22 变更（已发布）
 

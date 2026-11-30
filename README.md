@@ -145,7 +145,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`14,126,415` 字节（约 13.47 MiB）
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
-- 已推送 Gitee `origin/master`、tag `v1.0.23`；未向 GitHub 发布
+- 已推送 Gitee `origin/master`（代码 commit `f5eb3e9`）、tag `v1.0.23`，Release ID `1386581` / 附件 ID `3904066`；未向 GitHub 发布
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义，并包含精确资产名与 versionCode 24
 - 直链重新下载 `14,126,415` 字节 / SHA-256 与本地一致，`releases/latest` = `v1.0.23`
 - 新增：超级用户独立页 / 排除列表、KSU 风格模块更新、悬浮透明底座、设置开关即时反馈、LKM `.ko` 加载、模式文案更新
@@ -271,6 +271,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
    `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0`，大小
    `14,126,415` 字节，签名方案与证书不变；发布说明绑定精确资产名、versionCode 24 与该哈希。
 7. **诚实边界**：本项目改善 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），不保证通过任何具体游戏反作弊；腾讯 ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；PC 端 Vanguard / EAC / BattlEye 完全不适用。能力仅限 UID 定向环境视图融合，不修改游戏行为、不绕过服务端风控、不伪造真实 TEE/硬件证明；TracerPid、inline-hook 自检与行为检测不覆盖。KPM 真机验证仍 0/9，所有“生效”回读仅表示结构状态。
+8. **发布状态**：代码 commit `f5eb3e9` / tag `v1.0.23` 已推送 Gitee，Release ID `1386581` / 附件 ID `3904066`，发布说明只有一个半角 `SHA-256:`，直链重新下载哈希一致，`releases/latest` = `v1.0.23`；未向 GitHub 发布。4 系 kpimg/kptools 刷 boot 路线未实施。
 
 ### v1.0.22 变更（已发布）
 
