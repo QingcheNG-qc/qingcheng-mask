@@ -428,6 +428,15 @@ public class MainActivity extends Activity {
                             LogStore.add(MainActivity.this, "Root 检测：" + info.backend
                                     + " / su=" + info.suExec + " / 内核 "
                                     + info.kernelShort + " / " + info.kernelKmi);
+                            // v1.0.23 forced umount_modules=1; correct it once in the background
+                            // so "modules open" is not just a preference on upgraded devices.
+                            runBg(new Runnable() {
+                                @Override public void run() {
+                                    String note = HideManager.reconcileKsuModulesOpen(
+                                            getApplicationContext(), info);
+                                    if (!note.isEmpty()) LogStore.add(MainActivity.this, note);
+                                }
+                            });
                         } else {
                             String why = info.error.isEmpty()
                                     ? "su 会话未返回完整结果（检查授权或 su 路径）" : info.error;

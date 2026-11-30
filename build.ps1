@@ -55,8 +55,18 @@ $hideSrc = Get-Content "$root\src\com\qingcheng\mask\HideManager.java" -Encoding
 if ($hideSrc -notmatch 'ksu_modules_open' -or $hideSrc -notmatch '@@KSUMODULES') {
     throw 'HideManager must keep the KSU module-open preference and status readback'
 }
+if ($hideSrc -notmatch 'reconcileKsuModulesOpen' -or $hideSrc -notmatch 'ksuModulesGameGuard' -or $hideSrc -notmatch 'markKsuModulesPending') {
+    throw 'HideManager must reconcile old umount_modules, guard games and track post-reboot state'
+}
 if ($settingsSrc -notmatch 'ksu_modules_open' -or $settingsSrc -notmatch 'umount_modules') {
     throw 'SettingsPage must expose the KSU module-open switch'
+}
+if ($settingsSrc -notmatch 'ksuModulesGameGuard\(\)' -or $settingsSrc -notmatch 'markKsuModulesPending\(a\)') {
+    throw 'SettingsPage must guard game processes and persist only the newest module toggle'
+}
+$mainSrc = Get-Content "$root\src\com\qingcheng\mask\MainActivity.java" -Encoding UTF8 -Raw
+if ($mainSrc -notmatch 'reconcileKsuModulesOpen') {
+    throw 'MainActivity must reconcile the legacy forced umount_modules value once'
 }
 if (-not (Test-Path "$root\src\com\stellar\api\BinderContainer.java")) {
     throw 'missing com.stellar.api.BinderContainer for the Stellar binder protocol'
@@ -390,7 +400,7 @@ if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unex
 
 # The published Release body must carry this exact digest. Rebuilding with changed sources must
 # update this guard, README.md, DELIVERY.md and the Release body together before publishing.
-$expectedApkHash = 'eb1b5148f4ca05857f6536c88db6a667dd427e954690446933d97a7700432feb'
+$expectedApkHash = 'b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32'
 $actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
 if ($actualApkHash -ne $expectedApkHash) {
     throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"

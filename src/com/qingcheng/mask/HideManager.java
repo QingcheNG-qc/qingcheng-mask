@@ -1,6 +1,7 @@
 package com.qingcheng.mask;
 
 import android.content.Context;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -91,6 +92,8 @@ final class HideManager {
         boolean ksuModulesOpen;
         boolean ksuModulesDesired;
         boolean ksuModulesSupported;
+        /** False while a module-mount write is still waiting for a reboot to take full effect. */
+        boolean ksuModulesPostReboot = true;
         String ksuModulesOpenDetail = "";
         boolean denyList;
         String denyListDetail = "";
@@ -460,14 +463,20 @@ final class HideManager {
         s.ksuModulesSupported = ksuModulesState >= 0;
         s.ksuModulesOpen = ksuModulesState == 0;
         s.ksuModulesDesired = ksuModulesOpen(ctx);
+        s.ksuModulesPostReboot = !ksuModulesPending(ctx);
         s.ksuModulesOpenDetail = ksuModules.isEmpty()
                 ? "未读取到 KernelSU umount_modules 状态（当前可能不是 KSU 后端）"
                 : (!s.ksuModulesSupported
                     ? "当前后端不支持或由模块托管 umount_modules\n后端返回：" + ksuModules
-                    : (s.ksuModulesOpen
-                        ? "已打开：umount_modules=0，非 Root 进程保留模块挂载视图（仅视图配置，不代表检测通过）"
-                        : "已关闭：umount_modules=1，非 Root 进程的模块挂载会被卸载\n后端返回："
-                                + ksuModules.replace("\n", " · ")));
+                    : (s.ksuModulesOpen != s.ksuModulesDesired
+                        ? (s.ksuModulesPostReboot ? "配置与偏好不一致（仅视图配置，不代表检测通过）\n后端返回："
+                                + ksuModules.replace("\n", " · ")
+                            : "已按偏好下发，待重启后复查进程视图\n后端返回："
+                                + ksuModules.replace("\n", " · "))
+                        : (s.ksuModulesOpen
+                            ? "已打开：umount_modules=0，非 Root 进程保留模块挂载视图（仅视图配置，不代表检测通过）"
+                            : "已关闭：umount_modules=1，非 Root 进程的模块挂载会被卸载\n后端返回："
+                                    + ksuModules.replace("\n", " · "))));
 
         int denyN = parseCount(deny);
         s.denyList = denyN > 0;
@@ -616,8 +625,9 @@ final class HideManager {
             // One-click hide writes the preferred umount_modules value too. Keep a separate
             // pending bit so the reboot recheck verifies that exact module-mount preference
             // instead of letting the generic one_click_hide verdict clear it prematurely.
-            if (i == 3 && r.log.contains("umount_modules get:")) {
-                addPendingFeature(ctx, "ksu_modules_open");
+            if (i == 3 && r.log.contains("umount_modules get:")
+                    && !r.log.contains("umount_modules 回读") && !r.log.contains("umount_modules 下发失败")) {
+                markKsuModulesPending(ctx);
             }
             if (r.skipped) {
                 skipped++;
@@ -1996,6 +2006,8 @@ final class HideManager {
     private static final String FEATURE_EFFECT_DELIMITER = ",";
     /** User preference: default to KSU module mounts staying open, never silently hide them. */
     private static final String KSU_MODULES_OPEN = "ksu_modules_open";
+    private static final String KSU_MODULES_PENDING_BOOT = "ksu_modules_pending_boot";
+    private static final String KSU_MODULES_RECONCILED = "ksu_modules_reconciled_1024";
 
     static boolean ksuModulesOpen(Context c) {
         // A missing preference means "open": v1.0.23 force-enabled umount_modules must not linger.
@@ -2007,6 +2019,90 @@ final class HideManager {
         if (c == null) return;
         c.getSharedPreferences(HIDE_PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KSU_MODULES_OPEN, open).commit();
+    }
+
+    /** Wall clock minus uptime only advances when the device actually boots again. */
+    private static long bootFingerprint() {
+        return System.currentTimeMillis() - SystemClock.elapsedRealtime();
+    }
+
+    /** A module-mount write is only fully verified after the next boot. */
+    static void markKsuModulesPending(Context c) {
+        if (c == null) return;
+        c.getSharedPreferences(HIDE_PREFS, Context.MODE_PRIVATE).edit()
+                .putLong(KSU_MODULES_PENDING_BOOT, bootFingerprint()).commit();
+        addPendingFeature(c, "ksu_modules_open");
+    }
+
+    private static boolean ksuModulesPending(Context c) {
+        if (c == null) return false;
+        long since = c.getSharedPreferences(HIDE_PREFS, Context.MODE_PRIVATE)
+                .getLong(KSU_MODULES_PENDING_BOOT, 0L);
+        if (since <= 0L) return false;
+        return bootFingerprint() <= since + 5000L;
+    }
+
+    /**
+     * Never flip module mounts while a built-in game is running. The privileged shell uses pidof
+     * for the same package list the UI shows as game targets; exit 3 means "refused, no write".
+     */
+    static String ksuModulesGameGuard() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("GRUN=0\n");
+        sb.append("if command -v pidof >/dev/null 2>&1; then\n");
+        for (DetectCatalog.Entry e : DetectCatalog.GAMES) {
+            sb.append("  [ -n \"$(pidof ").append(Shell.quote(e.pkg))
+                    .append(" 2>/dev/null)\" ] && GRUN=1\n");
+        }
+        sb.append("fi\n");
+        sb.append("if [ \"$GRUN\" -eq 1 ]; then echo '游戏进程仍在运行，拒绝切换模块挂载'; exit 3; fi\n");
+        return sb.toString();
+    }
+
+    /**
+     * v1.0.23 forced umount_modules=1. The preference now defaults to open, but an upgraded device
+     * must be corrected once or the UI would claim "open" while mounts stay hidden. Runs only with
+     * root, only when the user wants modules open, and never while a game is running.
+     */
+    static String reconcileKsuModulesOpen(Context c, RootManager.Info info) {
+        if (c == null || info == null || !info.granted) return "";
+        android.content.SharedPreferences sp =
+                c.getSharedPreferences(HIDE_PREFS, Context.MODE_PRIVATE);
+        if (sp.getBoolean(KSU_MODULES_RECONCILED, false) || !ksuModulesOpen(c)) return "";
+        String cmd = ""
+                + "KSUD=''\n"
+                + "for p in /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/sevenk/ksud; do [ -x \"$p\" ] && KSUD=\"$p\" && break; done\n"
+                + "[ -z \"$KSUD\" ] && KSUD=$(command -v ksud 2>/dev/null)\n"
+                + "[ -z \"$KSUD\" ] && exit 2\n"
+                + ksuModulesGameGuard()
+                + "CHK=$(\"$KSUD\" feature check umount_modules 2>&1)\n"
+                + "CHKL=$(printf '%s' \"$CHK\" | tr 'A-Z' 'a-z')\n"
+                + "case \"$CHKL\" in\n"
+                + "  *unsupported*|*not\\ supported*|*managed*) echo 'KSU 模块挂载：当前后端不支持或由模块托管，跳过纠正'; exit 0 ;;\n"
+                + "esac\n"
+                + "GET=$(\"$KSUD\" feature get umount_modules 2>&1)\n"
+                + "GETL=$(printf '%s' \"$GET\" | tr 'A-Z' 'a-z')\n"
+                + "if printf '%s' \"$GETL\" | grep -Eq "
+                + "'value[[:space:]]*[:=][[:space:]]*0|status[[:space:]]*[:=][[:space:]]*(disabled|disable|off)'; then\n"
+                + "  echo 'KSU 模块挂载：已是 umount_modules=0，无需纠正'; exit 0\n"
+                + "fi\n"
+                + "\"$KSUD\" feature set umount_modules 0 2>&1 || { echo 'KSU 模块挂载：下发失败'; exit 1; }\n"
+                + "\"$KSUD\" feature save 2>&1 || { echo 'KSU 模块挂载：保存失败'; exit 1; }\n"
+                + "GET2=$(\"$KSUD\" feature get umount_modules 2>&1)\n"
+                + "GET2L=$(printf '%s' \"$GET2\" | tr 'A-Z' 'a-z')\n"
+                + "printf '%s' \"$GET2L\" | grep -Eq "
+                + "'value[[:space:]]*[:=][[:space:]]*0|status[[:space:]]*[:=][[:space:]]*(disabled|disable|off)' "
+                + "|| { echo 'KSU 模块挂载：回读仍为 1，纠正失败'; exit 1; }\n"
+                + "echo 'KSU 模块挂载：旧版强制隐藏已纠正为 umount_modules=0'\n";
+        Shell.Result r = Shell.run(cmd, 20000L);
+        String out = clean(r.out);
+        if (r.code == 3) return "KSU 模块挂载纠正：游戏进程仍在运行，保持现有配置不变。";
+        if (r.code == 2) return ""; // no KSU backend yet; retry on a later detection
+        if (r.ok()) {
+            sp.edit().putBoolean(KSU_MODULES_RECONCILED, true).commit();
+            if (out.contains("已纠正为 umount_modules=0")) markKsuModulesPending(c);
+        }
+        return "KSU 模块挂载纠正：" + (out.isEmpty() ? "无输出" : out.replace("\n", " · "));
     }
 
     /** Set only after a successful write; a failed toggle must not promise a reboot will fix it. */
@@ -2130,9 +2226,13 @@ final class HideManager {
         // The one-click marker has no single toggle: it is satisfied only when every configured
         // hide feature has real detection-view evidence.
         if ("one_click_hide".equals(feature)) return allEffective(s);
-        // This is an inverted user preference: effective only when the kernel feature matches
-        // what the user asked for, in either direction. Readback is structural, not a game verdict.
-        if ("ksu_modules_open".equals(feature)) return s.ksuModulesOpen == s.ksuModulesDesired;
+        // Inverted user preference: the kernel feature must match the request AND a reboot must have
+        // happened since the write. Immediate `feature get` proves only the stored config, not the
+        // post-boot process view; readback is structural, never a game verdict.
+        if ("ksu_modules_open".equals(feature)) {
+            return s.ksuModulesSupported && s.ksuModulesPostReboot
+                    && s.ksuModulesOpen == s.ksuModulesDesired;
+        }
         String key = effectKeyForFeature(feature);
         if (key == null) return false;
         if ("fpSpoofEffective".equals(key)) return s.fpSpoofEffective;

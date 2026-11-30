@@ -31,8 +31,10 @@ final class SettingsPage implements MainActivity.Page {
     private Boolean fpSpoof;
     private Boolean kernelUmount;
     private Boolean mountHide;
-    /** True means KSU umount_modules=0; checked = module mounts stay visible. */
+    /** Desired preference: true means KSU umount_modules=0; checked = module mounts stay visible. */
     private Boolean ksuModulesOpen;
+    /** Authoritative kernel readback, shown separately so a failed write cannot look like success. */
+    private Boolean ksuModulesActual;
     private Boolean denyList;
     /** Stale async status loads must never overwrite a user's toggle. */
     private long statusGeneration;
@@ -100,7 +102,11 @@ final class SettingsPage implements MainActivity.Page {
                         fpSpoof = ok && status.fpSpoof;
                         kernelUmount = ok && status.kernelUmount;
                         mountHide = ok && status.mountHide;
-                        ksuModulesOpen = ok && status.ksuModulesSupported && status.ksuModulesOpen;
+                        boolean ksuSupported = ok && status.ksuModulesSupported;
+                        // The switch follows the user's preference; the kernel readback is shown
+                        // separately. On a non-KSU backend both stay unknown instead of OFF.
+                        ksuModulesOpen = ksuSupported ? HideManager.ksuModulesOpen(a) : null;
+                        ksuModulesActual = ksuSupported ? status.ksuModulesOpen : null;
                         denyList = ok && status.denyList;
                         effectState.clear();
                         effectState.put("selinux_hide", ok && status.selinuxHideEffective);
@@ -492,11 +498,17 @@ final class SettingsPage implements MainActivity.Page {
      */
     private void addKsuModulesToggle(LinearLayout parent) {
         final Boolean state = ksuModulesOpen;
+        final Boolean actual = ksuModulesActual;
         boolean on = state != null && state;
+        String prefText = state == null ? "未知（非 KSU 后端或读取中）"
+                : on ? "打开（目标 umount_modules=0）" : "关闭（目标 umount_modules=1）";
+        String actualText = actual == null ? "未读取"
+                : actual ? "umount_modules=0" : "umount_modules=1";
+        String match = state == null || actual == null ? ""
+                : state.booleanValue() == actual.booleanValue() ? "（一致）" : "（不一致，待复查）";
         String shown = "KSU umount_modules=0：非 Root 进程保留模块挂载视图；"
-                + "关闭则写 umount_modules=1。切换需重启，不影响游戏行为或服务端判定。\n状态："
-                + (state == null ? "读取中或当前不是 KSU 后端"
-                        : on ? "已打开（umount_modules=0）" : "已关闭（umount_modules=1）");
+                + "关闭则写 umount_modules=1。切换需重启，不影响游戏行为或服务端判定。\n偏好："
+                + prefText + "\n内核回读：" + actualText + match;
         android.widget.CompoundButton.OnCheckedChangeListener listener =
                 new android.widget.CompoundButton.OnCheckedChangeListener() {
                     @Override
@@ -529,7 +541,10 @@ final class SettingsPage implements MainActivity.Page {
                                 if (a.alive() && Long.valueOf(seq).equals(
                                         latestToggleSeq.get("ksu_modules_open"))) {
                                     writeHideState(3, "ksu_modules_open", want);
+                                    // Persist only for the newest command: a slow older shell
+                                    // must never overwrite this preference or its pending bit.
                                     HideManager.setKsuModulesOpen(a, want);
+                                    HideManager.markKsuModulesPending(a);
                                     a.toast("哼，KSU 模块挂载已按回读结果"
                                             + (want ? "打开" : "关闭") + "，重启后完整生效。");
                                 }
@@ -1010,6 +1025,8 @@ final class SettingsPage implements MainActivity.Page {
                 + "for p in /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/sevenk/ksud; do [ -x \"$p\" ] && KSUD=\"$p\" && break; done\n"
                 + "[ -z \"$KSUD\" ] && KSUD=$(command -v ksud 2>/dev/null)\n"
                 + "if [ -z \"$KSUD\" ]; then echo '未检测到 KernelSU ksud'; exit 2; fi\n"
+                // Module mounts are never flipped while a game is running; exit 3 = refused.
+                + ("umount_modules".equals(name) ? HideManager.ksuModulesGameGuard() : "")
                 + "CHK=$(\"$KSUD\" feature check " + name + " 2>&1)\n"
                 + "echo \"" + name + " check: $CHK\"\n"
                 + "CHK=$(printf '%s' \"$CHK\" | tr 'A-Z' 'a-z')\n"
@@ -1038,21 +1055,19 @@ final class SettingsPage implements MainActivity.Page {
                 LogStore.add(a, "设置内核特性 " + name + "=" + value
                         + " → " + (skipped ? "已跳过" : applied && r.ok() ? "成功"
                         : "失败(exit " + r.code + "，回读=" + actual + ")"));
+                if ("umount_modules".equals(name) && r.code == 3) {
+                    a.toast("游戏进程还在跑，本小姐不会在启动后切换模块挂载。");
+                    if (onNotApplied != null) onNotApplied.run();
+                    return;
+                }
                 if (skipped) {
                     a.toast("当前内核不支持或已由模块托管，已跳过。哼，才不想乱动你的内核。");
                     if (onNotApplied != null) onNotApplied.run();
                 } else if (r.ok() && applied) {
-                    if ("umount_modules".equals(name)) {
-                        // Module mount visibility is a user preference, not a hide feature.
-                        // Persist only after readback and keep a separate pending bit so the
-                        // reboot recheck verifies the actual kernel feature value.
-                        HideManager.setKsuModulesOpen(a, value == 0);
-                        HideManager.addPendingFeature(a, "ksu_modules_open");
-                    } else if (value == 1) {
-                        HideManager.addPendingFeature(a, name);
-                    } else {
-                        HideManager.removePendingFeature(a, name);
-                    }
+                    // The module preference and its post-reboot bit are written only by the
+                    // sequence-guarded callback in addKsuModulesToggle(), never here.
+                    if (value == 1) HideManager.addPendingFeature(a, name);
+                    else HideManager.removePendingFeature(a, name);
                     if (onSuccess != null) onSuccess.run();
                 } else if (onNotApplied != null) {
                     a.toast(actual < 0 ? "哼，回读失败，去看日志啦。"
