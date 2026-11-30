@@ -146,7 +146,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`14,130,511` 字节（约 13.48 MiB）
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
-- 已推送 Gitee `origin/master`（代码 commit `af6cde2`（含基线 `fab3626`））、tag `v1.0.24`，Release ID `PENDING_RELEASE` / 附件 ID `PENDING_ASSET`；未向 GitHub 发布
+- 已推送 Gitee `origin/master`（代码 commit `af6cde2`（含基线 `fab3626`））、tag `v1.0.24`，Release ID `1387913` / 附件 ID `3909346`；未向 GitHub 发布
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义，并包含精确资产名与 versionCode 25
 - 直链重新下载 `14,130,511` 字节 / SHA-256 与本地一致，`releases/latest` = `v1.0.24`
 - 新增：KSU 模块挂载开关（打开 = `umount_modules=0`）、状态页直接回读、独立重启回查位
