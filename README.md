@@ -147,7 +147,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - versionCode：`26`
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
+- 已推送 Gitee `origin/master`、tag `v1.0.25`，Release ID `1391191` / 附件 ID `3918570`；未向 GitHub 发布；`releases/latest` = `v1.0.25`
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义，并包含精确资产名、versionCode 26 与最终哈希
+- 直链重新下载 `14,130,511` 字节 / SHA-256 与本地一致
 - 新增：Ommega 融入云端永久隐藏 `perm_3_ommega.zip` + 一键本地配置；移除永久 TrickyStore++ `perm_3_ts.zip` 及其配置写入
 - 修复：越狱/LKM 模式 DF/DFSU/DFRoot/DirtyFrag 痕迹识别；页 1 未安装卡片 stretch 与布局硬化
 - 真机验证：KPM 仍 0/9；所有“生效”回读仅表示结构状态，不代表游戏通过、远程 TEE 真值或硬件证明伪造
