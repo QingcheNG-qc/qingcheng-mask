@@ -51,7 +51,9 @@ final class FunctionsPage implements MainActivity.Page {
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 3), 0, 0));
         header.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        header.addView(AppUi.pill(a, "v" + UpdateManager.VERSION, AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
+        TextView verPill = AppUi.pill(a, "v" + UpdateManager.VERSION, AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT);
+        verPill.setMaxWidth(AppUi.dp(a, 96));
+        header.addView(verPill);
         root.addView(header, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 

@@ -1382,6 +1382,7 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             TextView tag = AppUi.pill(this, installed ? "已安装" : "未安装",
                     installed ? AppUi.OK : AppUi.FAINT, installed ? AppUi.OK_TINT : AppUi.SURFACE_SOFT);
+            tag.setMaxWidth(AppUi.dp(this, 88));
             row.addView(tag);
             if (installed) {
                 row.setOnClickListener(new View.OnClickListener() {
@@ -1404,8 +1405,10 @@ public class MainActivity extends Activity {
             col.addView(AppUi.text(this, e.pkg, 10f, AppUi.FAINT, false));
             row.addView(col, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            row.addView(AppUi.pill(this, installed ? "已安装" : "未安装",
-                    installed ? AppUi.OK : AppUi.FAINT, installed ? AppUi.OK_TINT : AppUi.SURFACE_SOFT));
+            TextView instPill = AppUi.pill(this, installed ? "已安装" : "未安装",
+                    installed ? AppUi.OK : AppUi.FAINT, installed ? AppUi.OK_TINT : AppUi.SURFACE_SOFT);
+            instPill.setMaxWidth(AppUi.dp(this, 88));
+            row.addView(instPill);
             box.addView(row);
         }
         AlertDialog d = new AlertDialog.Builder(this, R.style.QcDialog)

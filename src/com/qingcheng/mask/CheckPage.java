@@ -81,10 +81,12 @@ final class CheckPage implements MainActivity.Page {
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         RootManager.Info info = a.root();
-        top.addView(AppUi.pill(a,
+        TextView rootPill = AppUi.pill(a,
                 info == null ? "读取中" : (info.granted ? "Root 已连接" : "未授权"),
                 info != null && info.granted ? AppUi.OK : AppUi.WARN,
-                info != null && info.granted ? AppUi.OK_TINT : AppUi.WARN_TINT));
+                info != null && info.granted ? AppUi.OK_TINT : AppUi.WARN_TINT);
+        rootPill.setMaxWidth(AppUi.dp(a, 104));
+        top.addView(rootPill);
         AppUi.add(col, top, 4);
     }
 
@@ -199,8 +201,10 @@ final class CheckPage implements MainActivity.Page {
                             LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 7), 0, 0, 0));
             top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
             String tag = i.level == OK ? "正常" : (i.level == WARN ? "注意" : "缺失");
-            top.addView(AppUi.pill(a, tag, color,
-                    i.level == OK ? AppUi.OK_TINT : (i.level == WARN ? AppUi.WARN_TINT : AppUi.DANGER_TINT)));
+            TextView statusPill = AppUi.pill(a, tag, color,
+                    i.level == OK ? AppUi.OK_TINT : (i.level == WARN ? AppUi.WARN_TINT : AppUi.DANGER_TINT));
+            statusPill.setMaxWidth(AppUi.dp(a, 72));
+            top.addView(statusPill);
             card.addView(top);
             if (!i.detail.isEmpty()) {
                 TextView d = AppUi.text(a, i.detail, 10f, AppUi.MUTED, false);
@@ -218,8 +222,10 @@ final class CheckPage implements MainActivity.Page {
         LinearLayout top = AppUi.row(a);
         top.addView(AppUi.text(a, "哼，检测目标规则", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, DetectCatalog.APPS.length + " / " + DetectCatalog.APPS.length,
-                AppUi.OK, AppUi.OK_TINT));
+        TextView targetPill = AppUi.pill(a, DetectCatalog.APPS.length + " / " + DetectCatalog.APPS.length,
+                AppUi.OK, AppUi.OK_TINT);
+        targetPill.setMaxWidth(AppUi.dp(a, 104));
+        top.addView(targetPill);
         card.addView(top);
         card.addView(AppUi.text(a, "隐藏规则固定覆盖全部 " + DetectCatalog.APPS.length
                         + " 个包名，与本机是否安装无关。\n本机已安装 " + n + " / "
@@ -372,7 +378,7 @@ final class CheckPage implements MainActivity.Page {
                 boot.isEmpty() ? "未能读取启动属性"
                         : "locked=" + (locked.isEmpty() ? "?" : locked)
                         + " · verified=" + (verified.isEmpty() ? "?" : verified)
-                        + (unlocked ? "；建议配合 TrickyStore / KeyMint 隐藏" : "")
+                        + (unlocked ? "；建议配合 Ommega / KeyMint 隐藏" : "")
                         + "\n启动状态只伪装可见属性，硬件 Key Attestation / Play Integrity 无法伪造"));
 
         out.add(new Item("后端路径", info == null ? FAIL : (info.granted ? OK : WARN),
@@ -424,28 +430,15 @@ final class CheckPage implements MainActivity.Page {
             out.add(new Item("检测视角对比",
                     hs.effectReadable && HideManager.allEffective(hs) ? OK : WARN,
                     hs.effectDetail));
-            // Two keystore2 hooks running together is a hard conflict, not a yellow note. Put the
-            // reason in front of every affected row so the user cannot read a stale green.
-            String conflict = hs.ommegaConflict
-                    ? "【互斥告警】Ommega 与 TrickyStore / TEESimulator / oh_my_keymint 同开，"
-                    : "";
-            // On a proven RKA route the local key modules are intentionally absent; that is not a
-            // failure. Without proof, absence still means no keystore chain and stays a hard FAIL.
             boolean rkaProven = hs.ommegaConfigured;
-            String rkaNote = rkaProven ? "本路线不需要（RKA 已实证） · " : "";
-            out.add(new Item("TrickyStore", hs.ommegaConflict ? FAIL
-                            : (hs.tricky.configured ? OK
-                            : (hs.tricky.modulePresent ? WARN : (rkaProven ? WARN : FAIL))),
-                    conflict + rkaNote + hs.tricky.detail));
-            out.add(new Item("隐藏 BL", hs.ommegaConflict ? FAIL
-                            : (hs.keymint.configured ? OK
-                            : (hs.keymint.modulePresent ? WARN : (rkaProven ? WARN : FAIL))),
-                    conflict + rkaNote + hs.keymint.detail));
-            // Optional tactical path: absence is not a failure, but an incomplete/present-but-
-            // unverified Ommega setup must never read as green.
-            out.add(new Item("远程 TEE 转发", hs.ommegaConflict ? FAIL
-                            : (hs.ommega.configured ? OK : WARN),
-                    conflict + hs.ommega.detail));
+            String rkaNote = rkaProven ? "RKA 已实证；本地 KeyMint 仅作可见属性兜底 · " : "";
+            out.add(new Item("隐藏 BL", hs.keymint.configured ? OK
+                            : (hs.keymint.modulePresent ? WARN : FAIL),
+                    rkaNote + hs.keymint.detail));
+            // Permanent-route Ommega: absence is not counted as a hard error here, but an
+            // incomplete/present-but-unverified Ommega setup must never read as green.
+            out.add(new Item("远程 TEE 转发", hs.ommega.configured ? OK : WARN,
+                    hs.ommega.detail));
         }
 
         int targets = DetectCatalog.installedCount(a);

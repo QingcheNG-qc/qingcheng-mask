@@ -134,7 +134,9 @@ final class ModulesPage implements MainActivity.Page {
                 pickZip();
             }
         });
-        top.addView(install);
+        install.setSingleLine(true);
+        top.addView(install, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
         AppUi.add(col, top, 4);
     }
 
@@ -206,8 +208,10 @@ final class ModulesPage implements MainActivity.Page {
         LinearLayout top = AppUi.row(a);
         top.addView(AppUi.text(a, "哼，模块更新", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, updates.isEmpty() ? "暂无更新"
-                : "发现 " + updates.size() + " 个", AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
+        TextView updPill = AppUi.pill(a, updates.isEmpty() ? "暂无更新"
+                : "发现 " + updates.size() + " 个", AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT);
+        updPill.setMaxWidth(AppUi.dp(a, 112));
+        top.addView(updPill);
         card.addView(top);
         card.addView(AppUi.text(a, "读取 module.prop 的 updateJson（KSU 同款字段）；"
                         + "只访问 Gitee / GitHub 的 HTTPS 地址，下载前会显示确切 URL，"
@@ -600,7 +604,9 @@ final class ModulesPage implements MainActivity.Page {
 
         int color = m.removePending ? AppUi.DANGER : (m.disabled ? AppUi.FAINT : AppUi.OK);
         int bg = m.removePending ? AppUi.DANGER_TINT : (m.disabled ? AppUi.SURFACE_SOFT : AppUi.OK_TINT);
-        top.addView(AppUi.pill(a, m.stateText(), color, bg));
+        TextView statePill = AppUi.pill(a, m.stateText(), color, bg);
+        statePill.setMaxWidth(AppUi.dp(a, 96));
+        top.addView(statePill);
         card.addView(top);
 
         if (!m.description.isEmpty()) {

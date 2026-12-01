@@ -403,8 +403,7 @@ final class DetectCatalog {
                 .append("/data/adb/modules/zygisksu\n")
                 .append("/data/adb/modules/hma_oss_zygisk\n")
                 .append("/data/adb/modules/zygisk_fusehide\n")
-                .append("/data/adb/modules/t_store_c\n")
-                .append("/data/adb/modules/tricky_store\n")
+
                 .append("/data/adb/modules/oh_my_keymint\n")
                 .append("/data/adb/modules/zygisk_lsposed\n")
                 .append("/data/local/tmp/frida-server\n")
@@ -490,8 +489,7 @@ final class DetectCatalog {
                 .append("/data/adb/modules/zygisksu\n")
                 .append("/data/adb/modules/hma_oss_zygisk\n")
                 .append("/data/adb/modules/zygisk_fusehide\n")
-                .append("/data/adb/modules/t_store_c\n")
-                .append("/data/adb/modules/tricky_store\n")
+
                 .append("/data/adb/modules/oh_my_keymint\n")
                 .append("/data/adb/modules/zygisk_lsposed\n")
                 .append("/data/local/tmp/frida-server\n")

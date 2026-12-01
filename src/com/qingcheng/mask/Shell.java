@@ -74,6 +74,8 @@ final class Shell {
             "/data/local/tmp/magisk/su", "/data/local/tmp/apatch/su",
             "/data/local/tmp/yuehong/su", "/data/adb/yuehong/su",
             "/data/local/tmp/cve98260-app/su", "/data/local/tmp/ghostlock-app/su",
+            "/data/local/tmp/dfsu/su", "/data/local/tmp/dfroot/su",
+            "/data/user_de/0/df.root/su",
             "/su", "/system/su"
     };
 

@@ -51,14 +51,12 @@ final class HideManager {
         Step hma = new Step("HMA-OSS", "检测软件视角隐藏面具/管理器");
         Step zygisk = new Step("Zygisk Next", "仅还原挂载 / 匿名内存 / 内置链接器");
         Step kernel = new Step("内核级隐藏", "SELinux hide / Kernel umount / DenyList");
-        Step tricky = new Step("TrickyStore", "A 模式 + 检测包/游戏 target");
+        Step ommega = new Step("Ommega 远程 TEE", "A 端模块 + 本地 relay/token 配置 + 链实证校验");
         Step kpm = new Step("qc-hide KPM", "statx/getdents64/mountinfo 视图融合（回读 status）");
         Step keymint = new Step("隐藏 BL", "KeyMint / 启动状态伪装");
-        Step ommega = new Step("远程 TEE 转发", "Ommega 配置 / 在线 B 端 / 链根实证");
         boolean ommegaPresent;
         boolean ommegaConfigured;
         boolean ommegaRelayOnline;
-        boolean ommegaConflict;
         String ommegaDetail = "";
         boolean selinuxHide;
         String selinuxHideDetail = "";
@@ -172,7 +170,7 @@ final class HideManager {
             } catch (Exception ignored) {
             }
         }
-        String tsCount = RootManager.firstLine(RootManager.section(out, "@@TS_COUNT"));
+
         String zy = RootManager.firstLine(RootManager.section(out, "@@ZYGISK"));
         String sel = RootManager.section(out, "@@SELHIDE").trim();
         String apHide = RootManager.firstLine(RootManager.section(out, "@@AP_SELHIDE"));
@@ -328,8 +326,7 @@ final class HideManager {
         // Use each probe's own denominator so we never print "已隐藏 40 / 1"; installedCount is
         // reported separately as a fact.
         int configFuseCount = DetectCatalog.allPackages(ctx).size();
-        int configTsCount = configFuseCount;
-        // HMA and TrickyStore also cover manager packages; FuseHide only receives detectors,
+        // HMA covers manager packages; FuseHide only receives detectors,
         // games and custom targets. Use the matching denominator for each probe.
         int configHmaCount = configFuseCount + DetectCatalog.HIDE_MANAGERS.length;
         int fuseN = parseCount(fuseCount);
@@ -505,17 +502,9 @@ final class HideManager {
         // missing online or chain field stays "unknown" and must never turn this gate green.
         String modsLower = mods.toLowerCase(Locale.ROOT);
         String idsLower = moduleIds.toLowerCase(Locale.ROOT);
-        boolean trickyId = idsLower.contains("t_store_c") || idsLower.contains("tricky_store")
-                || modsLower.contains("t_store_c");
-        boolean teesimPresent = idsLower.contains("teesimulator") || idsLower.contains("tee_sim")
-                || modsLower.contains("teesimulator") || modsLower.contains("tee_sim");
         boolean keymintId = idsLower.contains("oh_my_keymint") || modsLower.contains("oh_my_keymint");
         boolean ommegaId = idsLower.contains("ommega") || modsLower.contains("ommega");
-        // Single parse of the single status stream: status page, mutual exclusion and the
-        // one-click step all consume this exact OmState. No second "present" definition.
         OmState omst = parseOm(om);
-        // Only a fully proven route (config + online B end + chain facts) takes over keystore2.
-        // A syntactic config with a dead B end leaves the local key modules in charge.
         boolean omProven = omst.fullyConfigured();
         s.ommegaPresent = omst.present;
         s.ommegaRelayOnline = omst.online;
@@ -527,8 +516,6 @@ final class HideManager {
         String ommegaDeviceId = omst.deviceId;
         String ommegaOnline = effectValue(om, "online");
         boolean chainProven = omst.chainProven();
-        // Config correctness is necessary but not sufficient: the B end must be online and the
-        // local status must actually expose securityLevel / Google root / CRL / challenge binding.
         s.ommegaConfigured = omProven;
         StringBuilder od = new StringBuilder();
         if (!s.ommegaPresent) {
@@ -556,47 +543,20 @@ final class HideManager {
             }
         }
         s.ommegaDetail = od.toString();
-        // Ommega itself is a keystore hook. Running it together with TrickyStore / TEESimulator /
-        // oh_my_keymint causes conflicts, so those chains are reported as mutually excluded.
-        // Only a FULLY configured Ommega route actually hooks keystore2. A flashed module with a
-        // broken/missing config must not suppress the local key modules, or all three end up dead.
-        s.ommegaConflict = omProven && (trickyId || teesimPresent || keymintId);
-        if (s.ommegaConflict) {
-            s.ommegaDetail += "\n检测到互斥模块：TrickyStore / TEESimulator / oh_my_keymint 应禁用或卸载";
-        } else if (ommegaId && (trickyId || teesimPresent || keymintId)) {
-            s.ommegaDetail += "\nOmmega 未达到完整实证门（配置 / 在线 B 端 / 链字段）："
-                    + "本次不触发互斥跳过，TrickyStore / KeyMint 继续兜底";
-        }
         s.ommega.configured = s.ommegaConfigured;
         s.ommega.modulePresent = s.ommegaPresent || ommegaId;
         s.ommega.detail = s.ommegaDetail;
-
-        int tsN = parseCount(tsCount);
-        s.tricky.modulePresent = trickyId || teesimPresent;
-        s.tricky.configured = !omProven && configTsCount > 0 && tsN > 0 && tsN >= configTsCount;
-        s.tricky.detail = omProven
-                ? "检测到已配置的 Ommega：TrickyStore / TEESimulator 互斥，按未启用处理"
-                : (s.tricky.modulePresent
-                    ? ("target " + tsN + " / " + configTsCount + " 个配置目标"
-                            + "（本机已安装 " + s.detectTargets + " 个）")
-                    : "未检测到 TrickyStore / TEESimulator");
 
         s.keymint.modulePresent = keymintId || effectValue(key, "present").equals("1");
         boolean bootPropsMasked = "1".equals(effectValue(key, "locked"))
                 && "green".equalsIgnoreCase(effectValue(key, "verified"))
                 && "locked".equalsIgnoreCase(effectValue(key, "vbmeta"));
-        // A module directory alone is not proof: the visible boot props must actually read back
-        // as masked. Hardware Key Attestation / TEE truth is never touched by resetprop.
-        s.keymint.configured = !omProven && s.keymint.modulePresent && bootPropsMasked;
-        s.keymint.detail = omProven
-                ? ("检测到已配置的 Ommega：oh_my_keymint 互斥，按未启用处理。"
-                        + "本机 TEE 未改，远程证明链由 B 端提供；可见属性仍只是 resetprop。"
-                        + "远程链实证以“远程 TEE 转发”项为准")
-                : (s.keymint.modulePresent
-                    ? ("隐藏 BL 模块已安装；可见启动属性回读 "
-                            + (bootPropsMasked ? "已伪装" : "未达标（locked/verified/vbmeta）")
-                            + "；本机 TEE 未改，硬件 Key Attestation 不由本机伪造")
-                    : "未检测到隐藏 BL 模块；resetprop 只改可见值，本机 TEE 真值不可伪造");
+        s.keymint.configured = s.keymint.modulePresent && bootPropsMasked;
+        s.keymint.detail = s.keymint.modulePresent
+                ? ("隐藏 BL 模块已安装；可见启动属性回读 "
+                        + (bootPropsMasked ? "已伪装" : "未达标（locked/verified/vbmeta）")
+                        + "；本机 TEE 未改，硬件 Key Attestation 不由本机伪造")
+                : "未检测到隐藏 BL 模块；resetprop 只改可见值，本机 TEE 真值不可伪造";
         return s;
     }
 
@@ -606,25 +566,15 @@ final class HideManager {
         int skipped = 0;
         int failed = 0;
         boolean kpmOk = false; // optional step, but reported separately from the required chain
-        // Remote TEE forwarding is an OPTIONAL tactical path: the App only reads local state and
-        // never touches a relay. Its absence must not fail an otherwise complete base hide chain.
-        // Only a FULLY CONFIGURED Ommega route suppresses TrickyStore / oh_my_keymint: a flashed
-        // module with a broken config must leave the local key modules as the fallback.
-        ommegaRouteCache = null;
-        boolean ommegaRoute = ommegaRoute();
-        int requiredTotal = ommegaRoute ? 4 : 6; // steps 0-3, plus 4-5 only without Ommega
+        int requiredTotal = 6; // steps 0-5
         int requiredOk = 0;
         String[] names = {"FuseHide", "Zygisk Next", "HMA-OSS", "内核级隐藏",
-                "TrickyStore", "隐藏 BL", "远程 TEE 转发（本地校验）",
-                "qc-hide KPM（回读 status）"};
+                "Ommega 远程 TEE", "隐藏 BL", "qc-hide KPM（回读 status）"};
         for (int i = 0; i < names.length; i++) {
-            boolean optional = i == 6 || i == 7 || (ommegaRoute && (i == 4 || i == 5));
-            say(progress, log, "\n[" + (i + 1) + "/8] " + names[i] + " …");
+            boolean optional = i == 6;
+            say(progress, log, "\n[" + (i + 1) + "/7] " + names[i] + " …");
             StepResult r = applyStep(i);
             log.append(r.log).append('\n');
-            // One-click hide writes the preferred umount_modules value too. Keep a separate
-            // pending bit so the reboot recheck verifies that exact module-mount preference
-            // instead of letting the generic one_click_hide verdict clear it prematurely.
             if (i == 3 && r.log.contains("umount_modules get:")
                     && !r.log.contains("umount_modules 回读") && !r.log.contains("umount_modules 下发失败")) {
                 markKsuModulesPending(ctx);
@@ -632,20 +582,17 @@ final class HideManager {
             if (r.skipped) {
                 skipped++;
                 say(progress, log, "— " + names[i] + " 跳过（"
-                        + (optional ? "可选/互斥路径，不影响基础隐藏" : "未安装或不可用，不计入成功") + "）");
+                        + (optional ? "可选，不影响基础隐藏" : "未安装或不可用，不计入成功") + "）");
             } else if (r.ok) {
                 ok++;
                 if (!optional) requiredOk++;
-                if (i == 7) kpmOk = true;
+                if (i == 6) kpmOk = true;
                 say(progress, log, "✔ " + names[i] + " 完成");
             } else {
                 failed++;
                 say(progress, log, "✘ " + names[i] + " 未完成");
             }
         }
-        // LKM hardening writes per-app non_root.umount_modules=true, which would override the
-        // user's explicit "KSU modules open" preference for those detector UIDs. Keep the two
-        // modes mutually exclusive; the manual Superuser action is gated by the same preference.
         if (StealthManager.mode(ctx, info) == StealthManager.MODE_LKM) {
             if (ksuModulesOpen(ctx)) {
                 say(progress, log, "\n[LKM 增强] 跳过：KSU 模块挂载保持打开，不下发 umount_modules=true。");
@@ -656,35 +603,26 @@ final class HideManager {
                 say(progress, log, hardening);
             }
         }
-        String tail = "\n实际完成 " + ok + "/8 步（必做 " + requiredOk + "/" + requiredTotal
+        String tail = "\n实际完成 " + ok + "/7 步（必做 " + requiredOk + "/" + requiredTotal
                 + "）；跳过 " + skipped + " 步；失败 " + failed
                 + " 步。只有真正执行的步骤才计入成功。\n"
                 + "qc-hide KPM（可选）本次"
                 + (kpmOk ? "已回读 status 达标（仅内核环境视图）" : "未回读达标，不算 KPM 生效")
                 + "；「必做 " + requiredOk + "/" + requiredTotal + "」达标不代表 KPM 生效。\n"
-                + "Ommega 是可选远程证明路径，只做本地校验、本 App 不连接 relay；未安装或 B 端未实证"
-                + "不影响基础隐藏，本地 TrickyStore / KeyMint 继续接管。\n"
+                + "Ommega 是远程 TEE 路径，只做本地配置/状态校验，本 App 不连接 relay、不内置 token；"
+                + "B 端离线或链字段缺失时不会判绿。\n"
                 + "qc-hide KPM 只在 KernelPatch/supercall 可用时执行，必须回读到全部 hook 位才算"
                 + "视图层达标；RANDSTRUCT / 8 UID 上限 / 未实现 newfstatat 与 openat 都是已知降级。\n"
-                + "注意：「必做 " + requiredOk + "/" + requiredTotal + "」只代表基础隐藏链执行完毕，"
-                + "不等于 RKA 已通；密钥类是否真生效请看状态页「远程 TEE 转发」。"
                 + "隐藏配置通常需要重启一次才能完全接管。";
         log.append(tail);
         say(progress, log, tail);
         LogStore.add(ctx, "一键隐藏：必做 " + requiredOk + "/" + requiredTotal
                 + " 完成，跳过 " + skipped + " 步；qc-hide KPM "
                 + (kpmOk ? "已回读达标" : "未回读达标"));
-        // The one-click flow writes 4-series markers / kernel features that only take full effect
-        // after a reboot. Without a pending bit MainActivity never rechecks the detection view.
-        // Step 7 (Ommega) is read-only local validation; step 8 writes KPM + autoload config.
-        // Neither optional step alone schedules a reboot recheck; only real config writes in
-        // the required chain justify a pending bit.
         if (requiredOk > 0) {
             addPendingFeature(ctx, "one_click_hide");
             setPendingReboot(ctx, true);
         }
-        // Only the required base chain gates success. Optional Ommega absence and the intentional
-        // TrickyStore / keymint mutual-exclusion skips are not failures; a genuine error still is.
         return new Result(failed == 0 && requiredOk == requiredTotal, ok, log.toString());
     }
 
@@ -700,20 +638,10 @@ final class HideManager {
                 case 3:
                     return applyKernelHide();
                 case 4:
-                    // Only a PROVEN Ommega route (config + online B end + chain facts) takes over
-                    // keystore2. A flashed module or a dead B end leaves the local chain in charge.
-                    return ommegaRoute()
-                            ? new StepResult(true, "跳过：Ommega 已读到在线 B 端与链实证，"
-                                    + "TrickyStore/TEESimulator 互斥未启用；切换前请先禁用对应模块", true)
-                            : applyTrickyStore();
-                case 5:
-                    return ommegaRoute()
-                            ? new StepResult(true, "跳过：Ommega 已读到在线 B 端与链实证，"
-                                    + "oh_my_keymint 互斥未启用；切换前请先禁用对应模块", true)
-                            : applyKeyMint();
-                case 6:
                     return applyOmmega();
-                case 7:
+                case 5:
+                    return applyKeyMint();
+                case 6:
                     return applyKpm();
                 default:
                     return new StepResult(false, "未知步骤");
@@ -774,8 +702,8 @@ final class HideManager {
     }
 
     /**
-     * One parsed view of the Ommega local gate. Status UI, mutual exclusion and one-click step 7
-     * all consume this exact struct from the exact same status script, so "present" can never mean
+     * One parsed view of the Ommega local gate. Status UI and the permanent-route Ommega step
+     * consume this exact struct from the exact same status script, so "present" can never mean
      * "module.prop exists" in one place and "config file exists" in another.
      */
     private static final class OmState {
@@ -826,27 +754,13 @@ final class HideManager {
         return s;
     }
 
-    private Boolean ommegaRouteCache;
+
 
     /**
-     * Authoritative "Ommega route is live" gate: the FULL proof (local config + online B end +
-     * chain facts), not merely a flashed module and not merely a syntactically valid config.
-     * Otherwise a dropped B end would suppress TrickyStore / oh_my_keymint while step 7 only skips,
-     * leaving all three keystore chains inactive yet reporting "required 4/4 completed".
-     */
-    private boolean ommegaRoute() {
-        if (ommegaRouteCache == null) {
-            Shell.Result r = Shell.run(ommegaStatusScript(), 15000L);
-            ommegaRouteCache = Boolean.valueOf(r.ok() && parseOm(r.out).fullyConfigured());
-        }
-        return ommegaRouteCache.booleanValue();
-    }
-
-    /**
-     * Step 7 of one-click hide is local validation only: it never writes url/token/device_id and
-     * never calls the relay. A SEPARATE user-driven button may write those values, but only values
-     * the user typed in from their own console. One-click hide checks the symlink, required keys,
-     * and whether locally written status already proves B-end online + chain facts. Unknown
+     * Ommega permanent-route step is local validation only: it never writes url/token/device_id
+     * and never calls the relay. A SEPARATE user-driven button may write those values, but only
+     * values the user typed in from their own console. One-click hide checks the symlink, required
+     * keys, and whether locally written status already proves B-end online + chain facts. Unknown
      * online/chain state is reported as skipped, not success, so it cannot fake an RKA green light.
      */
     private StepResult applyOmmega() {
@@ -866,11 +780,11 @@ final class HideManager {
                 .append(" · device_id=").append(st.deviceId.isEmpty() ? "未读到" : st.deviceId);
         if (!st.localGate()) {
             // Optional tactical path: an unusable config is a SKIP, never a hard failure. The
-            // required TrickyStore / KeyMint chain is still configured as the fallback in this case.
+            // An unusable Ommega config is a SKIP, never a hard failure; required total still not met.
             help.append("\n请检查 /data/adb/ommega/ommegadata/config（软链指向 "
                     + "/data/misc/keystore/ommega）；关键项 url / token / device_id / remote: on。"
                     + "device_id 必须是在线 B 端 ID，否则 relay 会派给别的设备。"
-                    + "\n本次按可选路径跳过；TrickyStore / KeyMint 继续兜底。");
+                    + "\n本次按可选路径跳过；本地 KeyMint/BL 伪装链仍可继续。");
             return new StepResult(true, help.toString(), true);
         }
         if (!st.online || !st.chainProven()) {
@@ -885,7 +799,7 @@ final class HideManager {
     }
 
     /**
-     * User-driven local setup for the OPTIONAL RKA route. The App ships no relay URL, no token and
+     * User-driven local setup for the permanent-route Ommega RKA module. The App ships no relay URL, no token and
      * no device id: all three come from the user's own self-deployed console via a dialog. This
      * method only repairs the local config symlink and writes exactly those values to the real
      * keystore config path. It never opens a network connection and never touches boot images.
@@ -1095,7 +1009,7 @@ final class HideManager {
     private StepResult applyFuseHide() {
         File script = writeRaw(R.raw.fusehide_config, "fusehide_config.sh");
         // The raw script carries the 20 fixed detectors. Games and local custom targets are
-        // injected at runtime so FuseHide sees the same set as HMA / PathHide / TrickyStore.
+        // injected at runtime so FuseHide sees the same set as HMA / PathHide.
         StringBuilder extra = new StringBuilder();
         for (String p : DetectCatalog.allPackages(ctx)) {
             boolean baseline = false;
@@ -1508,40 +1422,7 @@ final class HideManager {
         return fromShell(r);
     }
 
-    private StepResult applyTrickyStore() {
-        String pkgs = DetectCatalog.packageListShell(ctx);
-        String cmd = ""
-                + "set -e\n"
-                + "if [ ! -d /data/adb/modules/t_store_c ]; then echo '未安装 TrickyStore（t_store_c），跳过'; exit 2; fi\n"
-                + "mkdir -p /data/adb/t_store_c\n"
-                + "printf 'A\\n' > /data/adb/t_store_c/mode.txt\n"
-                + "[ -f /data/adb/t_store_c/target.txt ] || : > /data/adb/t_store_c/target.txt\n"
-                + "for p in " + pkgs + "; do\n"
-                + "  pe=$(printf '%s' \"$p\" | sed 's/\\./\\\\./g')\n"
-                + "  sed -i \"/^${pe}\\([?!A~]*\\)\\$/d\" /data/adb/t_store_c/target.txt 2>/dev/null || true\n"
-                // Maple v2.3.0 documents com.maple.detect! — '!' forces certificate generation.
-                // TrickyStore honours a per-target suffix override, so keep global mode A but give
-                // Maple its own '!' line. TEE-forging detection may still fire; this is a trial.
-                + "  case \"$p\" in\n"
-                + "    com.maple.detect) printf '%s!\\n' \"$p\" >> /data/adb/t_store_c/target.txt ;;\n"
-                + "    *) printf '%sA\\n' \"$p\" >> /data/adb/t_store_c/target.txt ;;\n"
-                + "  esac\n"
-                + "done\n"
-                + "grep -qx 'A' /data/adb/t_store_c/mode.txt || { echo 'TrickyStore 模式写入校验失败'; exit 1; }\n"
-                + "BAD=0\n"
-                + "for p in " + pkgs + "; do\n"
-                + "  case \"$p\" in\n"
-                + "    com.maple.detect) Sfx='!' ;;\n"
-                + "    *) Sfx='A' ;;\n"
-                + "  esac\n"
-                + "  grep -Fxq \"${p}${Sfx}\" /data/adb/t_store_c/target.txt || { echo \"target 缺失: $p$Sfx\"; BAD=$((BAD+1)); }\n"
-                + "done\n"
-                + "[ \"$BAD\" -eq 0 ] || { echo \"TrickyStore target 写入校验失败：$BAD 个缺失\"; exit 1; }\n"
-                + "chmod 0644 /data/adb/t_store_c/mode.txt /data/adb/t_store_c/target.txt 2>/dev/null || true\n"
-                + "echo \"TrickyStore: A 模式（maple=com.maple.detect!），target $(wc -l < /data/adb/t_store_c/target.txt) 行，全部命中\"\n";
-        Shell.Result r = Shell.run(cmd, 45000L);
-        return fromShell(r);
-    }
+
 
     private StepResult applyKeyMint() {
         // Checker / 落叶 / Chunqiu read these props. resetprop only changes the visible value;
@@ -1872,15 +1753,7 @@ final class HideManager {
                 + "  done\n"
                 + "  echo \"$HMC\"\n"
                 + "else echo 0; fi\n"
-                + "echo '@@TS_COUNT'\n"
-                + "if [ -f /data/adb/t_store_c/target.txt ]; then\n"
-                + "  TSC=0\n"
-                + "  for p in " + DetectCatalog.packageListShell(ctx) + "; do\n"
-                + "    case \"$p\" in com.maple.detect) Sfx='!' ;; *) Sfx='A' ;; esac\n"
-                + "    grep -Fxq \"${p}${Sfx}\" /data/adb/t_store_c/target.txt && TSC=$((TSC+1))\n"
-                + "  done\n"
-                + "  echo \"$TSC\"\n"
-                + "else echo 0; fi\n"
+
                 + "echo '@@ZYGISK'\n"
                 + "for p in /data/adb/modules/zygisksu/bin/zygiskd /data/adb/ksu/bin/znctl /data/adb/apatch/bin/znctl; do [ -x \"$p\" ] && echo \"$p\" && break; done\n"
                 + "echo '@@SELHIDE'\n"

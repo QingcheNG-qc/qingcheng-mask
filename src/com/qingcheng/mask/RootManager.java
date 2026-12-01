@@ -337,7 +337,8 @@ final class RootManager {
         boolean strongExternalHint = (fileStrongHint && !knownManagerLocal)
                 || isNamedToolPath(info.suExec) || isNamedToolPath(info.ksudExec);
         boolean weakToolHint = hints.contains("yhroot") || hints.contains("cve98260")
-                || hints.contains("ghostlock") || hints.contains("df.root");
+                || hints.contains("ghostlock") || hints.contains("df.root")
+                || hints.contains("dfsu") || hints.contains("dfroot") || hints.contains("dirtyfrag");
         boolean toolFileHint = strongExternalHint || weakToolHint;
         // A manager allowlist entry alone is not proof of escalation: on a normal KSU device the
         // user grants us Root and lands in that file too. Only treat it as LKM evidence when
@@ -356,6 +357,7 @@ final class RootManager {
                     || info.suPath.contains("ghostlock") || info.ksudExec.contains("ghostlock")) {
                 info.escalation = "GhostLock";
             } else if (hints.contains("yhroot") || hints.contains("df.root")
+                    || hints.contains("dfsu") || hints.contains("dfroot") || hints.contains("dirtyfrag")
                     || hints.contains("qingcheng_su_manager")
                     || hints.contains("qingcheng_su_manager_allowlist")
                     || isNamedToolPath(info.suExec) || isNamedToolPath(info.suPath)
@@ -472,7 +474,9 @@ final class RootManager {
     private static boolean startsWithEscalationStage(String path) {
         if (path == null) return false;
         return path.startsWith("/data/local/tmp/")
-                || path.startsWith("/data/user_de/0/df.root/");
+                || path.startsWith("/data/user_de/0/df.root/")
+                || path.startsWith("/data/local/tmp/dfsu")
+                || path.startsWith("/data/local/tmp/dfroot");
     }
 
     /** Named escalation-tool staging paths, used for labels; generic tmp su stays generic. */
@@ -480,7 +484,8 @@ final class RootManager {
         if (path == null) return false;
         String p = path.toLowerCase(java.util.Locale.ROOT);
         return p.contains("yhroot") || p.contains("yuehong") || p.contains("cve98260")
-                || p.contains("ghostlock") || p.contains("df.root");
+                || p.contains("ghostlock") || p.contains("df.root") || p.contains("dfsu")
+                || p.contains("dfroot") || p.contains("dirtyfrag");
     }
 
     static String firstLine(String s) {
@@ -500,13 +505,13 @@ final class RootManager {
         return ""
                 + "echo '@@ID'; id 2>/dev/null\n"
                 + "echo '@@SU'; command -v su 2>/dev/null\n"
-                + "for x in /system/bin/su /system/xbin/su /sbin/su /vendor/bin/su /odm/bin/su /product/bin/su /apex/com.android.virt/bin/su /debug_ramdisk/su /data/local/tmp/su /data/adb/su /data/adb/magisk/su /data/adb/ksu/bin/su /data/adb/ap/bin/su /data/adb/apatch/bin/su /data/adb/kernelpatch/su; do [ -x \"$x\" ] && echo \"$x\"; done\n"
+                + "for x in /system/bin/su /system/xbin/su /sbin/su /vendor/bin/su /odm/bin/su /product/bin/su /apex/com.android.virt/bin/su /debug_ramdisk/su /data/local/tmp/su /data/adb/su /data/adb/magisk/su /data/adb/ksu/bin/su /data/adb/ap/bin/su /data/adb/apatch/bin/su /data/adb/kernelpatch/su /data/local/tmp/dfsu/su /data/local/tmp/dfroot/su /data/user_de/0/df.root/su /data/local/tmp/yuehong/su /data/local/tmp/cve98260-app/su /data/local/tmp/ghostlock-app/su; do [ -x \"$x\" ] && echo \"$x\"; done\n"
                 + "echo '@@MAGISK_PATH'\n"
                 + "QC_MAGISK_BINS='/data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/adb/magisk/magisk32 /data/local/tmp/magisk/magisk /data/local/tmp/magisk/magisk64'\n"
                 + "for x in $QC_MAGISK_BINS; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
                 + "command -v magisk 2>/dev/null\n"
                 + "echo '@@KSUD_PATH'\n"
-                + "QC_KSUD_BINS='/data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/user_de/0/df.root/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/ksu/bin/ksud64 /data/adb/kernelpatch/ksud /data/adb/sevenk/ksud /data/adb/sevenk/bin/ksud'\n"
+                + "QC_KSUD_BINS='/data/local/tmp/ksud /data/local/tmp/yuehong/ksud /data/local/tmp/cve98260-app/ksud /data/local/tmp/ghostlock-app/ksud /data/user_de/0/df.root/ksud /data/local/tmp/dfsu/ksud /data/local/tmp/dfroot/ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/ksu/bin/ksud64 /data/adb/kernelpatch/ksud /data/adb/sevenk/ksud /data/adb/sevenk/bin/ksud'\n"
                 + "for x in $QC_KSUD_BINS; do [ -x \"$x\" ] && echo \"$x\" && break; done\n"
                 + "command -v ksud 2>/dev/null\n"
                 + "echo '@@APD_PATH'\n"
@@ -532,7 +537,7 @@ final class RootManager {
                 + "for x in $QC_APD_BINS; do [ -x \"$x\" ] && \"$x\" -V 2>/dev/null && break; done\n"
                 + "command -v apd >/dev/null 2>&1 && apd -V 2>/dev/null\n"
                 + "echo '@@ESCALATION'\n"
-                + "for x in /data/local/tmp/yhroot_ksu_activate.sh /data/local/tmp/cve98260-app /data/local/tmp/ghostlock-app /data/user_de/0/df.root /data/user_de/0/df.root/ksud /data/user_de/0/df.root/shared_prefs/dfroot.xml; do [ -e \"$x\" ] && echo \"$x\"; done\n"
+                + "for x in /data/local/tmp/yhroot_ksu_activate.sh /data/local/tmp/cve98260-app /data/local/tmp/ghostlock-app /data/user_de/0/df.root /data/user_de/0/df.root/ksud /data/user_de/0/df.root/shared_prefs/dfroot.xml /data/local/tmp/dfsu /data/local/tmp/dfroot /data/local/tmp/dfsu/su /data/local/tmp/dfroot/su; do [ -e \"$x\" ] && echo \"$x\"; done\n"
                 + "grep -s 'com.qingcheng.mask' /data/user_de/0/df.root/shared_prefs/dfroot.xml >/dev/null 2>&1 && echo 'qingcheng_su_manager'\n"
                 + "grep -s 'com.qingcheng.mask' /data/adb/ksu/.allowlist 2>/dev/null && echo 'qingcheng_su_manager_allowlist'\n"
                 + "echo '@@MODULES'; ls -1 /data/adb/modules 2>/dev/null\n"

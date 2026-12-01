@@ -3,7 +3,7 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 当前发布版本：`1.0.24`（versionCode 25，KSU 模块挂载默认打开 + 回读开关 / 一键隐藏保持模块视图 / Profile 一致性修复；已发布）
+- 当前发布版本：`1.0.25`（versionCode 26，Ommega 融入云端永久隐藏 + 移除永久 TrickyStore++ + 越狱模式 DF/DFSU/DFRoot 检测修复 + 页面布局硬化）
 - 上一版本：`1.0.23`（versionCode 24，超级用户独立页 + 排除列表 / KSU 风格模块更新 / 悬浮透明底座 / 设置开关即时反馈 / LKM .ko 加载 / 模式文案；已发布）
 - 更早版本：`1.0.22`（versionCode 23，自定义背景图 + raw 名单/KP 版本/SuperKey/KPM 完整性与失败回滚/Root 信号鉴权/HMA 合并/去 awk 修复；已发布）
 - 更早版本：`1.0.21`（versionCode 22，检测/游戏目标域 + qc-hide KPM status 回读 + 门控/门禁修复；已发布）
@@ -56,7 +56,7 @@
 
    下方还有「临时 Root」快捷区：临时 root 隐藏 / 永久 root 隐藏（二选一预设，移植自原倾城一键隐藏的两套模块）、一键配置隐藏、环境自查、打开功能页。
 2. **模块** —— 扫描 `/data/adb/modules`，解析 `module.prop`，支持启用/禁用、标记卸载、Action、详情、自定义图标；ZIP 安装前离线检查 `.ko` / KMI / WebUI / Zygisk。支持 KSU 风格 `updateJson` 更新检查：仅 HTTPS 代码托管地址、可选 SHA-256、下载后先做 ZIP 兼容性检查再确认安装；设置页提供自动检查开关。
-3. **功能** —— 一键隐藏（FuseHide、Zygisk Next、HMA-OSS、内核级隐藏、TrickyStore、隐藏 BL）与环境自查，两个子标签页共存在同一页。
+3. **功能** —— 一键隐藏（FuseHide、Zygisk Next、HMA-OSS、内核级隐藏、Ommega、隐藏 BL）与环境自查，两个子标签页共存在同一页。
 4. **设置** —— 全部隐藏能力以开关呈现：KSU 系（selinux_hide / mount_hide / kernel_umount）、内核 4 系（APatch/KernelPatch selinux_hide、FolkPatch Hide / Umount / 路径隐藏 / 内核伪装）、Magisk DenyList；另有云端地址、Root Shell、日志、版本检查与模块更新自动检查、密码修改。开关点击后立即显示目标位置，慢速 shell 工作静默执行并用短提示反馈；KSU 特性读取/保存放在诊断工具区，不作为隐藏按钮。
 5. **超级用户** —— 独立页面，授权与排除列表分标签。授权/排除只走本会话 ksud 的 `profile get/set` JSON 接口，写后回读，绝不手写二进制 allowlist；不支持 profile JSON 的后端只提示，不写坏内核策略。「哼，借你的内核用一用罢了」下还能选择本地 `.ko`，经 `ksud insmod` 加载并要求加载前基线为空、加载后 `/proc/modules` 回读且返回码为 0 才报告成功；检测到其他面具接管本会话时不再显示该入口。
 
@@ -71,7 +71,7 @@
 
 ### 隐藏开关与后端边界
 
-- **检测软件对标结论**：已按合集中的 AnyCheck / Applist Detector / APT / Holmes / Hunter / Luna / Magisk Detector / Maple / MemoryDetector / Momo / Native Detector / Native Test / Play Integrity / Ruru / SafetyNet / Chunqiu / Checker / 应用列表检测器 / 落叶等 APK 只读反编译，按检测向量下发配置。单纯配置能覆盖应用列表、安装来源、DenyList、FuseHide / FolkPatch 路径、TrickyStore target 与启动属性；`TracerPid`、SELinux oracle、Zygisk 栈、BPF / netlink、Key Attestation 等只能依赖真实模块/内核能力，倾城不伪造通过结果。
+- **检测软件对标结论**：已按合集中的 AnyCheck / Applist Detector / APT / Holmes / Hunter / Luna / Magisk Detector / Maple / MemoryDetector / Momo / Native Detector / Native Test / Play Integrity / Ruru / SafetyNet / Chunqiu / Checker / 应用列表检测器 / 落叶等 APK 只读反编译，按检测向量下发配置。单纯配置能覆盖应用列表、安装来源、DenyList、FuseHide / FolkPatch 路径、Ommega 本地配置与启动属性；`TracerPid`、SELinux oracle、Zygisk 栈、BPF / netlink、Key Attestation 等只能依赖真实模块/内核能力，倾城不伪造通过结果。
 - HMA-OSS 黑名单把 **20 个检测 App** 作为 scope，把 **20 个面具/管理器/隐藏工具包名**（Magisk、KernelSU、KSU Next、SukiSU、APatch、FolkPatch、MapleSU、倾城自身等）放到 `appList`，让检测 App 的 PackageManager 查询看不到它们；同时为检测 scope 打开安装来源伪装。模块 ID 不进 `appList`。
 - KSU / SukiSU：`ksud feature check/set/save`，`unsupported` 与 `managed` 一律跳过，不声称已生效。
 - KernelPatch / APatch / FolkPatch：写对应标记文件（`/data/adb/ap/selinux_hide`、`hide_service`、`umount_service`、`pathhide/enabled`、`uts_enable`），并兼容 FolkPatch 旧版 `/data/adb/.hide_*`、`/data/adb/fp/pathhide/enabled`。PathHide 会按检测 App UID 下发 su / 面具 / 模块路径，不写全局规则；Hide / Umount 额外调用 `fpd -hide` / `-umount` 立即生效。标记由对应后端在启动时接管，倾城不伪造内核能力。
@@ -84,7 +84,7 @@
 移植自原「倾城一键隐藏」应用的两套模块。面具页选择「临时 root 隐藏」或「永久 root 隐藏」后，按选中预设依次下载并刷入五个模块：
 
 - **临时预设**（偏轻）：Zygisk Next → HMA-OSS → Zygisk-FuseHide → HMA UID Fake → Zygisk Assistant（`temp_1_zygisk.zip`、`temp_2_hma.zip`、`temp_3_fusehide.zip`、`temp_4_uidfake.zip`、`temp_5_assistant.zip`）。
-- **永久预设**（含认证伪装）：Zygisk Next → HMA-OSS → TrickyStore++ → 隐藏 BL / KeyMint → Zygisk Assistant（`perm_1_zygisk.zip`、`perm_2_hma.zip`、`perm_3_ts.zip`、`perm_4_keymint.zip`、`perm_5_assistant.zip`）。
+- **永久预设**（含认证伪装）：Zygisk Next → HMA-OSS → Ommega → 隐藏 BL / KeyMint → Zygisk Assistant（`perm_1_zygisk.zip`、`perm_2_hma.zip`、`perm_3_ommega.zip`、`perm_4_keymint.zip`、`perm_5_assistant.zip`）。Ommega A 端 cloud ZIP `perm_3_ommega.zip` 固定 SHA-256 `e276d60e3d9be9c44f8787fbec2beb494d9053c397f236ab6a81615ec36012ef`；不内置 relay/token，装后重启再一键配置。
 - 要求 Android 10+ 与已授权 Root（可来自外部提权工具的临时 Root / LKM 链路）。
 - 从倾城官方 Gitee HTTPS 仓库（`z20121226/zzh` 的 `v2.0` Release）下载，每个 ZIP 按固定 SHA-256 校验；其他来源一律拒绝（模块脚本会以 Root 执行）。10 个资产均已在云端重新上传并回读核对哈希。
 - 只使用唯一确认的活动后端安装模块；无法确认当前 su 归属时拒绝跨后端安装，不改动 boot 分区。KMI / 内核不兼容的模块直接阻断，中途失败会标记已装模块 `remove` 回滚。
@@ -139,19 +139,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-已发布产物：`qingcheng-mask-v1.0.24.apk`
+已发布产物：`qingcheng-mask-v1.0.25.apk`
 
-- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.24`
-- SHA-256: `b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32`
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.25`
+- SHA-256: `7f39e7d5c2aac9d8ab6e7184c9a8c1014d4cf5b7c1876cfb31ab8707bed35510`
 - 大小：`14,130,511` 字节（约 13.48 MiB）
+- versionCode：`26`
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
-- 已推送 Gitee `origin/master`（代码 commit `af6cde2`（含基线 `fab3626`））、tag `v1.0.24`，Release ID `1387913` / 附件 ID `3909346`；未向 GitHub 发布
-- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义，并包含精确资产名与 versionCode 25
-- 直链重新下载 `14,130,511` 字节 / SHA-256 与本地一致，`releases/latest` = `v1.0.24`
-- 新增：KSU 模块挂载开关（打开 = `umount_modules=0`）、状态页直接回读、独立重启回查位
-- 修复：一键隐藏不再强制关闭模块视图；撤销 Root 与 LKM 加固不再在模块打开时写入 `umount_modules=true`
-- 真机验证：KPM 仍 0/9；所有“生效”回读仅表示结构状态，不代表游戏通过或硬件证明伪造
+- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义，并包含精确资产名、versionCode 26 与最终哈希
+- 新增：Ommega 融入云端永久隐藏 `perm_3_ommega.zip` + 一键本地配置；移除永久 TrickyStore++ `perm_3_ts.zip` 及其配置写入
+- 修复：越狱/LKM 模式 DF/DFSU/DFRoot/DirtyFrag 痕迹识别；页 1 未安装卡片 stretch 与布局硬化
+- 真机验证：KPM 仍 0/9；所有“生效”回读仅表示结构状态，不代表游戏通过、远程 TEE 真值或硬件证明伪造
 
 上一版已发布产物：`qingcheng-mask-v1.0.23.apk`
 
@@ -275,6 +274,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
 
+### v1.0.25 变更
+
+1. **Ommega 融入云端永久隐藏**：`perm_3_ommega.zip` 替代永久 TrickyStore++；pinned SHA-256 `e276d60e3d9be9c44f8787fbec2beb494d9053c397f236ab6a81615ec36012ef`。
+2. **Ommega 一键配置**：本地修软链 + 按 key 写 remote/url/token/device_id + 备份 + 同解析器回读；不内置 token、不连 relay、不伪造 TEE；Ommega 只读校验不额外触发 pendingReboot，整链仍按必做完成情况处理。
+3. **移除永久 TrickyStore++**：删 `perm_3_ts.zip`、TS config 写入/互斥/状态与 `applyTrickyStore`。
+4. **越狱/LKM DF 检测修复**：DF/DirtyFrag/DFSU/DFRoot staged su/ksud 痕迹与路径识别，不改变能力边界。
+5. **页面布局硬化**：页 1 “未安装” stretch + 多页布局约束。
+6. **版本与产物门禁**：versionCode 25 → 26 / versionName 1.0.24 → 1.0.25；APK SHA-256 `7f39e7d5c2aac9d8ab6e7184c9a8c1014d4cf5b7c1876cfb31ab8707bed35510`，大小 `14,130,511` 字节；签名 V1 + V2 only；KPM 真机仍 0/9。
+
 ### v1.0.24 变更（已发布）
 
 1. **KSU 模块挂载开关**：设置页新增「KSU 模块挂载（打开）」，勾选表示内核 `umount_modules=0`，非 Root 进程保留模块挂载视图；关闭则写 `1`。每次下发都用 `ksud feature get umount_modules` 回读，失败或不支持时自动回滚开关，偏好默认打开。
@@ -365,7 +373,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ### v1.0.21 变更（已发布）
 
 1. **目标域拆分**：`DetectCatalog` 新增 20 个内置游戏目标（含《三角洲行动》），
-   `allPackages()` / UID 解析 / PathHide `QC_UIDS` / HMA / TrickyStore target 共用同一集合；
+   `allPackages()` / UID 解析 / PathHide `QC_UIDS` / HMA 共用同一集合；
    `HideManager` 的 HMA「已配置数量」把游戏与自定义目标计入，不再只算固定检测 App + 管理器。
 2. **门控补齐**：补入 `io.github.vvb2060.keyattestation`（Key Attestation 1.8.3，Ommega 可补位）；
    Ruru 真实包名 `icu.nullptr.applistdetector` 与 Applist Detector 同包，改为别名去重，
@@ -431,7 +439,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 1. **真实检测 UID 实测**：`fpd -hide` / `-umount` 失败置非零退出码；回读从 Root 视角与「已安装检测 App 的真实 UID（`pm list packages -U` → `su <uid>`）」双侧对比，不再用 shell UID 自嗨，覆盖 `/proc/mounts` 模块挂载、`getenforce`、`uname -r`、构建指纹 / 时间、su 路径与 HMA 管理器包可见数。未安装检测 App 时退回本 App UID 并明确标注，不把它当 UID 生效证据。
 2. **痕迹维度补齐 + 边界写清**：挂载隐藏必须 `/proc/mounts` 与 `/proc/self/mountinfo` 双侧都下降才算「已生效」——春秋类扫描读的是 mountinfo，只看 mounts 会假阳性。另只读对比 `/proc/self/cmdline`、`/proc/cmdline`、`/proc/bootconfig` 与 `/proc/self/maps` 命中数，写入自查报告；不改写内核启动参数、不 hook maps / AVC / Kprobe。自查报告明确分诊：**本次能救** DenyList 覆盖（含自定义目标）、可见启动属性、密钥证书链（target 命中时），并把假绿收紧成真红；**本次救不了** 春秋 MountScanProbeService / ZygoteProbeService / ReadFaultSourceService、Maple IsolatedRuntimeBaselineService 等 Native / 内核痕迹层，收紧判定只会把它们从假绿打成真红，不会变绿。
-3. **本地自定义目标**：20 个固定检测包名之上支持用户手填包名，存本机 `qingcheng_targets`，与固定列表合并下发到 DenyList / PathHide / HMA / TrickyStore / 回读 UID；不走云端。HMA 内置 JSON 同时克隆 scope 与黑名单条目，写入后逐项回读校验。
+3. **本地自定义目标**：20 个固定检测包名之上支持用户手填包名，存本机 `qingcheng_targets`，与固定列表合并下发到 DenyList / PathHide / HMA / 回读 UID；不走云端。HMA 内置 JSON 同时克隆 scope 与黑名单条目，写入后逐项回读校验。
 4. **4 系开关实效化**：`fp_spoof` 自动生成 `uts_config`（release / version / kernel / build_date / fingerprint），可用时通过 `resetprop` 只改可见值；`fp_umount` 的 `UmountPATH` 静态表只作基线，每次下发都从 `/proc/self/mountinfo` 动态抓含 `/data/adb`、`/data/local/tmp`、`/modules` 的挂载点 / 挂载源合并去重后重写（不再 `if [ ! -s ]` 只在空时初始化），抓得住模块 overlay / kpimg 残留 / 临时 mount。PathHide 仍按检测 UID 生效，计数只当配置量。硬件 Key Attestation / Play Integrity 无法伪造，状态页已写明。
 5. **回读防假绿四补**：① `detectorUidScript` 收集全部已安装检测 UID（不设上限，`DET_COUNT` 与 `DET_UIDS` 严格对齐），`su <uid>` 逐个探测，任一 UID 仍见 mounts / mountinfo / su 即判未隐藏；② 明细写明 `su <uid>` 是 su domain 非真实 app domain，不能替代 Maple policy oracle 实测；③ TrickyStore 回读改为逐个校验所有 target 而非写死 `com.anycheck.appA`；④ `oh_my_keymint` 脚本指纹首次记录、后续变更即拒绝执行（缺 `sha256sum` 直接失败），供应链加固。
 5.1 **5/6 系 KSU 三件套验真**：`selinux_hide` / `mount_hide` / `kernel_umount` 逐个 `feature check`，`unsupported`（内核 config 缺能力）与 `managed`（被托管）明确跳过并打印；`feature set` 成功后 `feature save` 必须成功、三个 feature 全部 `feature get` 回读 `Value:1` / `Status:enabled`，缺一即整步失败重启后不持久化。自查报告写明 KMI 不匹配回退 Boot 注入、SUSFS 未打包、KSU 管理器与「工作中」无管理器条件冲突等 5/6 边界。
@@ -578,7 +586,7 @@ ramdisk 自带 `insmod` / `modinfo` / `lsmod`。应用现在会按内核版本�
 - [Magisk](https://github.com/topjohnwu/Magisk)
 - [KernelPatch](https://github.com/bmax121/KernelPatch)
 - [7kimisu](https://github.com/7kimisu)（注入器组件历史来源）
-- Zygisk Next、HMA-OSS、TrickyStore、FuseHide 等隐藏生态项目
+- Zygisk Next、HMA-OSS、Ommega、FuseHide 等隐藏生态项目
 
 > 由于包含上述 GPL 项目的代码与预编译组件，本项目按 **GPL-3.0** 发布。
 

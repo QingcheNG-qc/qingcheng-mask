@@ -91,17 +91,22 @@ final class MaskPage implements MainActivity.Page {
         top.addView(AppUi.avatar(a, 50));
         LinearLayout titles = AppUi.column(a);
         titles.addView(AppUi.text(a, "倾城 Mask", 15f, AppUi.TEXT, true),
-                AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 12), 0, 0, 0));
-        titles.addView(AppUi.text(a, "KERNEL ROOT MANAGER", 9f, AppUi.ACCENT_DEEP, true),
-                AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+        TextView kernelMgr = AppUi.text(a, "KERNEL ROOT MANAGER", 9f, AppUi.ACCENT_DEEP, true);
+        kernelMgr.setSingleLine(true);
+        kernelMgr.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titles.addView(kernelMgr,
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 12), AppUi.dp(a, 2), 0, 0));
-        titles.addView(AppUi.sassyText(a, "哼，才不是本小姐在等你，笨蛋……只是凑巧想黏你一下。", 10f, AppUi.MUTED),
-                AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
+        TextView sassy = AppUi.sassyText(a, "哼，才不是本小姐在等你，笨蛋……只是凑巧想黏你一下。", 10f, AppUi.MUTED);
+        sassy.setMaxLines(2);
+        sassy.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titles.addView(sassy,
+                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 12), AppUi.dp(a, 3), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, modeName(mode), AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
         // Reboot entry: a real 48dp tap target instead of the old tiny overflow glyph.
         TextView reboot = AppUi.text(a, "⋮", 28f, AppUi.ACCENT_DEEP, true);
         reboot.setGravity(Gravity.CENTER);
@@ -132,13 +137,15 @@ final class MaskPage implements MainActivity.Page {
         RootManager.Info info = a.root();
         String backend = a.rootLoading() ? "正在读取 Root…"
                 : (info == null ? "未检测到 Root 后端" : info.backend);
-        hero.addView(AppUi.text(a, modeHint(mode) + "\n" + backend,
-                        11f, AppUi.MUTED, false),
-                AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
+        TextView heroHint = AppUi.text(a, modeHint(mode) + "\n" + backend,
+                11f, AppUi.MUTED, false);
+        heroHint.setGravity(Gravity.START);
+        hero.addView(heroHint, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
         LinearLayout action = AppUi.row(a);
-        action.addView(AppUi.text(a, "哼，选吧：修补 / 直装 / 装到另一槽，本小姐陪着你。", 11f, AppUi.ACCENT_DEEP, true));
+        action.addView(AppUi.text(a, "哼，选吧：修补 / 直装 / 装到另一槽，本小姐陪着你。", 11f, AppUi.ACCENT_DEEP, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView arrow = AppUi.text(a, "›", 19f, AppUi.ACCENT_DEEP, true);
         arrow.setGravity(Gravity.END);
         action.addView(arrow, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -462,7 +469,9 @@ final class MaskPage implements MainActivity.Page {
         LinearLayout top = AppUi.row(a);
         top.addView(AppUi.text(a, "哼，上次修补结果，本小姐还留着呢", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "已生成", AppUi.OK, AppUi.OK_TINT));
+        TextView okPill = AppUi.pill(a, "已生成", AppUi.OK, AppUi.OK_TINT);
+        okPill.setMaxWidth(AppUi.dp(a, 88));
+        top.addView(okPill);
         card.addView(top);
         card.addView(AppUi.text(a,
                 "分区：" + lastPatch.part + "\n内核：" + lastPatch.kernel
@@ -673,13 +682,15 @@ final class MaskPage implements MainActivity.Page {
         num.setWidth(AppUi.dp(a, 26));
         num.setHeight(AppUi.dp(a, 26));
         top.addView(num);
-        top.addView(AppUi.text(a, title, 14f, AppUi.TEXT, true),
-                AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 10), 0, 0, 0));
-        top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
-        top.addView(AppUi.pill(a, mode == current ? "当前" : "自动",
+        LinearLayout.LayoutParams titleLp = AppUi.margins(0, LinearLayout.LayoutParams.WRAP_CONTENT,
+                AppUi.dp(a, 10), 0, 0, 0);
+        titleLp.weight = 1f;
+        top.addView(AppUi.text(a, title, 14f, AppUi.TEXT, true), titleLp);
+        TextView statePill = AppUi.pill(a, mode == current ? "当前" : "自动",
                 mode == current ? AppUi.OK : AppUi.FAINT,
-                mode == current ? AppUi.OK_TINT : AppUi.SURFACE_SOFT));
+                mode == current ? AppUi.OK_TINT : AppUi.SURFACE_SOFT);
+        statePill.setMaxWidth(AppUi.dp(a, 72));
+        top.addView(statePill);
         card.addView(top);
         card.addView(AppUi.text(a, desc, 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
@@ -696,10 +707,12 @@ final class MaskPage implements MainActivity.Page {
         LinearLayout top = AppUi.row(a);
         top.addView(AppUi.text(a, "哼，外部提权后的小抽屉，凑近点看", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a,
+        TextView rootPill = AppUi.pill(a,
                 info != null && info.granted ? "已授权，哼" : "等本小姐拿到提权",
                 info != null && info.granted ? AppUi.OK : AppUi.WARN,
-                info != null && info.granted ? AppUi.OK_TINT : AppUi.WARN_TINT));
+                info != null && info.granted ? AppUi.OK_TINT : AppUi.WARN_TINT);
+        rootPill.setMaxWidth(AppUi.dp(a, 112));
+        top.addView(rootPill);
         card.addView(top);
 
         card.addView(AppUi.text(a,
@@ -774,7 +787,7 @@ final class MaskPage implements MainActivity.Page {
 
         card.addView(AppUi.text(a,
                 "「临时 / 永久 root 隐藏」= 本小姐按选中路线从云端依次下载并刷入 5 个模块；"
-                        + "临时路线偏轻，永久路线含 TrickyStore++ 与 BL / KeyMint 伪装。"
+                        + "临时路线偏轻，永久路线含 Ommega 远程 TEE 与 BL / KeyMint 伪装。"
                         + "在原生 Root 管理器删掉这五个模块就能恢复，哼。",
                 10f, AppUi.FAINT, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,

@@ -70,7 +70,9 @@ final class HidePage implements MainActivity.Page {
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 3), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "20 检测 + 20 游戏", AppUi.ACCENT_DEEP, 0x1AE58AB0));
+        TextView scopePill = AppUi.pill(a, "20 检测 + 20 游戏", AppUi.ACCENT_DEEP, 0x1AE58AB0);
+        scopePill.setMaxWidth(AppUi.dp(a, 132));
+        top.addView(scopePill);
         AppUi.add(col, top, 4);
     }
 
@@ -84,11 +86,13 @@ final class HidePage implements MainActivity.Page {
         LinearLayout top = AppUi.row(a);
         top.addView(AppUi.text(a, "哼，一键隐藏环境", 18f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "完整链路", AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
+        TextView chainPill = AppUi.pill(a, "完整链路", AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT);
+        chainPill.setMaxWidth(AppUi.dp(a, 88));
+        top.addView(chainPill);
         card.addView(top);
 
-        card.addView(AppUi.text(a, "内核开关 + Zygisk + FuseHide + HMA + TrickyStore + KeyMint。\n"
-                        + "先检测模块，再按顺序写入配置；缺失的模块会跳过并提示。",
+        card.addView(AppUi.text(a, "内核开关 + Zygisk + FuseHide + HMA + Ommega + KeyMint。\n"
+                        + "先检测模块，再按顺序写入配置；缺失的模块会跳过并提示。Ommega 需填你自己的 relay/token/device_id。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
 
@@ -110,7 +114,7 @@ final class HidePage implements MainActivity.Page {
     private void renderRootGate() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "需要内核级 Root", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "隐藏配置需要 root shell 才能写入 /data/adb、FuseHide 配置和 TrickyStore target。\n\n"
+        card.addView(AppUi.text(a, "隐藏配置需要 root shell 才能写入 /data/adb、FuseHide 配置和 Ommega 本地配置。\n\n"
                         + "倾城不内置提权：请先由 DF / GhostLock 把 Root 直接交给倾城，"
                         + "或由本地 Magisk / KernelSU / APatch 授权；Binder 回退需先授权 API。",
                 11f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
@@ -130,7 +134,7 @@ final class HidePage implements MainActivity.Page {
     private void renderLoading() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，正在检测隐藏模块…", 14f, AppUi.TEXT, true));
-        card.addView(AppUi.hint(a, "哼，正在读 /data/adb/modules、FuseHide 配置、TrickyStore target，别催。"),
+        card.addView(AppUi.hint(a, "哼，正在读 /data/adb/modules、FuseHide 配置、Ommega 本地状态，别催。"),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
         AppUi.add(col, card, 14);
@@ -139,8 +143,8 @@ final class HidePage implements MainActivity.Page {
     private void renderSteps() {
         AppUi.add(col, AppUi.section(a, "隐藏链路"), 20);
         String[] names = {"1 · FuseHide", "2 · Zygisk Next", "3 · HMA-OSS",
-                "4 · 内核级隐藏", "5 · TrickyStore", "6 · 隐藏 BL",
-                "7 · 远程 TEE 转发（本地校验）", "8 · qc-hide KPM（回读 status）"};
+                "4 · 内核级隐藏", "5 · Ommega 远程 TEE", "6 · 隐藏 BL",
+                "7 · qc-hide KPM（回读 status）"};
         final boolean readFail = status != null && !status.available;
         if (readFail) {
             LinearLayout warn = AppUi.card(a);
@@ -167,9 +171,11 @@ final class HidePage implements MainActivity.Page {
             else if (i == 7) tag = s.configured ? "status 达标（视图层）"
                     : (s.modulePresent ? "status 未达标" : "未检测到 KPM");
             else tag = s.configured ? "已配置" : (s.modulePresent ? "待配置" : "未安装");
-            top.addView(AppUi.pill(a, tag, dot,
+            TextView stepPill = AppUi.pill(a, tag, dot,
                     s != null && s.configured ? AppUi.OK_TINT
-                            : (s != null && s.modulePresent ? AppUi.WARN_TINT : AppUi.SURFACE_SOFT)));
+                            : (s != null && s.modulePresent ? AppUi.WARN_TINT : AppUi.SURFACE_SOFT));
+            stepPill.setMaxWidth(AppUi.dp(a, 132));
+            top.addView(stepPill);
             card.addView(top);
 
             TextView desc = AppUi.text(a, readFail ? status.message
@@ -178,21 +184,20 @@ final class HidePage implements MainActivity.Page {
             card.addView(desc, AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
 
-            if (index == 6) {
-                card.addView(AppUi.hint(a, "小白照着做：① 点『官方下载页』→ 链接会自动复制好（打不开就粘到浏览器）"
-                        + "→ GitHub 下最新 A 端模块 ZIP → 用 KernelSU / APatch / Magisk 安装 → 重启；"
-                        + "② 点『自动配置』→ 填你自己控制台的 "
-                        + "relay 地址 / token / 设备号 → 本小姐帮你写进正确位置；③ 点『校验状态』复查。"
-                        + "B 端得用你自己那台 BL 已锁、TEE 正常的机子；本 App 不下载、不内置 token、不连 relay。"),
+            if (index == 4) {
+                card.addView(AppUi.hint(a, "永久隐藏路线的 Ommega：① 点『云端安装』或『官方下载页』装 A 端模块 → 重启；"
+                        + "② 点『自动配置』→ 填你自己控制台的 relay 地址 / token / 设备号 → 本小姐写入本地配置；"
+                        + "③ 点『校验状态』复查。B 端得用你自己那台 BL 已锁、TEE 正常的机子；"
+                        + "App 不内置 token、不连 relay、不伪造 TEE。"),
                         AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
             }
 
             LinearLayout actions = AppUi.row(a);
-            TextView config = AppUi.smallAction(a, index == 6 ? "哼，校验状态"
+            TextView config = AppUi.smallAction(a, index == 4 ? "哼，校验状态"
                     : (s != null && s.configured ? "哼，重新配置" : "哼，配置"),
                     AppUi.ACCENT);
-            config.setEnabled(!applying); // no concurrent writes while 一键隐藏 is running
+            config.setEnabled(!applying);
             config.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -200,7 +205,7 @@ final class HidePage implements MainActivity.Page {
                 }
             });
             actions.addView(config);
-            if (index == 6) {
+            if (index == 4) {
                 TextView official = AppUi.smallAction(a, "哼，官方下载页", AppUi.ACCENT);
                 official.setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -230,8 +235,8 @@ final class HidePage implements MainActivity.Page {
                 actions.addView(auto, AppUi.margins(LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT, AppUi.dp(a, 8), 0, 0, 0));
             }
-            // Step 7 is local validation only: the module comes from official Releases, never the
-            // cloud repo. Do not offer a fake "install" action that would pull the wrong ZIP.
+            // Ommega local validation is separate from module install; cloud install uses the
+            // pinned perm_3_ommega.zip. Kernel/KPM steps have no ZIP install button.
             if (s != null && !s.modulePresent && index != 3 && index != 6) {
                 TextView install = AppUi.smallAction(a, "哼，安装模块", AppUi.MUTED);
                 install.setEnabled(!applying);
@@ -257,10 +262,9 @@ final class HidePage implements MainActivity.Page {
             case 1: return status.zygisk;
             case 2: return status.hma;
             case 3: return status.kernel;
-            case 4: return status.tricky;
+            case 4: return status.ommega;
             case 5: return status.keymint;
-            case 6: return status.ommega;
-            case 7: return status.kpm;
+            case 6: return status.kpm;
             default: return null;
         }
     }
@@ -268,12 +272,12 @@ final class HidePage implements MainActivity.Page {
     private void renderMissing() {
         if (status == null) return;
         boolean missing = !status.fuse.modulePresent || !status.zygisk.modulePresent
-                || !status.hma.modulePresent || !status.tricky.modulePresent
+                || !status.hma.modulePresent || !status.ommega.modulePresent
                 || !status.keymint.modulePresent;
         if (!missing) return;
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，还缺几个隐藏模块", 14f, AppUi.WARN, true));
-        card.addView(AppUi.text(a, "云端仓库可以直接安装；装完重启一次，再回来一键配置。",
+        card.addView(AppUi.text(a, "云端仓库可以直接安装 Ommega/KeyMint 等模块；装完重启一次，再回来一键配置。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
         TextView open = AppUi.smallAction(a, "哼，打开模块仓库", AppUi.ACCENT);
@@ -293,13 +297,14 @@ final class HidePage implements MainActivity.Page {
         LinearLayout top = AppUi.row(a);
         top.addView(AppUi.text(a, "隐藏目标", 14f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "20 检测 + 20 游戏", AppUi.ACCENT_DEEP, 0x1AE58AB0));
+        TextView scopePill2 = AppUi.pill(a, "20 检测 + 20 游戏", AppUi.ACCENT_DEEP, 0x1AE58AB0);
+        scopePill2.setMaxWidth(AppUi.dp(a, 132));
+        top.addView(scopePill2);
         card.addView(top);
         card.addView(AppUi.text(a, "覆盖 AnyCheck、Momo、Holmes、Hunter、NativeCheck、Play Integrity、"
                         + "Key Attestation，以及 Ruru（与 Applist Detector 同包去重）等；游戏目标含"
-                        + "《三角洲行动》。FuseHide（固定检测 + 运行时注入游戏/自定义）、HMA 与 "
-                        + "TrickyStore 共用同一目标集；Ommega 不用这份名单，"
-                        + "且与 TrickyStore 互斥。游戏目标只改善环境视图，不保证通过任何反作弊。",
+                        + "《三角洲行动》。FuseHide（固定检测 + 运行时注入游戏/自定义）、HMA 共用目标集；"
+                        + "Ommega 走用户自配 relay/device_id，不用这份名单，也不与本地 KeyMint 脚本同开。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 6), 0, 0));
         TextView view = AppUi.smallAction(a, "哼，查看 / 启动检测应用", AppUi.ACCENT);
@@ -323,15 +328,10 @@ final class HidePage implements MainActivity.Page {
                 + "• Zygisk Next：仅还原挂载、匿名内存、内置链接器\n"
                 + "• FuseHide：对指定 UID 隐藏 /sdcard 路径\n"
                 + "• HMA-OSS：应用列表隔离\n"
-                + "• TrickyStore：A 模式与 target 列表，处理完整性\n"
+                + "• Ommega：A 端远程 TEE 转发模块，App 只写你填的 relay/token/device_id，本地校验在线/链字段\n"
                 + "• KeyMint / 隐藏 BL：启动状态与可见属性伪装，本机 TEE 真值不可改\n"
                 + "• qc-hide KPM（可选）：回读 statx/getdents/compat/mountinfo 状态位；不计入必做链，"
-                + "只改善内核环境视图，真机未实测\n"
-                + "• Ommega 远程 TEE 转发（可选）：从官方 Releases 自取，读 "
-                + "/data/adb/ommega/ommegadata/config（软链到 /data/misc/keystore/ommega）；"
-                + "App 不内置地址 / token、不联网；自动配置只写你填的值；"
-                + "B 端需 BL locked + TEE 有效；"
-                + "与 TrickyStore / TEESimulator / oh_my_keymint 互斥\n\n"
+                + "只改善内核环境视图，真机未实测\n\n"
                 + "所有隐藏都依赖设备上真实存在的内核后端与模块；倾城不伪造内核，也不内置漏洞利用。";
         card.addView(AppUi.text(a, text, 10f, AppUi.MUTED, false),
                 AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
@@ -376,8 +376,8 @@ final class HidePage implements MainActivity.Page {
     /** Exposed so the mask page can trigger one-tap hide with a temporary Root. */
     void runAll() {
         a.confirm("一键隐藏", "将按固定目标列表配置隐藏链路，并执行已安装模块 "
-                + "/data/adb/modules/oh_my_keymint/webroot/script3.sh。"
-                + "该脚本内容可随模块更新并以 Root 运行；请确认来源可信。",
+                + "/data/adb/modules/oh_my_keymint/webroot/script3.sh（若存在）。"
+                + "Ommega 步骤只做本地配置校验，不连 relay、不内置 token。请确认模块来源可信。",
                 new Runnable() {
                     @Override
                     public void run() {
@@ -491,13 +491,13 @@ final class HidePage implements MainActivity.Page {
 
     private void installFor(int step) {
         // Map by pinned asset name, not by FILES array position — reordering the cloud list must
-        // never install the wrong ZIP into a hide step. Index 3 / 6 have no cloud install button.
+        // never install the wrong ZIP into a hide step. Index 3/6 have no cloud install button.
         String file;
         switch (step) {
             case 0: file = "temp_3_fusehide.zip"; break;  // FuseHide
             case 1: file = "temp_1_zygisk.zip"; break;    // Zygisk Next
             case 2: file = "temp_2_hma.zip"; break;       // HMA-OSS
-            case 4: file = "perm_3_ts.zip"; break;        // TrickyStore
+            case 4: file = "perm_3_ommega.zip"; break;    // Ommega
             case 5: file = "perm_4_keymint.zip"; break;   // 隐藏 BL / KeyMint
             default:
                 a.showText("本小姐找不到这一步的模块", "这个步骤不通过云端 ZIP 安装，请确认步骤说明。");

@@ -104,9 +104,11 @@ final class SuperUserPage implements MainActivity.Page {
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         RootManager.Info info = a.root();
-        top.addView(AppUi.pill(a, info != null && info.granted ? "已连接" : "未授权",
+        TextView statePill = AppUi.pill(a, info != null && info.granted ? "已连接" : "未授权",
                 info != null && info.granted ? AppUi.OK : AppUi.DANGER,
-                info != null && info.granted ? AppUi.OK_TINT : AppUi.DANGER_TINT));
+                info != null && info.granted ? AppUi.OK_TINT : AppUi.DANGER_TINT);
+        statePill.setMaxWidth(AppUi.dp(a, 96));
+        top.addView(statePill);
         AppUi.add(col, top, 4);
     }
 

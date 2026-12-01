@@ -2,8 +2,8 @@
 
 ## 产物
 
-- **发布 APK**：`qingcheng-mask-v1.0.24.apk`（versionCode 25；已推送 Gitee `origin/master`，代码 commit `af6cde2`（含基线 `fab3626`），tag `v1.0.24`，Release ID `1387913` / 附件 ID `3909346`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.24`；直链重新下载 `14,130,511` 字节，SHA-256 `b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32` 与本地一致，`releases/latest` = `v1.0.24`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
-- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.24.apk` 与 versionCode 25 存在
+- **发布 APK**：`qingcheng-mask-v1.0.25.apk`（versionCode 26；tag `v1.0.25`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.25`；`14,130,511` 字节，SHA-256 `7f39e7d5c2aac9d8ab6e7184c9a8c1014d4cf5b7c1876cfb31ab8707bed35510`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
+- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.25.apk` 与 versionCode 26 存在
 - **上一版发布 APK**：`qingcheng-mask-v1.0.23.apk`（versionCode 24；已推送 Gitee `origin/master`，代码 commit `f5eb3e9`，tag `v1.0.23`，Release ID `1386581` / 附件 ID `3904066`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.23`；直链重新下载 `14,126,415` 字节，SHA-256 `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0` 与本地一致，当时 `releases/latest` = `v1.0.23`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 上一版发布 APK：`qingcheng-mask-v1.0.22.apk`（versionCode 23；已推送 Gitee `origin/master`，代码 commit `febb8a0`，tag `v1.0.22`，Release ID `1383429` / 附件 ID `3885677`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`；直链重新下载 `14,110,031` 字节，SHA-256 `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3` 与本地一致，`releases/latest` = `v1.0.22`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.22.apk` 存在
@@ -15,8 +15,8 @@
 - 更上一版发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
 - 本地构建门禁：`assets/patch/qc-hide.kpm`（`43288e75…`）、`assets/patch/qc_props.sh`（`67f72af1…`）、`lib/arm64-v8a/libqckpmctl.so`（`41e5800b…`）哈希断言已进 `build.ps1`，并把 native 源码哈希与二进制哈希成对绑定；两份 raw 名单门禁已加；KPM 真机验证仍 0/9
-- 当前发布版本：`1.0.24`（versionCode 25），minSdk 24 / targetSdk 34，SHA-256 `b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32`，大小 `14,130,511` 字节（详见上方发布 APK 条目）
-- 上一发布版本：`1.0.23`（versionCode 24），minSdk 24 / targetSdk 34，SHA-256 `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0`，大小 `14,126,415` 字节（详见上方发布 APK 条目）
+- 当前发布版本：`1.0.25`（versionCode 26），minSdk 24 / targetSdk 34，SHA-256 `7f39e7d5c2aac9d8ab6e7184c9a8c1014d4cf5b7c1876cfb31ab8707bed35510`，大小 `14,130,511` 字节（详见上方发布 APK 条目）
+- 上一发布版本：`1.0.24`（versionCode 25），minSdk 24 / targetSdk 34，SHA-256 `b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32`，大小 `14,130,511` 字节
 - 更早发布版本：`1.0.20`（versionCode 21），minSdk 24 / targetSdk 34，SHA-256 `944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815`，大小 `14,077,049` 字节（详见上方发布 APK 条目）
 - 更早版本：`1.0.17`（versionCode 18，已发布），SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`，Gitee Release ID `1379663` / 附件 ID `3868177`
 - 更早版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
@@ -51,6 +51,16 @@
 - 切到 stock 槽（无 Root）后 App 落「未安装 / 寄生」是预期行为，自查报告照实显示，不假装「工作中」。
 
 ---
+
+## v1.0.25 变更
+
+1. **Ommega 融入云端永久隐藏**：永久 root 预设由 TrickyStore++ `perm_3_ts.zip` 改为 Ommega `perm_3_ommega.zip`；隐藏链改为 FuseHide、Zygisk Next、HMA-OSS、内核级隐藏、Ommega、隐藏 BL、可选 qc-hide KPM。Ommega A 端模块来自官方 release `ommega-a-release-1.8.1.zip`，重打包为 cloud `perm_3_ommega.zip`，固定 SHA-256 `e276d60e3d9be9c44f8787fbec2beb494d9053c397f236ab6a81615ec36012ef`。
+2. **Ommega 一键配置**：App 不内置 relay/token/url，只写用户填值；自动修 `config` 软链到 `/data/misc/keystore/ommega/config`，按 key 更新 `remote/url/token/device_id`，保留其他配置并备份；只读本地 config/status 判绿，不连 relay、不伪造 TEE。未装/未配好只跳过不计失败。
+3. **移除永久 TrickyStore++**：删除永久预设 `perm_3_ts.zip`、cloud TS 定义、`applyTrickyStore`、`/data/adb/t_store_c` 目标写入、TS 互斥/状态配置与相关 UI 文案；不新增任何 TS 永久配置。
+4. **越狱/LKM 检测修复**：`RootManager` / `Shell` 扩充 DF/DirtyFrag 及 DFSU/DFRoot 痕迹与 staged su/ksud 路径（含 `/data/local/tmp/dfsu`、`/data/local/tmp/dfroot`、`/data/user_de/0/df.root`），并修正 DF 大小写/痕迹识别；不改变能力边界。
+5. **页面布局硬化**：页 1 “未安装” hero/card/pill stretch 修复与多页布局约束；AppUi pill 单行 ellipsize/maxWidth。
+6. **版本与产物门禁**：versionCode 25 → 26 / versionName 1.0.24 → 1.0.25；APK `qingcheng-mask-v1.0.25.apk`，SHA-256 `7f39e7d5c2aac9d8ab6e7184c9a8c1014d4cf5b7c1876cfb31ab8707bed35510`，大小 `14,130,511` 字节；签名 V1 + V2 only、V3/V3.1/V4 false；半角 `SHA-256:`；未向 GitHub 发布。
+7. **边界不变**：本项目改善 Android 环境视图一致性（路径、包可见性、部分挂载/stat 视图），不保证通过任何具体游戏反作弊；腾讯 ACE / FairGuard / NProtect / Maple 的运行时完整性、反注入、硬件证明、服务端行为不覆盖；PC 端 Vanguard / EAC / BattlEye 完全不适用。KPM 真机验证仍 0/9；KPM status 1 仅环境视图回读。
 
 ## v1.0.24 变更（已发布）
 
@@ -133,7 +143,7 @@
 ## v1.0.21 变更（已发布）
 
 1. **目标域**：新增 20 个内置游戏目标（《三角洲行动》优先）与 20 个检测 App 共用
-   `allPackages()` / UID / PathHide / HMA / TrickyStore 同一集合；`HideManager` HMA 计数
+   `allPackages()` / UID / PathHide / HMA 同一集合；`HideManager` HMA 计数
    修为「检测 + 游戏 + 自定义 + 管理器」。
 2. **门控**：补 `io.github.vvb2060.keyattestation`；Ruru 真实包 `icu.nullptr.applistdetector`
    与 Applist Detector 同包去重，删掉永不命中的 `com.byxiaorun.detector`。
@@ -194,7 +204,7 @@
 
 1. **真实 UID 而非 shell UID**：`HideManager` 通过 `pm list packages -U` 找到已安装检测 App 的 UID，用 `su <uid> -c` 跑同一份只读探测；Root 与检测 UID 双侧对比 `getenforce`、`uname -r`、构建指纹 / 时间、su 路径、模块挂载与 HMA 管理器包可见数。未安装目标时退回本 App UID 并标注，不冒充 UID 生效证据。
 2. **痕迹只读对比 + 精确分诊**：挂载隐藏必须 `/proc/mounts` 与 `/proc/self/mountinfo` 双侧都下降才判「已生效」（春秋类挂载扫描读 mountinfo，只看 mounts 是假阳性）；另追加 cmdline / bootconfig / maps 命中数只读对比。自查报告明确写出：本次能救 DenyList 覆盖（含自定义目标）、可见启动属性、密钥证书链（target 命中时）；本次救不了春秋 MountScanProbeService / ZygoteProbeService / ReadFaultSourceService、Maple IsolatedRuntimeBaselineService 等 Native / 内核痕迹层——收紧判定只会把假绿打成真红，不会变绿。不修改启动参数、不 hook maps / AVC / Kprobe，硬件 Key Attestation / Play Integrity 无法伪造。
-3. **本地自定义目标**：设置页手填包名存 `qingcheng_targets`，与固定 20 个合并下发到 DenyList / PathHide / HMA / TrickyStore；不走云端。HMA 内置 JSON 合并黑名单与 scope 后逐项回读，规则完整性不再等于效果。
+3. **本地自定义目标**：设置页手填包名存 `qingcheng_targets`，与固定 20 个合并下发到 DenyList / PathHide / HMA；不走云端。HMA 内置 JSON 合并黑名单与 scope 后逐项回读，规则完整性不再等于效果。
 4. **4 系可见值 + UmountPATH 动态化**：`fp_spoof` 生成 `uts_config`（含 `build_date` / `fingerprint`），有 `resetprop` 时只改可见属性；`fp_umount` 的 `UmountPATH` 静态表只作基线，每次下发从 `/proc/self/mountinfo` 抓 `/data/adb`、`/data/local/tmp`、`/modules` 的挂载点 / 源合并去重重写，不再只在空文件初始化——静态表漏掉的运行时挂载是春秋 MountScanProbeService 的抓手。硬件 Key Attestation / Play Integrity 不变。
 5. **回读防假绿四补**：① 收集全部已安装检测 UID（不设上限，`DET_COUNT` 与 `DET_UIDS` 严格对齐）逐个 `su <uid>` 探测，任一 UID 仍见挂载 / su 即判未隐藏；② 明细写明 su domain ≠ 真实 app domain，不替代 Maple policy oracle；③ TrickyStore 逐个校验所有 target，不再写死一个包名；④ `oh_my_keymint` 脚本指纹 TOFU，变更即拒执行，缺 `sha256sum` 直接失败。
 5.1 **KSU 三件套验真**：`selinux_hide` / `mount_hide` / `kernel_umount` 逐个 check，unsupported / managed 跳过并打印；`feature set` 后 `feature save` 必须成功、三个 feature 全部 get 回读 `Value:1` / `Status:enabled`，缺一即失败（重启不持久化等于白做）。
@@ -348,7 +358,7 @@
   - Magisk：DenyList 启用并加入 20 个包名。
 - **临时 / 永久 root 隐藏二选一预设（移植自原倾城一键隐藏的两套模块）**：面具页选择「临时 root 隐藏」或「永久 root 隐藏」，按序下载并刷入各 5 个模块。
   - 临时：`temp_1_zygisk.zip`、`temp_2_hma.zip`、`temp_3_fusehide.zip`、`temp_4_uidfake.zip`、`temp_5_assistant.zip`（Zygisk Next / HMA-OSS / Zygisk-FuseHide / HMA UID Fake / Zygisk Assistant）。
-  - 永久：`perm_1_zygisk.zip`、`perm_2_hma.zip`、`perm_3_ts.zip`、`perm_4_keymint.zip`、`perm_5_assistant.zip`（Zygisk Next / HMA-OSS / TrickyStore++ / 隐藏 BL·KeyMint / Zygisk Assistant）。
+  - 永久：`perm_1_zygisk.zip`、`perm_2_hma.zip`、`perm_3_ommega.zip`、`perm_4_keymint.zip`、`perm_5_assistant.zip`（Zygisk Next / HMA-OSS / Ommega / 隐藏 BL·KeyMint / Zygisk Assistant）。`perm_3_ommega.zip` 固定 SHA-256 `e276d60e3d9be9c44f8787fbec2beb494d9053c397f236ab6a81615ec36012ef`，29,731,262 字节；不内置 relay/token，Ommega 自动配置只写用户填值。
   - 10 个 ZIP 均从官方 Gitee `v2.0` Release 下载并按 pin SHA-256 校验；只使用唯一确认的活动后端安装，要求 Android 10+ 与已授权 Root；失败只标记已装模块 `remove` 回滚；完成后可选择重启，删除对应五个模块即可恢复。两条路线都不创建 Root。
 - 伪装模式（应用未安装）：由设置页独立开关控制，显示「应用未安装」，模块/功能页不可见，桌面图标保持可见；**仅**在伪装页连点 7 次后输入密码恢复。默认密码 `qingcheng`，可修改；留空保存表示不修改，错误 5 次锁 30 秒且重启进程不重置。它与自动检测的 LKM 模式互不触发。
 - 隐身模式下不检查/不提示更新，不安装 APK；切换隐身会清理弹窗并作废在飞下载。
@@ -363,7 +373,7 @@
 - 4 系 LKM【加强版】是 kpimg/kptools 通用内核注入，不依赖 4.x `.ko`；5/6 系 LKM【增强综合版】需要 KMI 精确匹配，由 `ksud boot-patch` 注入 ramdisk。DF / GhostLock 场景加载与授权直接归倾城；本地 KSU 管理器场景仍由其授权。回退匹配时会明确警告，绝不加载不匹配模块。
 - KSU 注入前会在设备端再次校验 `.ko` 的本版本固定 SHA-256（信任倾城证书）；分区必须显式为 `boot` / `init_boot` / `vendor_boot`，模糊文件名或非法分区一律阻断。
 - 两条注入路线不能叠加：已修补 boot 再次注入前需恢复 stock 镜像。
-- 隐藏效果依赖真实安装的 Zygisk / FuseHide / HMA / TrickyStore / KeyMint 模块；缺失时界面会明确提示，安装后通常需要重启。
+- 隐藏效果依赖真实安装的 Zygisk / FuseHide / HMA / Ommega / KeyMint 模块；缺失时界面会明确提示，安装后通常需要重启。
 - 本地 KSU / Magisk / APatch 场景的真正 Root 授权列表由对应原生管理器维护，第三方 App 不能安全地直接改写内核 allowlist；DF / GhostLock 直提场景 Root 由倾城直接承接，重启后失效，不创建另一套提权链。
 
 ---

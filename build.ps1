@@ -3,10 +3,10 @@
   Build "倾城" (com.qingcheng.mask) without Gradle:
     aapt2 -> javac -> d8 -> zipalign -> apksigner
   Reuses the toolchain and signing key from the sibling modtool project.
-  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.24.apk]
+  Run:  .\build.ps1 [-Out qingcheng-mask-v1.0.25.apk]
 #>
 param(
-    [string]$Out = 'qingcheng-mask-v1.0.24.apk'
+    [string]$Out = 'qingcheng-mask-v1.0.25.apk'
 )
 
 # javac/keytool/apksigner legitimately write diagnostics to stderr; rely on exit codes.
@@ -34,22 +34,22 @@ $manifest = Get-Content "$root\AndroidManifest.xml" -Raw
 if ($manifest -notmatch 'package="com\.qingcheng\.mask"') {
     throw 'AndroidManifest.xml package must be com.qingcheng.mask'
 }
-if ($manifest -notmatch 'android:versionCode="25"') {
-    throw 'AndroidManifest.xml versionCode must be 25 for this release'
+if ($manifest -notmatch 'android:versionCode="26"') {
+    throw 'AndroidManifest.xml versionCode must be 26 for this release'
 }
-if ($manifest -notmatch 'android:versionName="1\.0\.24"') {
-    throw 'AndroidManifest.xml versionName must be 1.0.24 for this release'
+if ($manifest -notmatch 'android:versionName="1\.0\.25"') {
+    throw 'AndroidManifest.xml versionName must be 1.0.25 for this release'
 }
-if ($Out -ne 'qingcheng-mask-v1.0.24.apk') {
-    throw 'output APK name must be exactly qingcheng-mask-v1.0.24.apk for this release'
+if ($Out -ne 'qingcheng-mask-v1.0.25.apk') {
+    throw 'output APK name must be exactly qingcheng-mask-v1.0.25.apk for this release'
 }
 $updateSrc = Get-Content "$root\src\com\qingcheng\mask\UpdateManager.java" -Encoding UTF8 -Raw
-if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.24"') {
-    throw 'UpdateManager.VERSION must be 1.0.24'
+if ($updateSrc -notmatch 'VERSION\s*=\s*"1\.0\.25"') {
+    throw 'UpdateManager.VERSION must be 1.0.25'
 }
 $settingsSrc = Get-Content "$root\src\com\qingcheng\mask\SettingsPage.java" -Encoding UTF8 -Raw
-if ($settingsSrc -notmatch 'versionCode 25') {
-    throw 'SettingsPage about text must say versionCode 25'
+if ($settingsSrc -notmatch 'versionCode 26') {
+    throw 'SettingsPage about text must say versionCode 26'
 }
 $hideSrc = Get-Content "$root\src\com\qingcheng\mask\HideManager.java" -Encoding UTF8 -Raw
 if ($hideSrc -notmatch 'ksu_modules_open' -or $hideSrc -notmatch '@@KSUMODULES') {
@@ -400,7 +400,7 @@ if ($certText -notmatch $expectedCert) { throw 'signing certificate changed unex
 
 # The published Release body must carry this exact digest. Rebuilding with changed sources must
 # update this guard, README.md, DELIVERY.md and the Release body together before publishing.
-$expectedApkHash = 'b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32'
+$expectedApkHash = '7f39e7d5c2aac9d8ab6e7184c9a8c1014d4cf5b7c1876cfb31ab8707bed35510'
 $actualApkHash = (Get-FileHash -Algorithm SHA256 $final).Hash.ToLowerInvariant()
 if ($actualApkHash -ne $expectedApkHash) {
     throw "APK SHA-256 changed ($actualApkHash); update build guard, docs and Release body together"

@@ -258,6 +258,9 @@ final class AppUi {
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 10), dp(c, 4), dp(c, 10), dp(c, 4));
         t.setBackground(pillBg(c, bg, 20));
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setMaxWidth(dp(c, 124));
         return t;
     }
 

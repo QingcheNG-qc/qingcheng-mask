@@ -36,12 +36,12 @@ final class HidePresetManager {
     private static final String[][] FILES = new String[][]{
             {"temp_1_zygisk.zip", "temp_2_hma.zip", "temp_3_fusehide.zip",
                     "temp_4_uidfake.zip", "temp_5_assistant.zip"},
-            {"perm_1_zygisk.zip", "perm_2_hma.zip", "perm_3_ts.zip",
+            {"perm_1_zygisk.zip", "perm_2_hma.zip", "perm_3_ommega.zip",
                     "perm_4_keymint.zip", "perm_5_assistant.zip"}
     };
     private static final String[][] NAMES = new String[][]{
             {"Zygisk Next", "HMA-OSS", "Zygisk - FuseHide", "HMA UID Fake", "Zygisk Assistant"},
-            {"Zygisk Next", "HMA-OSS", "TrickyStore++", "隐藏 BL / KeyMint", "Zygisk Assistant"}
+            {"Zygisk Next", "HMA-OSS", "Ommega", "隐藏 BL / KeyMint", "Zygisk Assistant"}
     };
 
     private HidePresetManager() {

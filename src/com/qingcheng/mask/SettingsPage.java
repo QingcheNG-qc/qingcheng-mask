@@ -164,7 +164,9 @@ final class SettingsPage implements MainActivity.Page {
                         LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 3), 0, 0));
         top.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, "v" + UpdateManager.VERSION, AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT));
+        TextView verPill = AppUi.pill(a, "v" + UpdateManager.VERSION, AppUi.ACCENT_DEEP, AppUi.ACCENT_TINT);
+        verPill.setMaxWidth(AppUi.dp(a, 96));
+        top.addView(verPill);
         AppUi.add(col, top, 4);
     }
 
@@ -208,7 +210,9 @@ final class SettingsPage implements MainActivity.Page {
     private LinearLayout scopeRow(String badge, int fg, int bg, String desc) {
         LinearLayout row = AppUi.row(a);
         row.setPadding(0, AppUi.dp(a, 3), 0, AppUi.dp(a, 3));
-        row.addView(AppUi.pill(a, badge, fg, bg));
+        TextView badgePill = AppUi.pill(a, badge, fg, bg);
+        badgePill.setMaxWidth(AppUi.dp(a, 96));
+        row.addView(badgePill);
         TextView descView = AppUi.text(a, desc, 10.5f, AppUi.MUTED, false);
         LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -223,8 +227,10 @@ final class SettingsPage implements MainActivity.Page {
         LinearLayout top = AppUi.row(a);
         top.addView(AppUi.text(a, "哼，伪装模式（应用未安装）", 15f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, stealth ? "已开启" : "已关闭",
-                stealth ? AppUi.WARN : AppUi.OK, stealth ? AppUi.WARN_TINT : AppUi.OK_TINT));
+        TextView stealthPill = AppUi.pill(a, stealth ? "已开启" : "已关闭",
+                stealth ? AppUi.WARN : AppUi.OK, stealth ? AppUi.WARN_TINT : AppUi.OK_TINT);
+        stealthPill.setMaxWidth(AppUi.dp(a, 88));
+        top.addView(stealthPill);
         card.addView(top);
 
         card.addView(AppUi.text(a, "这里只控制进入应用时的伪装页，不是面具页的「哼，借你的内核用一用罢了」。\n"
@@ -329,9 +335,11 @@ final class SettingsPage implements MainActivity.Page {
         LinearLayout top = AppUi.row(a);
         top.addView(AppUi.text(a, "哼，隐藏开关（按内核代际）", 15f, AppUi.TEXT, true),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(AppUi.pill(a, info == null ? "读取中" : info.kernelDisplay(),
+        TextView kernelPill = AppUi.pill(a, info == null ? "读取中" : info.kernelDisplay(),
                 info != null && info.kernelSupported ? AppUi.OK : AppUi.WARN,
-                info != null && info.kernelSupported ? AppUi.OK_TINT : AppUi.WARN_TINT));
+                info != null && info.kernelSupported ? AppUi.OK_TINT : AppUi.WARN_TINT);
+        kernelPill.setMaxWidth(AppUi.dp(a, 140));
+        top.addView(kernelPill);
         card.addView(top);
         card.addView(AppUi.text(a, "全部隐藏能力统一为开关，均标注「免解 BL」：KSU 系走 ksud feature；"
                         + "KernelPatch / APatch / FolkPatch 走各自标记文件；Magisk 走 DenyList。"
@@ -616,10 +624,9 @@ final class SettingsPage implements MainActivity.Page {
         card.addView(AppUi.text(a, "哼，本地自定义检测目标", 15f, AppUi.TEXT, true));
         card.addView(AppUi.text(a, "20 个固定目标（含 Key Attestation；Ruru 与 Applist Detector 同包去重）"
                         + " + 20 个内置游戏目标之外可自填包名，只存本机并与固定列表一起下发到"
-                        + " DenyList / PathHide / HMA / TrickyStore。"
+                        + " DenyList / PathHide / HMA。"
                         + "游戏目标只用于环境视图一致性，不是作弊/反作弊绕过工具。"
-                        + "Ommega 远程 TEE 转发不走这份 target.txt：它读自己的 config 软链，"
-                        + "且与 TrickyStore / TEESimulator / oh_my_keymint 互斥，不可同开。Native / 内核痕迹层"
+                        + "Ommega 远程 TEE 转发不走这份 target.txt：它读自己的 config 软链，App 不内置 token。Native / 内核痕迹层"
                         + "（maps、SUS mount、AVC、Kprobe、zygote 探针）不在移植范围，"
                         + "4 系通用 kpimg 无法稳定对抗，本小姐不拿你的手机赌。",
                 10.5f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
@@ -912,7 +919,7 @@ final class SettingsPage implements MainActivity.Page {
     private void renderAbout() {
         LinearLayout card = AppUi.card(a);
         card.addView(AppUi.text(a, "哼，关于倾城", 15f, AppUi.TEXT, true));
-        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 25）\n\n"
+        card.addView(AppUi.text(a, "包名 com.qingcheng.mask · 版本 " + UpdateManager.VERSION + "（versionCode 26）\n\n"
                         + "定位：统一管理设备上已有的内核级 Root 后端（Magisk / KernelSU / "
                         + "KernelSU Next / SukiSU / APatch / FolkPatch 等），并承接 DF / GhostLock "
                         + "直接授予的 Root，集中配置隐藏链路。\n\n"
@@ -924,10 +931,9 @@ final class SettingsPage implements MainActivity.Page {
                         + "5/6 系精确 KMI：android12-5.10 / android13-5.10 / android13-5.15 / "
                         + "android14-5.15 / android14-6.1 / android15-6.6 / android16-6.12 / "
                         + "android17-6.18，未匹配则 fail-closed 回退 Boot 注入。\n\n"
-                        + "隐藏：FuseHide / HMA-OSS / Zygisk Next / TrickyStore / KeyMint "
-                        + "均依赖真实安装的模块；缺失会明确提示。Ommega 远程 TEE 转发是可选战术路径："
-                        + "校验只读本地状态；App 不内置地址 / token、不联网；自动配置只写你填的值；"
-                        + "与 TrickyStore / TEESimulator 互斥。",
+                        + "隐藏：FuseHide / HMA-OSS / Zygisk Next / Ommega / KeyMint "
+                        + "均依赖真实安装的模块；缺失会明确提示。Ommega 远程 TEE 转发只做本地配置/状态校验，"
+                        + "App 不内置地址 / token、不联网；自动配置只写你填的值。",
                 10f, AppUi.MUTED, false), AppUi.margins(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, AppUi.dp(a, 7), 0, 0));
         card.addView(AppUi.text(a, "哼，别误会，只是刚好什么都会一点。才没有很厉害。",
