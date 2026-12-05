@@ -3,6 +3,7 @@ package com.resukisu.resukisu.data.kernel
 import android.app.Application
 import com.resukisu.resukisu.Natives
 import com.resukisu.resukisu.Natives.KernelPatchImplementation
+import com.resukisu.resukisu.data.legacy.LegacyKernelCompat
 import com.resukisu.resukisu.data.shell.KsuCliRepository
 import com.resukisu.resukisu.data.system.isSELinuxPermissive
 import com.resukisu.resukisu.domain.model.KernelFeatureSettings
@@ -62,11 +63,15 @@ class KernelRepository(
     }
 
     suspend fun getFeatureSettings(): KernelFeatureSettings = withContext(Dispatchers.IO) {
+        val legacy = LegacyKernelCompat.isLegacyDevice()
         KernelFeatureSettings(
             suEnabled = runCatching { Natives.isSuEnabled() }.getOrDefault(false),
             kernelUmountEnabled = runCatching { Natives.isKernelUmountEnabled() }.getOrDefault(false),
             suLogEnabled = runCatching { Natives.isSuLogEnabled() }.getOrDefault(false),
-            selinuxHideEnabled = runCatching { Natives.isSelinuxHideEnabled() }.getOrDefault(false),
+            selinuxHideEnabled = runCatching {
+                if (legacy) LegacyKernelCompat.isSelinuxHideEnabled(ksuCliRepository)
+                else Natives.isSelinuxHideEnabled()
+            }.getOrDefault(false),
             defaultUmountModules = runCatching { Natives.isDefaultUmountModules() }.getOrDefault(
                 false
             ),
@@ -86,6 +91,15 @@ class KernelRepository(
     }
 
     suspend fun setSelinuxHideEnabled(enabled: Boolean): Int = withContext(Dispatchers.IO) {
+        if (LegacyKernelCompat.isLegacyDevice()) {
+            // 4 系无 ReSukiSU 原生 selinux_hide feature：仅写 KernelPatch 标记文件。
+            // 不触碰 fpHide/fpUmount/fpPathHide/fpSpoof 等 FolkPatch 特征。
+            return@withContext if (LegacyKernelCompat.setSelinuxHideEnabled(ksuCliRepository, enabled)) {
+                0
+            } else {
+                -1
+            }
+        }
         Natives.setSelinuxHideEnabled(enabled).also {
             ksuCliRepository.execKsud("feature save", true)
         }

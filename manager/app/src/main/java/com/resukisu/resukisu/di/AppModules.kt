@@ -11,6 +11,7 @@ import com.resukisu.resukisu.data.file.ModuleFileRepository
 import com.resukisu.resukisu.data.flash.FlashRepository
 import com.resukisu.resukisu.data.kernel.KernelRepository
 import com.resukisu.resukisu.data.kernel.UmountRepository
+import com.resukisu.resukisu.data.legacy.LegacyPatchRepository
 import com.resukisu.resukisu.data.logging.BugreportRepository
 import com.resukisu.resukisu.data.logging.SulogRepository
 import com.resukisu.resukisu.data.module.ModuleActionRepository
@@ -255,6 +256,7 @@ val repositoryModule = module {
     singleOf(::DownloadRepository)
     single { FlashRepository(get(), get(applicationScopeQualifier), get(), get()) }
     singleOf(::KernelRepository)
+    singleOf(::LegacyPatchRepository)
     singleOf(::HomeRuntimeRepository)
     singleOf(::HomeStateRepository)
     singleOf(::NetworkStatusRepository)

@@ -17,82 +17,58 @@ class ManagerUpdateRepository(
     private companion object {
         const val UPDATE_CALL_TIMEOUT_SECONDS = 8L
         const val TAG = "ManagerUpdateRepository"
-        const val REPOSITORY = "ReSukiSU/ReSukiSU"
-        const val WORKFLOW_FILE = "build-manager.yml"
-        const val BRANCH = "main"
-        const val RELEASE_ARTIFACT = "Manager-release"
-        val GITHUB_HEADERS = mapOf("Accept" to "application/vnd.github+json")
 
-        // sync with build.gradle.kts
-        const val CI_MANAGER_VERSION_CODE_OFFSET = 30000 + 700
-        const val SHORT_SHA_LENGTH = 7
+        // 倾城自建更新源（仅 Gitee，不访问 GitHub）
+        const val REPOSITORY = "z20121226/qingcheng-mask"
+        const val GITEE_RELEASE_API = "https://gitee.com/api/v5/repos/$REPOSITORY/releases/latest"
+        val API_HEADERS = mapOf(
+            "Accept" to "application/json",
+            "User-Agent" to "Qingcheng-Mask-Updater",
+        )
+
         const val UNIVERSAL_ABI = "universal"
     }
 
     private val managerApkPattern = Regex(
         "^ReSukiSU_(.+)_(\\d+)-(arm64-v8a|armeabi-v7a|x86_64|universal)-release\\.apk$"
     )
-    private val commitCountLinkPattern = Regex("""[?&]page=(\d+)>; rel="last"""")
 
-    suspend fun checkStableUpdate(): ManagerUpdateInfo? = withContext(Dispatchers.IO) {
-        val supportedAbis = Build.SUPPORTED_ABIS.toList()
-        val release = requestJson("https://api.github.com/repos/$REPOSITORY/releases/latest")
-            ?: return@withContext null
-        val changelog = release.optString("body")
-        val assets = release.optJSONArray("assets") ?: return@withContext null
-        val candidates = mutableListOf<ManagerApkCandidate>()
+    suspend fun checkStableUpdate(): ManagerUpdateInfo? =
+        fetchLatestRelease(ManagerUpdateChannel.STABLE)
 
-        for (index in 0 until assets.length()) {
-            val asset = assets.optJSONObject(index) ?: continue
-            val parsed = parseApkName(asset.optString("name")) ?: continue
-            val downloadUrl = asset.optString("browser_download_url")
-            if (downloadUrl.isBlank()) continue
+    /**
+     * Gitee 没有 GitHub Actions 的 nightly 构建，Beta 频道与稳定频道共用最新 Release。
+     * 保留该入口是为了不改变上层 [CheckManagerUpdateUseCase] 与 UI 的调用契约。
+     */
+    suspend fun checkBetaUpdate(): ManagerUpdateInfo? =
+        fetchLatestRelease(ManagerUpdateChannel.BETA)
 
-            candidates += ManagerApkCandidate(
-                versionName = parsed.versionName,
-                versionCode = parsed.versionCode,
-                abi = parsed.abi,
-                fileName = parsed.fileName,
-                source = ManagerApkSource.DirectApk(downloadUrl),
-            )
+    private suspend fun fetchLatestRelease(channel: ManagerUpdateChannel): ManagerUpdateInfo? =
+        withContext(Dispatchers.IO) {
+            val supportedAbis = Build.SUPPORTED_ABIS.toList()
+            val release = requestJson(GITEE_RELEASE_API) ?: return@withContext null
+            val changelog = release.optString("body")
+            val assets = release.optJSONArray("assets") ?: return@withContext null
+            val candidates = mutableListOf<ManagerApkCandidate>()
+
+            for (index in 0 until assets.length()) {
+                val asset = assets.optJSONObject(index) ?: continue
+                val parsed = parseApkName(asset.optString("name")) ?: continue
+                val downloadUrl = asset.optString("browser_download_url")
+                if (downloadUrl.isBlank()) continue
+
+                candidates += ManagerApkCandidate(
+                    versionName = parsed.versionName,
+                    versionCode = parsed.versionCode,
+                    abi = parsed.abi,
+                    fileName = parsed.fileName,
+                    source = ManagerApkSource.DirectApk(downloadUrl),
+                )
+            }
+
+            selectCandidate(candidates, supportedAbis)
+                ?.toUpdateInfo(channel, changelog)
         }
-
-        return@withContext selectCandidate(candidates, supportedAbis)
-            ?.toUpdateInfo(ManagerUpdateChannel.STABLE, changelog)
-    }
-
-    suspend fun checkBetaUpdate(): ManagerUpdateInfo? = withContext(Dispatchers.IO) {
-        val supportedAbis = Build.SUPPORTED_ABIS.toList()
-        val currentVersionCode = BuildConfig.VERSION_CODE
-        val workflowRuns = requestJson(
-            "https://api.github.com/repos/$REPOSITORY/actions/workflows/$WORKFLOW_FILE/runs" +
-                    "?branch=$BRANCH&status=success&per_page=1&event=push"
-        )?.optJSONArray("workflow_runs") ?: return@withContext null
-        val run = workflowRuns.optJSONObject(0) ?: return@withContext null
-        val runId = run.optLong("id", -1L)
-        val headSha = run.optString("head_sha")
-        if (runId <= 0L || headSha.isBlank()) return@withContext null
-
-        val commitCount = requestCommitCount(headSha) ?: return@withContext null
-        val versionCode = CI_MANAGER_VERSION_CODE_OFFSET + commitCount
-        if (versionCode <= currentVersionCode) return@withContext null
-
-        val preferredAbi = supportedAbis.firstOrNull() ?: UNIVERSAL_ABI
-        return@withContext ManagerUpdateInfo(
-            channel = ManagerUpdateChannel.BETA,
-            versionCode = versionCode,
-            versionName = headSha.take(SHORT_SHA_LENGTH),
-            abi = preferredAbi,
-            fileName = "ReSukiSU_${headSha.take(SHORT_SHA_LENGTH)}_" +
-                    "$versionCode-$preferredAbi-release.apk",
-            source = ManagerApkSource.NightlyArtifact(
-                url = "https://nightly.link/$REPOSITORY/actions/runs/$runId/$RELEASE_ARTIFACT.zip",
-                preferredAbi = preferredAbi,
-                expectedVersionCode = versionCode,
-            ),
-            changelog = run.optJSONObject("head_commit")?.optString("message").orEmpty(),
-        )
-    }
 
     fun findNightlyApkEntry(
         entries: List<ZipEntryMetadata>,
@@ -113,33 +89,13 @@ class ManagerUpdateRepository(
     private suspend fun requestJson(url: String): JSONObject? = networkRequestRepository
         .fetch(
             url = url,
-            headers = GITHUB_HEADERS,
+            headers = API_HEADERS,
             forceNetwork = true,
             callTimeoutSeconds = UPDATE_CALL_TIMEOUT_SECONDS,
         )
-        .onFailure { Log.w(TAG, "GitHub update request failed", it) }
+        .onFailure { Log.w(TAG, "Gitee update request failed", it) }
         .mapCatching { JSONObject(it) }
         .getOrNull()
-
-    private suspend fun requestCommitCount(commitSha: String): Int? {
-        val url = "https://api.github.com/repos/$REPOSITORY/commits?sha=$commitSha&per_page=1"
-        val response = networkRequestRepository.request(
-            url = url,
-            headers = GITHUB_HEADERS,
-            forceNetwork = true,
-            callTimeoutSeconds = UPDATE_CALL_TIMEOUT_SECONDS,
-        ).getOrElse {
-            Log.w(TAG, "GitHub commit history request failed", it)
-            return null
-        }
-        return parseCommitCount(response.header("Link")) ?: 1
-    }
-
-    internal fun parseCommitCount(linkHeader: String?): Int? =
-        commitCountLinkPattern.find(linkHeader.orEmpty())
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.toIntOrNull()
 
     private fun parseApkName(fileName: String): ParsedApkName? {
         val match = managerApkPattern.matchEntire(fileName) ?: return null

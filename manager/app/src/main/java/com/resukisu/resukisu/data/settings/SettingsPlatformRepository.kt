@@ -10,6 +10,7 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.resukisu.resukisu.Natives
 import com.resukisu.resukisu.data.AppSettingsRepository
+import com.resukisu.resukisu.data.legacy.LegacyKernelCompat
 import com.resukisu.resukisu.data.shell.KsuCliRepository
 import com.resukisu.resukisu.data.theme.ThemeRepository
 import com.resukisu.resukisu.domain.model.AppearanceSetting
@@ -226,7 +227,13 @@ class SettingsPlatformRepository(
                 ksuCliRepository.getFeatureStatus("sulog")
             }.getOrDefault(""),
             selinuxHideStatus = runCatching {
-                ksuCliRepository.getFeatureStatus("selinux_hide")
+                if (LegacyKernelCompat.isLegacyDevice()) {
+                    // 4 系由 KernelPatch 标记文件承载，始终视为可切换；
+                    // 实际开关状态从 KernelFeatureSettings.selinuxHideEnabled 回读。
+                    "supported"
+                } else {
+                    ksuCliRepository.getFeatureStatus("selinux_hide")
+                }
             }.getOrDefault(""),
         )
     }

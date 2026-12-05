@@ -78,6 +78,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.resukisu.resukisu.BuildConfig
 import com.resukisu.resukisu.R
+import com.resukisu.resukisu.data.legacy.LegacyKernelCompat
 import com.resukisu.resukisu.domain.usecase.GenerateBugreportUseCase
 import com.resukisu.resukisu.ui.component.ConfirmResult
 import com.resukisu.resukisu.ui.component.SwipeableSnackbarHost
@@ -480,6 +481,20 @@ fun SettingsPage(bottomPadding: Dp) {
                                     }
                                 )
                             }
+                        }
+                        item(
+                            visible = LegacyKernelCompat.isLegacy(
+                                homeState.systemStatus.kernelVersion
+                            )
+                        ) {
+                            SettingsJumpPageWidget(
+                                icon = Icons.TwoTone.ElectricalServices,
+                                title = stringResource(R.string.legacy_patch_title),
+                                description = stringResource(R.string.legacy_patch_summary),
+                                onClick = {
+                                    navigator.push(Route.LegacyPatch)
+                                }
+                            )
                         }
                         item(visible = homeState.systemStatus.lkmMode == true && !homeState.systemStatus.isLateLoadMode) {
                             UninstallItem {

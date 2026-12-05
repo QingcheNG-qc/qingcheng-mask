@@ -152,4 +152,8 @@ sealed interface Route : NavKey, Parcelable {
         val selectedSlot: String?,
         val skipKsud: Boolean = false,
     ) : Route
+
+    @Parcelize
+    @Serializable
+    data object LegacyPatch : Route
 }

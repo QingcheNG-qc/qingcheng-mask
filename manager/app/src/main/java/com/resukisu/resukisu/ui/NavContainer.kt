@@ -79,6 +79,7 @@ import com.resukisu.resukisu.ui.screen.UmountManagerScreen
 import com.resukisu.resukisu.ui.screen.about.AboutScreen
 import com.resukisu.resukisu.ui.screen.about.OpenSourceLicenseScreen
 import com.resukisu.resukisu.ui.screen.kernelFlash.KernelFlashScreen
+import com.resukisu.resukisu.ui.screen.legacy.LegacyPatchScreen
 import com.resukisu.resukisu.ui.screen.main.MainScreen
 import com.resukisu.resukisu.ui.screen.moduleRepo.ModuleRepoScreen
 import com.resukisu.resukisu.ui.screen.moduleRepo.OnlineModuleDetailScreen
@@ -620,6 +621,17 @@ fun NavContainer(
                     useBlur = useBlur,
                 ) {
                     KernelFlashScreen(key.kernelUri, key.selectedSlot, key.skipKsud)
+                }
+            }
+            entry<Route.LegacyPatch>(swipeDismiss = swipeBackDirection) {
+                ManagerNavEntry(
+                    interceptPredictiveBack = interceptPredictiveBack,
+                    onBack = onBack,
+                    themeConfig = themeConfig,
+                    backgroundRenderState = backgroundRenderState,
+                    useBlur = useBlur,
+                ) {
+                    LegacyPatchScreen()
                 }
             }
         }

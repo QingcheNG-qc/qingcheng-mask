@@ -6,7 +6,10 @@ import android.os.Parcelable
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,6 +57,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -601,10 +605,18 @@ fun ModuleInstallProgressBar(
         FlashingStatus.FAILED -> MaterialTheme.colorScheme.error
     }
 
-    val progress = animateFloatAsState(
-        targetValue = currentIndex.toFloat() / totalCount.toFloat(),
-        label = "InstallProgress"
-    )
+    // 倾城版刷写动画：刷写本质不可分步，使用不确定波动动画而非固定比例进度条。
+    val flashProgressAnim = remember { Animatable(0f) }
+    LaunchedEffect(status) {
+        if (status == FlashingStatus.FLASHING) {
+            while (true) {
+                flashProgressAnim.animateTo(1f, tween(1200, easing = LinearEasing))
+                flashProgressAnim.animateTo(0f, tween(1200, easing = LinearEasing))
+            }
+        } else {
+            flashProgressAnim.animateTo(1f, tween(240))
+        }
+    }
 
     Card(
         modifier = Modifier
@@ -644,7 +656,7 @@ fun ModuleInstallProgressBar(
 
             // 进度条
             LinearWavyProgressIndicator(
-                progress = { progress.value },
+                progress = { flashProgressAnim.value },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp),

@@ -381,12 +381,15 @@ fun initialize() {
     fun handleSelinuxHideChange(checked: Boolean) {
         viewModelScope.launch {
             val status = setSelinuxHideEnabled(checked)
-            mutableState.update { it.copy(isSelinuxHideEnabled = checked) }
             when (status) {
-                0 -> Unit
-                -11 -> mutableEvents.emit(
-                    SettingsUiEvent.Message(R.string.settings_selinux_hide_reboot_required)
-                )
+                0 -> mutableState.update { it.copy(isSelinuxHideEnabled = checked) }
+                -11 -> {
+                    // -EAGAIN：配置已保存，重启后生效，开关保持用户选择。
+                    mutableState.update { it.copy(isSelinuxHideEnabled = checked) }
+                    mutableEvents.emit(
+                        SettingsUiEvent.Message(R.string.settings_selinux_hide_reboot_required)
+                    )
+                }
 
                 else -> mutableEvents.emit(
                     SettingsUiEvent.Message(R.string.settings_selinux_hide_failed, status)
