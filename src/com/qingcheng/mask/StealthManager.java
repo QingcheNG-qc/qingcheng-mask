@@ -151,11 +151,21 @@ final class StealthManager {
         if ((info.lkm || info.lateLoad) && info.ownKernelRoot && !info.hasKnownManager()) {
             return MODE_LKM;
         }
-        // "工作中" needs all three at once: our patched image was flashed into the active slot,
-        // a live kernel Root version probe (ksud for 5/6 系, apd/kpimg for 4 系), and no known
-        // manager app driving this su session. Dropping any one of them lets an external root
-        // masquerade as our own kernel Root.
-        if (kernelInstalled(c) && info.ownKernelRoot && !info.hasKnownManager()) return MODE_WORKING;
+        // "工作中" means our own kernel-level Root is active with no known manager driving the su
+        // session. The kernelInstalled marker is set by in-app flashing; auto-heal it when live
+        // probes prove own kernel Root so a fastboot-flashed image or cleared app data is still
+        // recognized. Do not require the marker alone, and do not claim WORKING when an external
+        // escalation or known manager is present.
+        if (info.ownKernelRoot && !info.hasKnownManager()) {
+            if (!kernelInstalled(c)) setKernelInstalled(c, true);
+            return MODE_WORKING;
+        }
+        // If the local marker says our image was flashed into the active slot but the live probe
+        // didn't classify as ownKernelRoot (e.g. ambiguous path hints), keep WORKING only when
+        // there is no active backend/manager conflict and no external escalation.
+        if (kernelInstalled(c) && !info.hasKnownManager() && !info.hasActiveBackend()) {
+            return MODE_WORKING;
+        }
         // A hidden/renamed manager still drives an active backend; do not mislabel it as LKM just
         // because its package is not in our canonical list.
         if (!info.hasActiveBackend()) return MODE_LKM;

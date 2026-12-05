@@ -2,8 +2,8 @@
 
 ## 产物
 
-- **发布 APK**：`qingcheng-mask-v1.0.25.apk`（versionCode 26；tag `v1.0.25`，Release ID `1391191` / 附件 ID `3918570`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.25`；`14,130,511` 字节，SHA-256 `7f39e7d5c2aac9d8ab6e7184c9a8c1014d4cf5b7c1876cfb31ab8707bed35510`；直链重新下载一致，`releases/latest` = `v1.0.25`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
-- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.25.apk` 与 versionCode 26 存在
+- **当前构建 APK**：`qingcheng-mask-v1.0.26.apk`（versionCode 27；未发布；签名 V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
+- **上一版已发布 APK**：`qingcheng-mask-v1.0.25.apk`（versionCode 26；tag `v1.0.25`，Release ID `1391191` / 附件 ID `3918570`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.25`；`14,130,511` 字节，SHA-256 `7f39e7d5c2aac9d8ab6e7184c9a8c1014d4cf5b7c1876cfb31ab8707bed35510`；`releases/latest` = `v1.0.25`）
 - **上一版发布 APK**：`qingcheng-mask-v1.0.23.apk`（versionCode 24；已推送 Gitee `origin/master`，代码 commit `f5eb3e9`，tag `v1.0.23`，Release ID `1386581` / 附件 ID `3904066`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.23`；直链重新下载 `14,126,415` 字节，SHA-256 `44bb925db1ab980137f6ce176cc71dc949f1dd5e8f1ffc9c78f2b33c161029d0` 与本地一致，当时 `releases/latest` = `v1.0.23`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 上一版发布 APK：`qingcheng-mask-v1.0.22.apk`（versionCode 23；已推送 Gitee `origin/master`，代码 commit `febb8a0`，tag `v1.0.22`，Release ID `1383429` / 附件 ID `3885677`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.22`；直链重新下载 `14,110,031` 字节，SHA-256 `66f760c3f81685ae2f1533d57fe1f766589e0a8b54579e7eedc13afeda9d9bf3` 与本地一致，`releases/latest` = `v1.0.22`；V1 + V2 only、V3/V3.1/V4 false；未向 GitHub 发布）
 - 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:` 值、无全角冒号、无 `\u` 双重转义；精确资产名 `qingcheng-mask-v1.0.22.apk` 存在
@@ -15,8 +15,8 @@
 - 更上一版发布 APK：`qingcheng-mask-v1.0.18.apk`（已推送 Gitee `origin/master`，已创建 Release `v1.0.18`，Release ID `1379961` / 附件 ID `3868603`，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.18`；直链下载校验 `200` / `14,068,857` 字节 / SHA-256 `3f9ec913f10a5a267f9741e4ee771e00b37fc4255df2bc846ee6b14b9f1d8793` 一致；未向 GitHub 发布，仅只读下载官方 Shizuku APK 做过签名摘要核对）
 - 包名：`com.qingcheng.mask`（与旧「倾城一键隐藏」`com.qingcheng.assistant` 可共存）
 - 本地构建门禁：`assets/patch/qc-hide.kpm`（`43288e75…`）、`assets/patch/qc_props.sh`（`67f72af1…`）、`lib/arm64-v8a/libqckpmctl.so`（`41e5800b…`）哈希断言已进 `build.ps1`，并把 native 源码哈希与二进制哈希成对绑定；两份 raw 名单门禁已加；KPM 真机验证仍 0/9
-- 当前发布版本：`1.0.25`（versionCode 26），minSdk 24 / targetSdk 34，SHA-256 `7f39e7d5c2aac9d8ab6e7184c9a8c1014d4cf5b7c1876cfb31ab8707bed35510`，大小 `14,130,511` 字节（详见上方发布 APK 条目）
-- 上一发布版本：`1.0.24`（versionCode 25），minSdk 24 / targetSdk 34，SHA-256 `b958483e9ce03c480c13db89bddf4eefbc128a8b79609f1a4b1a06d50f3dfb32`，大小 `14,130,511` 字节
+- 当前构建版本：`1.0.26`（versionCode 27），minSdk 24 / targetSdk 34，签名 V1 + V2 only；V3/V3.1/V4 false；未发布
+- 上一发布版本：`1.0.25`（versionCode 26），minSdk 24 / targetSdk 34，SHA-256 `7f39e7d5c2aac9d8ab6e7184c9a8c1014d4cf5b7c1876cfb31ab8707bed35510`，大小 `14,130,511` 字节
 - 更早发布版本：`1.0.20`（versionCode 21），minSdk 24 / targetSdk 34，SHA-256 `944b7aefca3644c470bf9a1effc877c1d025862217ddc041485720112a99a815`，大小 `14,077,049` 字节（详见上方发布 APK 条目）
 - 更早版本：`1.0.17`（versionCode 18，已发布），SHA-256 `ba1e6b9203cc1af12b9a28378dd2639b719e3106358b3f58ae09721aab85fef6`，大小 `14,064,761` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.17`，Gitee Release ID `1379663` / 附件 ID `3868177`
 - 更早版本：`1.0.16`（versionCode 17，已发布），SHA-256 `87f22ea1c2cab5a631188f6c81d1497ddd0f5f0e904cd85b14cb9a4f41c4f4f2`，大小 `14,040,185` 字节，发布页 `https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.16`，Gitee Release ID `1379156` / 附件 ID `3866362`
@@ -43,6 +43,29 @@
 - 更早版发布说明 API 原始字节校验：正确 UTF-8、半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义；直链 HEAD `HTTP 200` / `Content-Length: 14031993`；重新下载 APK 的 SHA-256 与本地一致
 - 更早版 commit `7bd10f3` 与 tag `v1.0.12` 已推送到 Gitee，不发布 GitHub；更早版本 Release ID `1378515`（v1.0.11）
 
+## v4.2.0-rc3 倾城二改版（已发布 Gitee）
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v4.2.0-rc3`
+- Release ID `1409111`；`releases/latest` = `v4.2.0-rc3`；未向 GitHub 发布
+- 新底包：ReSukiSU v4.2.0-rc3（Baka-SU tag commit `239e1e8871b8fcd51a6e5b3002e0ba522fdd99fb`）
+- 品牌：应用名「倾城」、包名 `com.qingcheng.mask`、图标换为倾城资源
+- 4 系支持：移植旧 kpimg / kptools 内核注入路线（boot / init_boot），不走 GKI 修补
+- 4 系 SELinux 隐藏智能分流：4 系用 FP 面具隐藏 SL，5/6 系用面具原本隐藏 SL
+- FP 特征修补移除，保留 4 系 SELinux 隐藏能力
+- KPM：修补 boot / init_boot 时嵌入 qc-hide（pre-kernel-init），按 UID 过滤 statx / getdents64 / mountinfo；修补前强制检查 CONFIG_KALLSYMS=y，注入后 `kptools -l` 回读 `name=qc-hide` / `event=pre-kernel-init`
+- 刷入保护：按文件名自动识别 boot / init_boot，绑定分区与 SHA-256，写入前备份、写入后字节比对
+- 当前发布 APK：`ReSukiSU_v4.2.0-rc3_35171-universal-release.apk`（versionCode 35171 / versionName v4.2.0-rc3）
+- 大小：`10,830,606` 字节
+- SHA-256: `6e2f6c35492a2f669e70546e531999bb3484c9160b790f70aab2c002690d2dd0`
+- 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
+- 同 Release 另附 arm64-v8a / armeabi-v7a / x86_64 三个 ABI 包，使用同一证书签名
+- 发布说明校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义；精确资产名存在
+- 直链重新下载 `10,830,606` 字节 / SHA-256 与本地一致
+- KPM 真机仍 0/9；结构回读不代表游戏通过或硬件证明伪造
+
+---
+
 ## 推荐用法：A/B 双槽（最强反检测 = 物理隔离）
 
 - 一个槽刷 stock 镜像、一个槽刷本方案的修补镜像；重检测场景（银行 / 游戏 / 春秋 / Maple / Play Integrity）用 `fastboot set_active` 切到 stock 槽，得到真·未改环境；需要 Root 时切回 patched 槽。`FlashManager` 已提示 `fastboot set_active`，App 内不新增模式开关 / 弹窗。
@@ -51,6 +74,13 @@
 - 切到 stock 槽（无 Root）后 App 落「未安装 / 寄生」是预期行为，自查报告照实显示，不假装「工作中」。
 
 ---
+
+## v1.0.26 变更
+
+1. **修补镜像识别修复**：修复用户反馈“刷入了修补后的镜像，但面具识别不到”。根因：`MODE_WORKING` 依赖 `kernelInstalled` 本地标记，fastboot/外部刷入或应用数据清除会丢标记；`RootManager` 在 ksud/apd 版本探针可用但 su 路径提示歧义时，可能未把 `ownKernelRoot` 归为自有内核 Root。
+2. **检测逻辑**：`RootManager` 对“路径提示歧义但仅一个版本探针成功”信任该探针；`ownKernelRoot` 以 ksud/apd 版本探针为准。`StealthManager` 在 live `ownKernelRoot && !hasKnownManager && !externalBridge && !externalEscalation` 时识别为“工作中”并自愈 `kernelInstalled` 标记；保留外部提权/LKM/寄生优先级与边界。
+3. **版本与产物门禁**：versionCode 26 → 27 / versionName 1.0.25 → 1.0.26；完整重建；签名 V1 + V2 only；V3/V3.1/V4 false；半角 `SHA-256:`；未向 GitHub 发布。
+4. **边界不变**：仅改善 UID 定向环境视图/状态识别一致性，不改变游戏行为；不覆盖腾讯 ACE/FairGuard/NProtect/Maple 运行时完整性、反注入、硬件证明、服务端行为；PC Vanguard/EAC/BattlEye 不适用；KPM 真机仍 0/9；不伪造 TEE/硬件证明。
 
 ## v1.0.25 变更
 

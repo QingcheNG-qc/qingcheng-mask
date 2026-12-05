@@ -3,7 +3,7 @@
 > 面向 ARM64 Android 的内核 Root 管理器与隐藏环境控制台。兼容 Magisk / KernelSU / APatch 模块生态，提供启动镜像修补、Root 直刷、模块管理、环境隐藏与密码伪装能力。
 
 - 包名：`com.qingcheng.mask`
-- 当前发布版本：`1.0.25`（versionCode 26，Ommega 融入云端永久隐藏 + 移除永久 TrickyStore++ + 越狱模式 DF/DFSU/DFRoot 检测修复 + 页面布局硬化）
+- 当前发布版本：`1.0.26`（versionCode 27，修复刷入修补镜像后面具识别不到：自有内核 Root 探针歧义兼容 + WORKING 自动识别/标记自愈）
 - 上一版本：`1.0.23`（versionCode 24，超级用户独立页 + 排除列表 / KSU 风格模块更新 / 悬浮透明底座 / 设置开关即时反馈 / LKM .ko 加载 / 模式文案；已发布）
 - 更早版本：`1.0.22`（versionCode 23，自定义背景图 + raw 名单/KP 版本/SuperKey/KPM 完整性与失败回滚/Root 信号鉴权/HMA 合并/去 awk 修复；已发布）
 - 更早版本：`1.0.21`（versionCode 22，检测/游戏目标域 + qc-hide KPM status 回读 + 门控/门禁修复；已发布）
@@ -139,20 +139,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 大小：`9,087,836` 字节（约 8.67 MiB）
 - 签名：V1 / V2 / V3 全部通过，证书 SHA-256 `fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
 
-已发布产物：`qingcheng-mask-v1.0.25.apk`
+当前构建产物：`qingcheng-mask-v1.0.26.apk`
 
-- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v1.0.25`
-- SHA-256: `7f39e7d5c2aac9d8ab6e7184c9a8c1014d4cf5b7c1876cfb31ab8707bed35510`
-- 大小：`14,130,511` 字节（约 13.48 MiB）
-- versionCode：`26`
+- versionCode：`27`
+- versionName：`1.0.26`
 - 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
-- 已推送 Gitee `origin/master`、tag `v1.0.25`，Release ID `1391191` / 附件 ID `3918570`；未向 GitHub 发布；`releases/latest` = `v1.0.25`
-- 发布说明原始字节校验：正确 UTF-8、只有一个半角 `SHA-256:`、无全角冒号、无 `\u` 双重转义，并包含精确资产名、versionCode 26 与最终哈希
-- 直链重新下载 `14,130,511` 字节 / SHA-256 与本地一致
-- 新增：Ommega 融入云端永久隐藏 `perm_3_ommega.zip` + 一键本地配置；移除永久 TrickyStore++ `perm_3_ts.zip` 及其配置写入
-- 修复：越狱/LKM 模式 DF/DFSU/DFRoot/DirtyFrag 痕迹识别；页 1 未安装卡片 stretch 与布局硬化
-- 真机验证：KPM 仍 0/9；所有“生效”回读仅表示结构状态，不代表游戏通过、远程 TEE 真值或硬件证明伪造
+- 修复：刷入修补后镜像但面具识别不到——自有内核 Root 探针歧义兼容，live `ownKernelRoot` + 无管理器/外部提权时自动识别“工作中”并自愈安装标记
+- 边界不变：仅改善 UID 定向环境视图/状态识别一致性；不改变游戏行为；不覆盖腾讯 ACE/FairGuard/NProtect/Maple 运行时完整性、反注入、硬件证明、服务端行为；PC Vanguard/EAC/BattlEye 不适用；KPM 真机仍 0/9；不伪造 TEE/硬件证明
+
+当前已发布产物（倾城二改版）：`ReSukiSU_v4.2.0-rc3_35171-universal-release.apk`
+
+- 发布页：`https://gitee.com/z20121226/qingcheng-mask/releases/tag/v4.2.0-rc3`
+- Release ID `1409111`；`releases/latest` = `v4.2.0-rc3`；未向 GitHub 发布
+- versionCode：`35171`
+- versionName：`v4.2.0-rc3`
+- 签名：V1 + V2 only；V3 / V3.1 / V4 关闭，签名块 pair 仅 `0x7109871A` / `0x42726577`
+- 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`
+- universal 产物：`ReSukiSU_v4.2.0-rc3_35171-universal-release.apk`，大小 `10,830,606` 字节
+- SHA-256: `6e2f6c35492a2f669e70546e531999bb3484c9160b790f70aab2c002690d2dd0`
+- 同 Release 另附 arm64-v8a / armeabi-v7a / x86_64 三个 ABI 包，使用同一证书签名
+- 新增 4 系（3.x/4.x）面具内 boot / init_boot 修补：嵌入 qc-hide KPM（pre-kernel-init），按 UID 过滤 statx / getdents64 / mountinfo；修补前强制检查 CONFIG_KALLSYMS=y，注入后回读 qc-hide 嵌入项
+- 刷入按文件名自动识别 boot / init_boot，绑定分区与 SHA-256，写入前备份、写入后字节比对
+- 5/6 系保持原有 KernelSU 流程，不启用 4 系修补
+- KPM 真机仍 0/9；结构回读不代表游戏通过或硬件证明伪造
 
 上一版已发布产物：`qingcheng-mask-v1.0.23.apk`
 
@@ -275,6 +285,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 证书 SHA-256：`fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2`（与旧版本一致）
 - `v1.0.9` 未发布：commit/tag 保留但不再创建 Release；原候选不应刷入。
 - 旧本地候选 `qingcheng-mask-v1.0.6-lkm.apk` / `qingcheng-mask-v1.0.6-lkm-k40.apk` / `qingcheng-mask-v1.0.6-hidetargets-verify.apk` / `qingcheng-mask-v1.0.6-detect-targeted-verify.apk` 已作废。
+
+### v1.0.26 变更
+
+1. **修补镜像识别修复**：修复“刷入了修补后的镜像，但面具识别不到”。`RootManager` 在 ksud/apd 版本探针可用但 su 路径提示歧义时仍识别自有内核 Root；`StealthManager` 在 live `ownKernelRoot` 且无已知管理器/外部提权时自动归为“工作中”，并自愈内核安装标记，兼容 fastboot 刷入或应用数据清除后的识别。
+2. **边界不变**：仅改善 UID 定向环境视图/状态识别一致性；不改变游戏行为；不覆盖腾讯 ACE/FairGuard/NProtect/Maple 运行时完整性、反注入、硬件证明、服务端行为；PC Vanguard/EAC/BattlEye 不适用；KPM 真机仍 0/9；不伪造 TEE/硬件证明。
+3. **版本与产物门禁**：versionCode 26 → 27 / versionName 1.0.25 → 1.0.26；完整重建；签名 V1 + V2 only；V3/V3.1/V4 false。
 
 ### v1.0.25 变更
 
