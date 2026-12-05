@@ -19,12 +19,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -62,7 +60,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -70,18 +67,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
@@ -180,34 +173,14 @@ class ThemeConfig(
 }
 
 private val BuiltinspaceFontFamily = FontFamily(
-    Font(
-        com.resukisu.resukisu.R.font.qc_cute,
-        style = FontStyle.Normal,
-        weight = FontWeight.Normal,
-    )
-)
-
-private val QingchengCuteFont = FontFamily(
-    Font(
-        com.resukisu.resukisu.R.font.qc_cute,
-        style = FontStyle.Normal,
-        weight = FontWeight.Normal,
-    ),
-)
-
-private val QingchengSassyFont = FontFamily(
-    Font(
-        com.resukisu.resukisu.R.font.qc_tsundere,
-        style = FontStyle.Normal,
-        weight = FontWeight.Normal,
-    ),
+    Font(com.resukisu.resukisu.R.font.jetbrains_mono)
 )
 
 @Composable
 fun MonospaceFontFamily(): FontFamily {
     val themeConfig = koinInject<ThemeConfig>()
     return if (themeConfig.useBuiltinMonoFont) {
-        QingchengCuteFont
+        BuiltinspaceFontFamily
     } else {
         FontFamily.Monospace
     }
@@ -590,15 +563,8 @@ private fun BackgroundLayer(
             }
             .background(
                 MaterialTheme.colorScheme.surfaceContainer
-            ),
-    ) {
-        Image(
-            painter = painterResource(id = com.resukisu.resukisu.R.drawable.mask_page_bg),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
-    }
+            )
+    )
 
     // 自定义背景
     backgroundUri.value?.let { uri ->
@@ -2025,42 +1991,39 @@ private fun generateTypography(themeConfig: ThemeConfig): androidx.compose.mater
     }
 
     fun TextStyle.applyShadow() = this.copy(shadow = generateShadow(shadow))
-    fun TextStyle.qingchengFont(sassy: Boolean = false): TextStyle =
-        copy(fontFamily = if (sassy) QingchengSassyFont else QingchengCuteFont)
-
     val typography = MaterialTheme.typography
 
     return typography.copy(
-        displayLarge = typography.displayLarge.qingchengFont(true).applyShadow(),
-        displayMedium = typography.displayMedium.qingchengFont(true).applyShadow(),
-        displaySmall = typography.displaySmall.qingchengFont(true).applyShadow(),
-        headlineLarge = typography.headlineLarge.qingchengFont(true).applyShadow(),
-        headlineMedium = typography.headlineMedium.qingchengFont(true).applyShadow(),
-        headlineSmall = typography.headlineSmall.qingchengFont(true).applyShadow(),
-        titleLarge = typography.titleLarge.qingchengFont(true).applyShadow(),
-        titleMedium = typography.titleMedium.qingchengFont(true).applyShadow(),
-        titleSmall = typography.titleSmall.qingchengFont(true).applyShadow(),
-        labelLarge = typography.labelLarge.qingchengFont(true).applyShadow(),
-        labelMedium = typography.labelMedium.qingchengFont(true).applyShadow(),
-        labelSmall = typography.labelSmall.qingchengFont(true).applyShadow(),
-        bodyLarge = typography.bodyLarge.qingchengFont().applyShadow(),
-        bodyMedium = typography.bodyMedium.qingchengFont().applyShadow(),
-        bodySmall = typography.bodySmall.qingchengFont().applyShadow(),
-        displayLargeEmphasized = typography.displayLargeEmphasized.qingchengFont(true).applyShadow(),
-        displayMediumEmphasized = typography.displayMediumEmphasized.qingchengFont(true).applyShadow(),
-        displaySmallEmphasized = typography.displaySmallEmphasized.qingchengFont(true).applyShadow(),
-        headlineLargeEmphasized = typography.headlineLargeEmphasized.qingchengFont(true).applyShadow(),
-        headlineMediumEmphasized = typography.headlineMediumEmphasized.qingchengFont(true).applyShadow(),
-        headlineSmallEmphasized = typography.headlineSmallEmphasized.qingchengFont(true).applyShadow(),
-        titleLargeEmphasized = typography.titleLargeEmphasized.qingchengFont(true).applyShadow(),
-        titleMediumEmphasized = typography.titleMediumEmphasized.qingchengFont(true).applyShadow(),
-        titleSmallEmphasized = typography.titleSmallEmphasized.qingchengFont(true).applyShadow(),
-        bodyLargeEmphasized = typography.bodyLargeEmphasized.qingchengFont().applyShadow(),
-        bodyMediumEmphasized = typography.bodyMediumEmphasized.qingchengFont().applyShadow(),
-        bodySmallEmphasized = typography.bodySmallEmphasized.qingchengFont().applyShadow(),
-        labelLargeEmphasized = typography.labelLargeEmphasized.qingchengFont(true).applyShadow(),
-        labelMediumEmphasized = typography.labelMediumEmphasized.qingchengFont(true).applyShadow(),
-        labelSmallEmphasized = typography.labelSmallEmphasized.qingchengFont(true).applyShadow(),
+        displayLarge = typography.displayLarge.applyShadow(),
+        displayMedium = typography.displayMedium.applyShadow(),
+        displaySmall = typography.displaySmall.applyShadow(),
+        headlineLarge = typography.headlineLarge.applyShadow(),
+        headlineMedium = typography.headlineMedium.applyShadow(),
+        headlineSmall = typography.headlineSmall.applyShadow(),
+        titleLarge = typography.titleLarge.applyShadow(),
+        titleMedium = typography.titleMedium.applyShadow(),
+        titleSmall = typography.titleSmall.applyShadow(),
+        bodyLarge = typography.bodyLarge.applyShadow(),
+        bodyMedium = typography.bodyMedium.applyShadow(),
+        bodySmall = typography.bodySmall.applyShadow(),
+        labelLarge = typography.labelLarge.applyShadow(),
+        labelMedium = typography.labelMedium.applyShadow(),
+        labelSmall = typography.labelSmall.applyShadow(),
+        displayLargeEmphasized = typography.displayLargeEmphasized.applyShadow(),
+        displayMediumEmphasized = typography.displayMediumEmphasized.applyShadow(),
+        displaySmallEmphasized = typography.displaySmallEmphasized.applyShadow(),
+        headlineLargeEmphasized = typography.headlineLargeEmphasized.applyShadow(),
+        headlineMediumEmphasized = typography.headlineMediumEmphasized.applyShadow(),
+        headlineSmallEmphasized = typography.headlineSmallEmphasized.applyShadow(),
+        titleLargeEmphasized = typography.titleLargeEmphasized.applyShadow(),
+        titleMediumEmphasized = typography.titleMediumEmphasized.applyShadow(),
+        titleSmallEmphasized = typography.titleSmallEmphasized.applyShadow(),
+        bodyLargeEmphasized = typography.bodyLargeEmphasized.applyShadow(),
+        bodyMediumEmphasized = typography.bodyMediumEmphasized.applyShadow(),
+        bodySmallEmphasized = typography.bodySmallEmphasized.applyShadow(),
+        labelLargeEmphasized = typography.labelLargeEmphasized.applyShadow(),
+        labelMediumEmphasized = typography.labelMediumEmphasized.applyShadow(),
+        labelSmallEmphasized = typography.labelSmallEmphasized.applyShadow(),
     )
 }
 
