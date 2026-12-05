@@ -265,15 +265,20 @@ fun LegacyPatchScreen() {
                                         output = null
                                         log = context.getString(R.string.legacy_patch_patching)
                                         scope.launch {
-                                            val result = repository.patch(
-                                                uri = uri,
-                                                displayName = selectedName.ifEmpty { "boot.img" },
-                                                partition = partition,
-                                                superkey = superkey,
-                                            )
-                                            log = result.log
-                                            output = result.output
-                                            busy = false
+                                            try {
+                                                val result = repository.patch(
+                                                    uri = uri,
+                                                    displayName = selectedName.ifEmpty { "boot.img" },
+                                                    partition = partition,
+                                                    superkey = superkey,
+                                                )
+                                                log = result.log
+                                                output = result.output
+                                            } catch (t: Throwable) {
+                                                log = t.message ?: t.javaClass.simpleName
+                                            } finally {
+                                                busy = false
+                                            }
                                         }
                                     },
                                     enabled = !busy && supported && selectedUri != null && superkeyValid,

@@ -326,7 +326,7 @@ class LegacyPatchRepository(
             append("         /dev/block/platform/*/by-name/\${PART}\${SLOT}; do\n")
             append("  if [ -b \"\$d\" ]; then DEV=\"\$d\"; break; fi\n")
             append("done\n")
-            append("if [ -z \"\$DEV\" ]; then echo '未找到目标设备 '\"\${PART}\${SLOT}\"'，请确认分区名/槽位正确'; exit 1; fi\n")
+            append("if [ -z \"\$DEV\" ]; then echo '未找到目标设备 '\"\\\"'，请确认分区名/槽位正确'; exit 1; fi\n")
             append("echo \"目标设备：\$DEV\"\n")
             append("DEVSIZE=\$(blockdev --getsize64 \"\$DEV\" 2>/dev/null)\n")
             append("IMGSIZE=\$(wc -c < \"\$IMG\" 2>/dev/null)\n")
