@@ -10,6 +10,7 @@ import com.resukisu.resukisu.domain.model.PlatformSetting
 import com.resukisu.resukisu.domain.model.SettingsPlatformSnapshot
 import com.resukisu.resukisu.domain.model.coerceCompatibleWith
 import com.resukisu.resukisu.domain.usecase.ConfigureSuLogUseCase
+import com.resukisu.resukisu.domain.usecase.CheckManagerUpdateUseCase
 import com.resukisu.resukisu.domain.usecase.GetKernelFeatureSettingsUseCase
 import com.resukisu.resukisu.domain.usecase.GetPlatformFeatureStatusUseCase
 import com.resukisu.resukisu.domain.usecase.LoadSettingsPlatformUseCase
@@ -19,6 +20,8 @@ import com.resukisu.resukisu.domain.usecase.SetSelinuxHideEnabledUseCase
 import com.resukisu.resukisu.domain.usecase.SetSuEnabledUseCase
 import com.resukisu.resukisu.domain.usecase.UpdateAppearanceUseCase
 import com.resukisu.resukisu.domain.usecase.UpdatePlatformSettingUseCase
+import com.resukisu.resukisu.domain.model.ManagerUpdateChannel
+import com.resukisu.resukisu.data.system.HomeStateRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -73,7 +76,6 @@ data class SettingsUiState(
     val showLanguageDialog: Boolean = false,
     val currentAppLocale: Locale? = null,
     val showThemeColorDialog: Boolean = false,
-    val useAltIcon: Boolean = false,
     val cardAlpha: Float = 1f,
     val backgroundDim: Float = 0f,
     val isCustomBackgroundEnabled: Boolean = false,
@@ -126,9 +128,9 @@ sealed interface SettingsUiAction {
     data object RestartActivity : SettingsUiAction
     data object ApplyDpi : SettingsUiAction
     data class SetTempDpi(val dpi: Int) : SettingsUiAction
-    data class SetAlternateIcon(val enabled: Boolean) : SettingsUiAction
     data class SetManagerUpdateCheck(val enabled: Boolean) : SettingsUiAction
     data class SetBetaUpdateCheck(val enabled: Boolean) : SettingsUiAction
+    data object CheckManagerUpdateNow : SettingsUiAction
     data class SetModuleUpdateCheck(val enabled: Boolean) : SettingsUiAction
     data class SetSuCompatMode(val index: Int) : SettingsUiAction
     data class SetKernelUmount(val enabled: Boolean) : SettingsUiAction
@@ -143,6 +145,7 @@ sealed interface SettingsUiAction {
 sealed interface SettingsUiEvent {
     data class Error(val message: String) : SettingsUiEvent
     data class Message(val stringResource: Int, val formatArg: Int? = null) : SettingsUiEvent
+    data class MessageWithArg(val stringResource: Int, val arg: String) : SettingsUiEvent
     data object RestartActivity : SettingsUiEvent
 }
 
@@ -157,6 +160,8 @@ class SettingsViewModel(
     private val setSuLogEnabled: ConfigureSuLogUseCase,
     private val setSelinuxHideEnabled: SetSelinuxHideEnabledUseCase,
     private val setDefaultUmountModules: SetDefaultUmountModulesUseCase,
+    private val checkManagerUpdate: CheckManagerUpdateUseCase,
+    private val homeStateRepository: HomeStateRepository,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = mutableState.asStateFlow()
@@ -307,18 +312,6 @@ fun initialize() {
 
     fun saveCardConfig() = updateAppearanceAsync(AppearanceSetting.SaveCardConfig)
 
-    fun handleIconChange(enabled: Boolean) {
-        mutableState.update { it.copy(useAltIcon = enabled) }
-        viewModelScope.launch {
-            updatePlatform(PlatformSetting.AlternateIcon(enabled))
-                .onSuccess {
-                    applySnapshot(it, resetTempDpi = false)
-                    mutableEvents.tryEmit(SettingsUiEvent.Message(R.string.icon_switched))
-                }
-                .onFailure(::emitError)
-        }
-    }
-
     fun handleCheckManagerUpdateChange(enabled: Boolean) {
         mutableState.update {
             it.copy(
@@ -334,6 +327,24 @@ fun initialize() {
         updatePlatformAsync(PlatformSetting.BetaUpdateCheck(enabled))
     }
 
+    fun handleCheckManagerUpdateNow() {
+        viewModelScope.launch {
+            mutableEvents.tryEmit(SettingsUiEvent.Message(R.string.settings_check_manager_update_checking))
+            val result = runCatching { checkManagerUpdate(ManagerUpdateChannel.STABLE) }
+            val update = result.getOrNull()
+            when {
+                result.isFailure -> mutableEvents.tryEmit(SettingsUiEvent.Message(R.string.settings_check_manager_update_failed))
+                update != null -> {
+                    homeStateRepository.update { it.copy(stableManagerUpdate = update) }
+                    mutableEvents.tryEmit(SettingsUiEvent.MessageWithArg(R.string.settings_check_manager_update_available, update.versionName))
+                }
+                else -> {
+                    homeStateRepository.update { it.copy(stableManagerUpdate = null) }
+                    mutableEvents.tryEmit(SettingsUiEvent.Message(R.string.settings_check_manager_update_latest))
+                }
+            }
+        }
+    }
     fun handleCheckModuleUpdateChange(enabled: Boolean) {
         mutableState.update { it.copy(checkModuleUpdate = enabled) }
         updatePlatformAsync(PlatformSetting.ModuleUpdateCheck(enabled))
@@ -440,9 +451,9 @@ fun dispatch(action: SettingsUiAction) {
             SettingsUiAction.RestartActivity -> restartActivityForLanguage()
             SettingsUiAction.ApplyDpi -> handleDpiApply()
             is SettingsUiAction.SetTempDpi -> updateTempDpi(action.dpi)
-            is SettingsUiAction.SetAlternateIcon -> handleIconChange(action.enabled)
             is SettingsUiAction.SetManagerUpdateCheck -> handleCheckManagerUpdateChange(action.enabled)
             is SettingsUiAction.SetBetaUpdateCheck -> handleCheckBetaUpdateChange(action.enabled)
+            SettingsUiAction.CheckManagerUpdateNow -> handleCheckManagerUpdateNow()
             is SettingsUiAction.SetModuleUpdateCheck -> handleCheckModuleUpdateChange(action.enabled)
             is SettingsUiAction.SetSuCompatMode -> handleSuCompatModeChange(action.index)
             is SettingsUiAction.SetKernelUmount -> handleKernelUmountChange(action.enabled)
@@ -492,7 +503,6 @@ fun dispatch(action: SettingsUiAction) {
                 dynamicColorSpec = snapshot.dynamicColorSpec,
                 dynamicPaletteStyle = snapshot.dynamicPaletteStyle,
                 currentAppLocale = snapshot.currentLocaleTag?.let(Locale::forLanguageTag),
-                useAltIcon = snapshot.useAltIcon,
                 cardAlpha = snapshot.cardAlpha,
                 backgroundDim = snapshot.backgroundDim,
                 isCustomBackgroundEnabled = snapshot.customBackgroundEnabled,

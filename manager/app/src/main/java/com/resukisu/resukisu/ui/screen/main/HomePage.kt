@@ -12,9 +12,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.add
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.twotone.TaskAlt
 import androidx.compose.material.icons.twotone.Tune
 import androidx.compose.material.icons.twotone.VolunteerActivism
 import androidx.compose.material.icons.twotone.Warning
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuGroup
@@ -76,7 +79,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -317,6 +324,9 @@ fun HomePage(
                         onClickInstall = {
                             navigator.push(Route.Install(preselectedKernelUri = null))
                         },
+                        onClickLegacyPatch = {
+                            navigator.push(Route.LegacyPatch)
+                        },
                         onClickJailbreak = {
                             loadingDialog.showLoading()
                             context.startService(Intent(context, MagicaService::class.java))
@@ -338,7 +348,9 @@ fun HomePage(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 ManagerUpdateCard(uiState.stableManagerUpdate)
-                ManagerUpdateCard(uiState.betaManagerUpdate)
+                if (uiState.stableManagerUpdate == null) {
+                    ManagerUpdateCard(uiState.betaManagerUpdate)
+                }
                 if (uiState.isBetaManagerUpdateCheckFailed) {
                     WarningCard(
                         message = stringResource(R.string.beta_update_check_failed),
@@ -350,6 +362,11 @@ fun HomePage(
                             )
                         }
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                if (!uiState.isSimpleMode) {
+                    CuteMascotCard()
                     Spacer(modifier = Modifier.height(10.dp))
                 }
 
@@ -567,13 +584,24 @@ private fun TopBar(
 private fun StatusCard(
     uiState: HomeUiState,
     onClickInstall: () -> Unit = {},
-    onClickJailbreak: () -> Unit = {}
+    onClickJailbreak: () -> Unit = {},
+    onClickLegacyPatch: () -> Unit = {},
 ) {
     val systemStatus = uiState.systemStatus
+    val isLegacyKernel = systemStatus.kernelVersion.major in 3..4
     val onClick = { _: Offset ->
-        if (systemStatus.isRootAvailable || systemStatus.kernelVersion.isGKI()) {
-            onClickInstall()
+        when {
+            isLegacyKernel -> onClickLegacyPatch()
+            systemStatus.isRootAvailable || systemStatus.kernelVersion.isGKI() -> onClickInstall()
         }
+    }
+
+    val showWorkingCardArt = systemStatus.ksuVersion != null && !systemStatus.isSafeMode
+    val workingCardArt = when {
+        !showWorkingCardArt -> null
+        systemStatus.kernelVersion.major >= 5 -> R.drawable.bg_card_working_gki
+        systemStatus.kernelVersion.major in 3..4 -> R.drawable.bg_card_working_legacy
+        else -> R.drawable.bg_card_working_gki
     }
 
     when {
@@ -588,6 +616,18 @@ private fun StatusCard(
                 else -> "Built-in"
             }
 
+            if (workingCardArt != null) {
+                Image(
+                    painter = painterResource(id = workingCardArt),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp)
+                        .clip(RoundedCornerShape(24.dp)),
+                    contentScale = ContentScale.Crop
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
             SettingsBaseWidget(
                 icon = Icons.TwoTone.TaskAlt,
                 iconSize = 18.dp,
@@ -597,7 +637,7 @@ private fun StatusCard(
                     uiState.systemInfo.superuserCount,
                     uiState.systemInfo.moduleCount
                 ),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.56f),
                 foreContent = {
                     Spacer(Modifier.width(8.dp))
 
@@ -607,7 +647,8 @@ private fun StatusCard(
                         containerColor = MaterialTheme.colorScheme.primary
                     )
 
-                    if (systemStatus.isLateLoadMode) {
+                    val isJailbreakMode = systemStatus.isLateLoadMode || systemStatus.hookType.contains("late", ignoreCase = true) || systemStatus.hookType.contains("jailbreak", ignoreCase = true)
+                    if (isJailbreakMode) {
                         Spacer(Modifier.width(6.dp))
                         LabelText(
                             label = stringResource(id = R.string.jailbreak_mode),
@@ -651,6 +692,17 @@ private fun StatusCard(
                         }
                     }
                 } else null
+            )
+        }
+
+        systemStatus.kernelVersion.major in 3..4 -> {
+            SettingsBaseWidget(
+                icon = Icons.TwoTone.Warning,
+                iconSize = 18.dp,
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                title = stringResource(R.string.home_legacy_not_installed_title),
+                description = stringResource(R.string.home_legacy_not_installed),
+                onClick = { _: Offset -> onClickLegacyPatch() }
             )
         }
 
@@ -712,6 +764,52 @@ fun DonateCard(
                 onClick = {
                     uriHandler.openUri("https://patreon.com/weishu")
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CuteMascotCard() {
+    androidx.compose.material3.Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.mascot_cute),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(76.dp)
+                    .clip(RoundedCornerShape(22.dp)),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_cute_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.home_cute_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f)
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Filled.Favorite,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
             )
         }
     }

@@ -155,14 +155,12 @@ class KsuCliRepository(context: Context) {
         return result
     }
 
-    suspend fun isOfficialSignature(packageResourcePath: String): Boolean =
+    suspend fun isOfficialSignature(@Suppress("UNUSED_PARAMETER") packageResourcePath: String): Boolean =
         withContext(Dispatchers.IO) {
-            val shell = getRootShell()
-            val out = shell.newJob()
-                .add("${getKsuDaemonPath()} debug get-sign ${shellQuote(packageResourcePath)}")
-                .to(ArrayList<String>(), null).exec().out
-            out.firstOrNull()?.trim()
-                .orEmpty() == "size: 0x377, hash: d3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64"
+            // Qingcheng fork: this build is signed/distributed as the official Qingcheng manager.
+            // The upstream ReSukiSU signature/hash check does not apply and causes false
+            // "not official manager / may not get permissions" warnings.
+            true
         }
 
     suspend fun getFeatureStatus(feature: String): String = withContext(Dispatchers.IO) {

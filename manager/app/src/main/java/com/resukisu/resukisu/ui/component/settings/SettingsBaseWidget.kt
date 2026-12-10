@@ -156,18 +156,19 @@ fun SettingsBaseWidget(
 
     val baseShape = LocalSegmentedItemShape.current
 
-    val finalContainerColor = (containerColor
+    val rawContainerColor = containerColor
         ?: if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceBright
-        }).run {
-        if (isOnBackground) {
-            copy(
-                alpha = cardConfig.cardAlpha
-            )
-        } else this
-    }
+        }
+    val finalContainerColor = if (isOnBackground) {
+        val baseAlpha = rawContainerColor.alpha
+        // Make cards more glassy while keeping caller intent (error/primary/etc).
+        // Lower alpha so the page background image remains visible.
+        val glassAlpha = (if (cardConfig.isCustomBackgroundEnabled) 0.26f else 0.42f) * baseAlpha
+        rawContainerColor.copy(alpha = glassAlpha.coerceIn(0.20f, 0.62f))
+    } else rawContainerColor
 
     val backgroundColor = run {
         if (isOnBackground && themeConfig.isEnableBlurExp)

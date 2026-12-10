@@ -22,14 +22,9 @@ class CardConfig(
     private var _cardAlpha by mutableFloatStateOf(1f)
 
     var cardAlpha: Float
-        get() = run {
-            if (isCustomBackgroundEnabled)
-                _cardAlpha
-            else
-                1f
-        }
+        get() = _cardAlpha.coerceIn(0.20f, 1f)
         set(value) {
-            _cardAlpha = value.coerceIn(0f, 1f)
+            _cardAlpha = value.coerceIn(0.20f, 1f)
         }
 
     // 卡片阴影
@@ -73,7 +68,7 @@ class CardConfig(
         isCustomBackgroundEnabled = enabled
         if (enabled) {
             if (!isCustomAlphaSet) {
-                updateAlpha(0.55f, isCustom = false)
+                updateAlpha(0.36f, isCustom = false)
             }
             updateShadow(false)
         }
@@ -85,7 +80,7 @@ class CardConfig(
     }
 
     fun reset() {
-        cardAlpha = 1f
+        cardAlpha = 0.56f
         cardElevation = 0.dp
         isShadowEnabled = true
         isCustomBackgroundEnabled = false
@@ -97,12 +92,10 @@ class CardConfig(
     fun setThemeDefaults(isDarkMode: Boolean) {
         if (!isCustomAlphaSet) {
             updateAlpha(
-                if (isCustomBackgroundEnabled) {
-                    0.55f
-                } else if (isDarkMode) {
-                    0.88f
-                } else {
-                    1f
+                when {
+                    isCustomBackgroundEnabled -> 0.36f
+                    isDarkMode -> 0.48f
+                    else -> 0.56f
                 },
                 isCustom = false,
             )

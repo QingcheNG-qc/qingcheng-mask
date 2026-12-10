@@ -187,15 +187,31 @@ class LegacyPatchRepository(
                 )
             }
 
-            log.append("$ kptools -i kernel -f（检查 CONFIG_KALLSYMS）\n")
+            log.append("$ kptools -i kernel -f (check CONFIG_KALLSYMS / IKCONFIG)\n")
             result = exec("cd $w && $kp -i kernel -f")
             log.append(result.output).append('\n')
-            if (!result.output.contains("CONFIG_KALLSYMS=y")) {
-                return@withContext LegacyPatchResult(
-                    false,
-                    log.append("内核未启用 CONFIG_KALLSYMS=y，KernelPatch 注入后无法启动，已终止\n")
-                        .toString(),
-                )
+            val kconfigOut = result.output
+            val hasKallsyms = kconfigOut.contains("CONFIG_KALLSYMS=y")
+            val kallsymsDisabled = kconfigOut.contains("# CONFIG_KALLSYMS is not set")
+            val ikconfigMissing = kconfigOut.contains("IKCONFIG blob not found", ignoreCase = true) ||
+                kconfigOut.contains("kconfig unavailable", ignoreCase = true)
+            when {
+                hasKallsyms -> {
+                    log.append("[KALLSYMS] CONFIG_KALLSYMS=y detected\n")
+                }
+                kallsymsDisabled -> {
+                    return@withContext LegacyPatchResult(
+                        false,
+                        log.append("内核明确禁用了 CONFIG_KALLSYMS，KernelPatch 注入后无法启动，已终止\n")
+                            .toString(),
+                    )
+                }
+                ikconfigMissing || !result.ok -> {
+                    log.append("[KALLSYMS] IKCONFIG/kconfig not available, skip precheck and continue to kptools patch (patch will fail if kallsyms is truly missing)\n")
+                }
+                else -> {
+                    log.append("[KALLSYMS] CONFIG_KALLSYMS=y not confirmed from kconfig output, continue to kptools patch (patch will fail if kallsyms is truly missing)\n")
+                }
             }
 
             kernelOri.delete()

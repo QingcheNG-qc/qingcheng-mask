@@ -38,13 +38,16 @@ class ThemeRepository(
                 settings.putInt("theme_seed_color", migratedSeedColor)
                 return migratedSeedColor
             }
-            return defaultSeedColor()
+            val seed = defaultSeedColor()
+            settings.putInt("theme_seed_color", seed)
+            return seed
         }
 
         return settings.getInt("theme_seed_color", defaultSeedColor())
     }
 
-    fun defaultSeedColor(): Int = monetCompatColorSource.seedColor()
+    // Cute default for Qingcheng Mask (soft sakura pink). Monet/wallpaper is still used when dynamic color is enabled.
+    fun defaultSeedColor(): Int = 0xFFF06292.toInt()
 
     fun saveDynamicColorState(enabled: Boolean) {
         settings.putBoolean("use_dynamic_color", enabled)

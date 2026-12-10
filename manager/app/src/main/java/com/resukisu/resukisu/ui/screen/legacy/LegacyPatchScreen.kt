@@ -104,7 +104,8 @@ fun LegacyPatchScreen() {
     val topAppBarState = rememberTopAppBarState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
 
-    val supported = remember { repository.supported() }
+    val legacyCapable = remember { repository.supported() }
+    val supported = legacyCapable
     val kernelRelease = remember { repository.kernelRelease() }
 
     var partition by remember { mutableStateOf("boot") }
@@ -174,7 +175,7 @@ fun LegacyPatchScreen() {
                             Text(stringResource(R.string.legacy_patch_kernel_version, kernelRelease))
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                if (supported) {
+                                if (legacyCapable) {
                                     legacyPatchRouteSupported
                                 } else {
                                     legacyPatchRouteUnsupported
@@ -281,7 +282,7 @@ fun LegacyPatchScreen() {
                                             }
                                         }
                                     },
-                                    enabled = !busy && supported && selectedUri != null && superkeyValid,
+                                    enabled = !busy && legacyCapable && selectedUri != null && superkeyValid,
                                 ) {
                                     Text(if (busy) legacyPatchPatching else legacyPatchStartPatch)
                                 }
@@ -350,10 +351,12 @@ fun LegacyPatchScreen() {
                         onDismissRequest = { showFlashConfirm = false },
                         title = { Text(legacyPatchFlashConfirmTitle) },
                         text = {
+                            val target = output
+                            val slotLabel = if (pendingOtherSlot) legacyPatchFlashOtherSlot else legacyPatchFlashCurrentSlot
                             Text(
                                 stringResource(
                                     R.string.legacy_patch_flash_confirm,
-                                    patched?.partition ?: partition,
+                                    (target?.partition ?: partition) + " (" + slotLabel + ")",
                                 ),
                             )
                         },

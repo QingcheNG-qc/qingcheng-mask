@@ -46,6 +46,7 @@ import androidx.compose.material.icons.twotone.Security
 import androidx.compose.material.icons.twotone.Settings
 import androidx.compose.material.icons.twotone.Share
 import androidx.compose.material.icons.twotone.Update
+import androidx.compose.material.icons.twotone.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -411,6 +412,19 @@ fun SettingsPage(bottomPadding: Dp) {
                                     }
                                 )
                             }
+                        }
+
+                        item {
+                            SettingsBaseWidget(
+                                icon = Icons.TwoTone.Refresh,
+                                title = stringResource(R.string.settings_check_manager_update_now),
+                                description = stringResource(R.string.settings_check_manager_update_now_summary),
+                                onClick = {
+                                    settingsViewModel.dispatch(
+                                        SettingsUiAction.CheckManagerUpdateNow
+                                    )
+                                }
+                            )
                         }
 
                         item {

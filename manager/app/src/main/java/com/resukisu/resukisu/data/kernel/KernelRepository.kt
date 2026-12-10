@@ -20,30 +20,42 @@ class KernelRepository(
 ) {
     suspend fun getStatus(): KernelStatus = withContext(Dispatchers.IO) {
         val kernelVersion = getKernelVersion()
-        val isManager = runCatching { Natives.isManager }.getOrDefault(false)
-        val ksuVersion = if (isManager) Natives.version else null
-        val kernelUapi = if (isManager) Natives.kernelUAPIVersion else null
+        val nativeIsManager = runCatching { Natives.isManager }.getOrDefault(false)
+        val kernelPatchImplementation = runCatching {
+            Natives.getKernelPatchImplementation()
+        }.getOrDefault(KernelPatchImplementation.NONE)
+        val isLegacyDevice = LegacyKernelCompat.isLegacy(kernelVersion)
+        val nativeVersion = runCatching { Natives.version }.getOrDefault(-1)
+        val isRootAvailable = runCatching { ksuCliRepository.rootAvailable() }.getOrDefault(false)
+        // 4.x uses kpimg/kptools (KernelPatch) route. After flashing, native isManager may be false
+        // but KernelPatch/root evidence exists; surface that as "installed" for status/UI.
+        val legacyPatched = isLegacyDevice &&
+            (kernelPatchImplementation != KernelPatchImplementation.NONE || (isRootAvailable && nativeVersion > 0))
+        val ksuVersion = when {
+            nativeIsManager -> nativeVersion.takeIf { it >= 0 }
+            legacyPatched -> nativeVersion.takeIf { it > 0 } ?: 0
+            else -> null
+        }
+        val kernelUapi = if (nativeIsManager) Natives.kernelUAPIVersion else null
         val managerUapi = runCatching { Natives.managerUAPIVersion }.getOrDefault(1)
         val fullVersion = runCatching { Natives.getFullVersion() }.getOrDefault("Unknown")
-        val isRootAvailable = runCatching { ksuCliRepository.rootAvailable() }.getOrDefault(false)
+        val nativeFullFeatured = runCatching { Natives.isFullFeatured() }.getOrDefault(false)
+        val isFullFeatured = isRootAvailable && (nativeFullFeatured || legacyPatched)
         KernelStatus(
-            isManager = isManager,
+            isManager = nativeIsManager,
             ksuVersion = ksuVersion,
             managerUAPIVersion = managerUapi,
             kernelUAPIVersion = kernelUapi,
-            ksuFullVersion = "$fullVersion (${Natives.version}/$kernelUapi)",
+            ksuFullVersion = "$fullVersion (${nativeVersion.coerceAtLeast(0)}/$kernelUapi)",
             lkmMode = ksuVersion?.let { if (kernelVersion.isGKI()) Natives.isLkmMode else null },
             kernelVersion = kernelVersion,
             isRootAvailable = isRootAvailable,
-            isFullFeatured = isRootAvailable && runCatching { Natives.isFullFeatured() }
-                .getOrDefault(false),
+            isFullFeatured = isFullFeatured,
             isSELinuxPermissive = runCatching { isSELinuxPermissive() }.getOrDefault(false),
             isOfficialSignature = runCatching {
                 ksuCliRepository.isOfficialSignature(application.packageResourcePath)
             }.getOrDefault(false),
-            kernelPatchImplementation = runCatching {
-                Natives.getKernelPatchImplementation()
-            }.getOrDefault(KernelPatchImplementation.NONE),
+            kernelPatchImplementation = kernelPatchImplementation,
             hookType = runCatching { Natives.getHookType() }.getOrDefault(""),
             isSafeMode = runCatching { Natives.isSafeMode }.getOrDefault(false),
             isLateLoadMode = runCatching { Natives.isLateLoadMode }.getOrDefault(false),
@@ -92,8 +104,8 @@ class KernelRepository(
 
     suspend fun setSelinuxHideEnabled(enabled: Boolean): Int = withContext(Dispatchers.IO) {
         if (LegacyKernelCompat.isLegacyDevice()) {
-            // 4 系无 ReSukiSU 原生 selinux_hide feature：仅写 KernelPatch 标记文件。
-            // 不触碰 fpHide/fpUmount/fpPathHide/fpSpoof 等 FolkPatch 特征。
+            // 4.x has no native ReSukiSU selinux_hide feature: use KernelPatch marker file only.
+            // Do not touch FolkPatch fpHide/fpUmount/fpPathHide/fpSpoof features.
             return@withContext if (LegacyKernelCompat.setSelinuxHideEnabled(ksuCliRepository, enabled)) {
                 0
             } else {

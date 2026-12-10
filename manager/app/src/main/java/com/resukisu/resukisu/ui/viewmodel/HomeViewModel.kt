@@ -10,6 +10,7 @@ import com.resukisu.resukisu.data.system.HomeStateRepository
 import com.resukisu.resukisu.domain.model.HomeDashboardState
 import com.resukisu.resukisu.domain.model.HomeSystemInfo
 import com.resukisu.resukisu.domain.model.ManagerUpdateChannel
+import com.resukisu.resukisu.domain.model.ManagerUpdateInfo
 import com.resukisu.resukisu.domain.usecase.CheckManagerUpdateUseCase
 import com.resukisu.resukisu.domain.usecase.GetBooleanPreferenceUseCase
 import com.resukisu.resukisu.domain.usecase.GetHomeBasicInfoUseCase
@@ -213,20 +214,23 @@ class HomeViewModel(
             }
             return
         }
-        if (!isNetworkAvailable()) return
+        // Don't hard-block on local connectivity heuristics; the request itself will fail fast.
         if (!force && updateJob?.isActive == true) return
         updateJob?.cancel()
         updateJob = viewModelScope.launch {
-            if (stableEnabled) launch {
-                val update =
-                    runCatching { checkManagerUpdate(ManagerUpdateChannel.STABLE) }.getOrNull()
-                homeStateRepository.update { it.copy(stableManagerUpdate = update) }
+            var stable: ManagerUpdateInfo? = null
+            if (stableEnabled) {
+                stable = runCatching { checkManagerUpdate(ManagerUpdateChannel.STABLE) }.getOrNull()
+                homeStateRepository.update { it.copy(stableManagerUpdate = stable) }
             }
-            if (betaEnabled) launch {
+            if (betaEnabled) {
                 val result = runCatching { checkManagerUpdate(ManagerUpdateChannel.BETA) }
+                val beta = result.getOrNull()
+                // Avoid duplicate cards: stable and beta currently resolve to the same Gitee latest release.
+                val dedupedBeta = if (stable != null && beta != null && stable.versionCode == beta.versionCode) null else beta
                 homeStateRepository.update {
                     it.copy(
-                        betaManagerUpdate = result.getOrNull(),
+                        betaManagerUpdate = dedupedBeta,
                         isBetaManagerUpdateCheckFailed = result.isFailure,
                     )
                 }

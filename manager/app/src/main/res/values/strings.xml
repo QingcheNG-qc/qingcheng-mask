@@ -591,4 +591,15 @@
     <string name="install_upload_lkm_file_summary">Use a custom .ko file instead of the built-in LKM</string>
     <string name="skip_ksud">Do not install ksud</string>
     <string name="skip_ksud_summary">Cancel ksud installation. Do not enable this unless absolutely necessary.</string>
+    <string name="home_legacy_not_installed_title">4.x kernel not installed</string>
+    <string name="home_legacy_not_installed">Detected a 3.x/4.x (non-GKI) kernel. Tap "4.x kernel patch" to patch and flash boot/init_boot, then reboot and check again.</string>
+    <string name="install_gki_not_supported">This is a 4.x/non-GKI device. GKI direct install is not supported here. Use "4.x kernel patch" or flash a patched image manually.</string>
+    <string name="home_cute_title">Qingcheng moment</string>
+    <string name="home_cute_desc">A little mask, a little magic. Keep it cute, keep it stable.</string>
+    <string name="settings_check_manager_update_now">Check for updates now</string>
+    <string name="settings_check_manager_update_now_summary">Tap to check the Gitee release now</string>
+    <string name="settings_check_manager_update_checking">Checking for updates...</string>
+    <string name="settings_check_manager_update_failed">Update check failed. Please try again later.</string>
+    <string name="settings_check_manager_update_available">New version found: %s</string>
+    <string name="settings_check_manager_update_latest">Already on the latest version</string>
 </resources>

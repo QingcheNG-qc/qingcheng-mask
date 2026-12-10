@@ -627,10 +627,10 @@ fun Modifier.blurEffect(
     }
 
     return LocalBlurState.current?.let { backdrop ->
-        // 0.8f like haze, for material design without custom background enable
+        // Keep bars translucent so page background images remain visible.
         val blurTintAlpha = if (cardConfig.isCustomBackgroundEnabled)
             cardConfig.cardAlpha
-        else 0.8f
+        else cardConfig.cardAlpha.coerceAtMost(0.72f)
 
         val blendColor =
             MaterialTheme.colorScheme.surfaceContainer.copy(alpha = blurTintAlpha)
@@ -865,7 +865,7 @@ fun Modifier.renderBackgroundBlur(
     }
 
     val tintColor = (tintColor ?: MaterialTheme.colorScheme.surfaceBright).copy(
-        alpha = cardConfig.cardAlpha
+        alpha = cardConfig.cardAlpha.coerceIn(0.20f, 0.78f)
     )
     val backgroundBlurAnchor = LocalBackgroundBlurAnchor.current
     val stretchOverscrollState = LocalStretchOverscrollCompensationState.current

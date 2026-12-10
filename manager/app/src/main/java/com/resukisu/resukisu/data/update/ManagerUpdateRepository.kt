@@ -32,6 +32,10 @@ class ManagerUpdateRepository(
     private val managerApkPattern = Regex(
         "^ReSukiSU_(.+)_(\\d+)-(arm64-v8a|armeabi-v7a|x86_64|universal)-release\\.apk$"
     )
+    private val legacyApkPattern = Regex(
+        "^qingcheng-mask-v?([0-9]+\\.[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)(?:[-_](arm64-v8a|armeabi-v7a|x86_64|universal))?\\.apk$",
+        RegexOption.IGNORE_CASE,
+    )
 
     suspend fun checkStableUpdate(): ManagerUpdateInfo? =
         fetchLatestRelease(ManagerUpdateChannel.STABLE)
@@ -48,12 +52,14 @@ class ManagerUpdateRepository(
             val supportedAbis = Build.SUPPORTED_ABIS.toList()
             val release = requestJson(GITEE_RELEASE_API) ?: return@withContext null
             val changelog = release.optString("body")
+            val tagName = normalizeVersionName(release.optString("tag_name"))
             val assets = release.optJSONArray("assets") ?: return@withContext null
             val candidates = mutableListOf<ManagerApkCandidate>()
 
             for (index in 0 until assets.length()) {
                 val asset = assets.optJSONObject(index) ?: continue
-                val parsed = parseApkName(asset.optString("name")) ?: continue
+                val name = asset.optString("name")
+                val parsed = parseApkName(name, tagName) ?: continue
                 val downloadUrl = asset.optString("browser_download_url")
                 if (downloadUrl.isBlank()) continue
 
@@ -76,7 +82,7 @@ class ManagerUpdateRepository(
         preferredAbi: String,
     ): ZipEntryMetadata? {
         val candidates = entries.mapNotNull { entry ->
-            val parsed = parseApkName(entry.name.substringAfterLast('/')) ?: return@mapNotNull null
+            val parsed = parseApkName(entry.name.substringAfterLast('/'), null) ?: return@mapNotNull null
             if (parsed.versionCode == expectedVersionCode) entry to parsed else null
         }
 
@@ -97,15 +103,43 @@ class ManagerUpdateRepository(
         .mapCatching { JSONObject(it) }
         .getOrNull()
 
-    private fun parseApkName(fileName: String): ParsedApkName? {
-        val match = managerApkPattern.matchEntire(fileName) ?: return null
-        val versionCode = match.groupValues[2].toIntOrNull() ?: return null
-        return ParsedApkName(
-            versionName = match.groupValues[1],
-            versionCode = versionCode,
-            abi = match.groupValues[3],
-            fileName = fileName,
-        )
+    private fun parseApkName(fileName: String, releaseVersionName: String?): ParsedApkName? {
+        managerApkPattern.matchEntire(fileName)?.let { match ->
+            val versionCode = match.groupValues[2].toIntOrNull() ?: return null
+            return ParsedApkName(
+                versionName = normalizeVersionName(match.groupValues[1]),
+                versionCode = versionCode,
+                abi = match.groupValues[3],
+                fileName = fileName,
+            )
+        }
+
+        legacyApkPattern.matchEntire(fileName)?.let { match ->
+            val versionName = normalizeVersionName(match.groupValues[1])
+            val versionCode = versionCodeFromName(versionName)
+                ?: releaseVersionName?.let(::versionCodeFromName)
+                ?: return null
+            val abi = match.groupValues[2].ifBlank { UNIVERSAL_ABI }
+            return ParsedApkName(
+                versionName = versionName,
+                versionCode = versionCode,
+                abi = abi,
+                fileName = fileName,
+            )
+        }
+
+        // Fallback: any apk asset in latest release, use release tag version.
+        if (fileName.endsWith(".apk", ignoreCase = true) && !releaseVersionName.isNullOrBlank()) {
+            val versionCode = versionCodeFromName(releaseVersionName) ?: return null
+            val abi = detectAbi(fileName)
+            return ParsedApkName(
+                versionName = releaseVersionName,
+                versionCode = versionCode,
+                abi = abi,
+                fileName = fileName,
+            )
+        }
+        return null
     }
 
     private fun selectCandidate(
@@ -119,7 +153,35 @@ class ManagerUpdateRepository(
         supportedAbis.forEach { abi ->
             latestCandidates.firstOrNull { it.abi == abi }?.let { return it }
         }
-        return latestCandidates.firstOrNull { it.abi == "universal" }
+        return latestCandidates.firstOrNull { it.abi == UNIVERSAL_ABI }
+            ?: latestCandidates.firstOrNull()
+    }
+
+    private fun normalizeVersionName(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return trimmed
+        return if (trimmed.startsWith("v", ignoreCase = true)) trimmed else "v$trimmed"
+    }
+
+    private fun versionCodeFromName(versionName: String): Int? {
+        val parts = versionName.removePrefix("v").removePrefix("V").split('.')
+        if (parts.size < 3) return null
+        val major = parts[0].toIntOrNull() ?: return null
+        val minor = parts[1].toIntOrNull() ?: return null
+        val patch = parts[2].toIntOrNull() ?: return null
+        if (major < 0 || minor < 0 || patch < 0) return null
+        return major * 10000 + minor * 100 + patch
+    }
+
+    private fun detectAbi(name: String): String {
+        val lower = name.lowercase()
+        return when {
+            "arm64-v8a" in lower || "arm64" in lower -> "arm64-v8a"
+            "armeabi-v7a" in lower || "armeabi" in lower -> "armeabi-v7a"
+            "x86_64" in lower -> "x86_64"
+            "x86" in lower -> "x86_64"
+            else -> UNIVERSAL_ABI
+        }
     }
 
     private data class ParsedApkName(

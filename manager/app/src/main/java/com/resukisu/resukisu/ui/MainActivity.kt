@@ -100,6 +100,11 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
                         }
 
+                        is SettingsUiEvent.MessageWithArg -> {
+                            val message = getString(event.stringResource, event.arg)
+                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                        }
+
                         SettingsUiEvent.RestartActivity -> recreate()
                     }
                 }

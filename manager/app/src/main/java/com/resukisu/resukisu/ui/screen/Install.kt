@@ -359,8 +359,16 @@ private fun LKMInstallPage(
         }
     }
 
-    val onClickNext = {
-        if (isGKI && lkmSelection == LkmSelection.KmiNone && currentKmi.isBlank()) {
+    val onClickNext: () -> Unit = next@{
+        if (!isGKI) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.install_gki_not_supported),
+                Toast.LENGTH_LONG
+            ).show()
+            return@next
+        }
+        if (lkmSelection == LkmSelection.KmiNone && currentKmi.isBlank()) {
             selectKmiDialog.show()
         } else {
             onLkmInstall()

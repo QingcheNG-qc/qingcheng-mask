@@ -668,32 +668,6 @@ private fun CustomizationSettings(
 ) {
     SegmentedColumn(title = stringResource(R.string.custom_settings)) {
         item {
-            // 图标切换
-            SettingsSwitchWidget(
-                icon = Icons.TwoTone.Android,
-                title = stringResource(R.string.icon_switch_title),
-                description = stringResource(R.string.icon_switch_summary),
-                checked = settingsUiState.useAltIcon,
-                onCheckedChange = { enabled ->
-                    settingsViewModel.dispatch(SettingsUiAction.SetAlternateIcon(enabled))
-                }
-            )
-        }
-
-        item {
-            // 显示更多模块信息
-            SettingsSwitchWidget(
-                icon = Icons.TwoTone.Info,
-                title = stringResource(R.string.show_more_module_info),
-                description = stringResource(R.string.show_more_module_info_summary),
-                checked = moduleUiState.showMoreModuleInfo,
-                onCheckedChange = { enabled ->
-                    moduleViewModel.dispatch(ModuleUiAction.SetShowMoreInfo(enabled))
-                }
-            )
-        }
-        
-        item {
             // 使用内置Mono字体开关
             SettingsSwitchWidget(
                 icon = Icons.TwoTone.FormatSize,
