@@ -1,6 +1,13 @@
 -verbose
 -optimizationpasses 5
 
+# Identity hardening: deterministic custom names instead of a/b/c, and rewrite
+# class-name string constants / resource contents to match what R8 renamed.
+-obfuscationdictionary obfuscation-dictionary.txt
+-classobfuscationdictionary obfuscation-dictionary.txt
+-adaptclassstrings
+-adaptresourcefilecontents **.xml,**.json
+
 -dontwarn org.conscrypt.**
 -dontwarn kotlinx.serialization.**
 

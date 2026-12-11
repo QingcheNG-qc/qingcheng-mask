@@ -45,6 +45,7 @@ import androidx.compose.material.icons.twotone.Dock
 import androidx.compose.material.icons.twotone.Draw
 import androidx.compose.material.icons.twotone.FormatColorFill
 import androidx.compose.material.icons.twotone.FormatSize
+import androidx.compose.material.icons.twotone.Image
 import androidx.compose.material.icons.twotone.Info
 import androidx.compose.material.icons.twotone.LightMode
 import androidx.compose.material.icons.twotone.Opacity
@@ -667,6 +668,17 @@ private fun CustomizationSettings(
     moduleViewModel: ModuleViewModel,
 ) {
     SegmentedColumn(title = stringResource(R.string.custom_settings)) {
+        item {
+            // 切换启动器图标（伪装成 KernelSU 图标）
+            SettingsSwitchWidget(
+                icon = Icons.TwoTone.Image,
+                title = stringResource(R.string.icon_switch_title),
+                description = stringResource(R.string.icon_switch_summary),
+                checked = settingsUiState.useAltIcon,
+                onCheckedChange = { settingsViewModel.dispatch(SettingsUiAction.SetAlternateIcon(it)) }
+            )
+        }
+
         item {
             // 使用内置Mono字体开关
             SettingsSwitchWidget(

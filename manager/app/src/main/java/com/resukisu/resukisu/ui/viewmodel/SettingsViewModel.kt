@@ -92,6 +92,7 @@ data class SettingsUiState(
     val kernelUmountStatus: String = "",
     val isKernelUmountEnabled: Boolean = false,
     val autoJailbreakEnabled: Boolean = false,
+    val useAltIcon: Boolean = false,
     val adbRootStatus: String = "",
     val isAdbRootEnabled: Boolean = false,
     val sulogStatus: String = "",
@@ -135,6 +136,7 @@ sealed interface SettingsUiAction {
     data class SetSuCompatMode(val index: Int) : SettingsUiAction
     data class SetKernelUmount(val enabled: Boolean) : SettingsUiAction
     data class SetAutoJailbreak(val enabled: Boolean) : SettingsUiAction
+    data class SetAlternateIcon(val enabled: Boolean) : SettingsUiAction
     data class SetSelinuxHide(val enabled: Boolean) : SettingsUiAction
     data class SetAdbRoot(val enabled: Boolean) : SettingsUiAction
     data class SetSuLog(val enabled: Boolean) : SettingsUiAction
@@ -378,6 +380,11 @@ fun initialize() {
         updatePlatformAsync(PlatformSetting.AutoJailbreak(enabled))
     }
 
+    fun handleAlternateIconChange(enabled: Boolean) {
+        mutableState.update { it.copy(useAltIcon = enabled) }
+        updatePlatformAsync(PlatformSetting.AlternateIcon(enabled))
+    }
+
     fun handleAdbRootChange(checked: Boolean) {
         mutableState.update { it.copy(isAdbRootEnabled = checked) }
         updatePlatformAsync(PlatformSetting.AdbRoot(checked))
@@ -458,6 +465,7 @@ fun dispatch(action: SettingsUiAction) {
             is SettingsUiAction.SetSuCompatMode -> handleSuCompatModeChange(action.index)
             is SettingsUiAction.SetKernelUmount -> handleKernelUmountChange(action.enabled)
             is SettingsUiAction.SetAutoJailbreak -> handleAutoJailbreakChange(action.enabled)
+            is SettingsUiAction.SetAlternateIcon -> handleAlternateIconChange(action.enabled)
             is SettingsUiAction.SetSelinuxHide -> handleSelinuxHideChange(action.enabled)
             is SettingsUiAction.SetAdbRoot -> handleAdbRootChange(action.enabled)
             is SettingsUiAction.SetSuLog -> handleSuLogChange(action.enabled)
@@ -515,6 +523,7 @@ fun dispatch(action: SettingsUiAction) {
                 checkBetaUpdate = snapshot.checkBetaUpdate,
                 checkModuleUpdate = snapshot.checkModuleUpdate,
                 autoJailbreakEnabled = snapshot.autoJailbreakEnabled,
+                useAltIcon = snapshot.useAltIcon,
                 useBuiltinMonoFont = snapshot.useBuiltinMonoFont,
                 useSoftReboot = snapshot.useSoftReboot,
             )

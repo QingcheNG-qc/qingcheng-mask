@@ -29,7 +29,7 @@ class KsuCliRepository(context: Context) {
     private companion object {
         const val TAG = "KsuCli"
 
-        /** Long flag exposed by the bundled prebuilt libksud.so (singular form). */
+        /** Long flag exposed by the bundled prebuilt ksud binary (singular form). */
         const val BLOCK_MODULES_FLAG_PREBUILT = "--block-module"
     }
 
@@ -43,7 +43,7 @@ class KsuCliRepository(context: Context) {
         return library.absolutePath
     }
 
-    fun getKsuDaemonPath(): String = getNativeLibraryPath("ksud")
+    fun getKsuDaemonPath(): String = getNativeLibraryPath("mzqk")
 
     fun getRootShell(globalMnt: Boolean = false): Shell {
         return createRootShell(globalMnt)
@@ -119,7 +119,7 @@ class KsuCliRepository(context: Context) {
     /**
      * Resolve the boot-patch flag that blocks module loading in the ksud we actually run.
      *
-     * The bundled prebuilt libksud.so exposes `--block-module` (singular, repeatable,
+     * The bundled prebuilt ksud binary exposes `--block-module` (singular, repeatable,
      * "omitting clears it"), while ksud built from this repository's userspace/ksud source
      * exposes `--block-modules` (plural, comma list with a built-in default). Probing
      * `boot-patch --help` once keeps the manager from passing a flag the daemon rejects,
@@ -230,7 +230,7 @@ class KsuCliRepository(context: Context) {
 
     fun install() {
         val start = SystemClock.elapsedRealtime()
-        val libadbroot = getNativeLibraryPath("adbroot")
+        val libadbroot = getNativeLibraryPath("pqjn")
         val result = execKsud("install --libadbroot $libadbroot", true)
         Log.w(TAG, "install result: $result, cost: ${SystemClock.elapsedRealtime() - start}ms")
     }

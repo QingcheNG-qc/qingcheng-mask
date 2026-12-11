@@ -16,6 +16,14 @@ def workspace_root() -> Path:
     return Path(__file__).resolve().parent
 
 
+# Bundled ksud entry name inside the APK. Kept in sync with jniLibs/<abi>/ and the
+# manager's KsuCliRepository.getKsuDaemonPath().
+KSUD_LIB_NAME = "libmzqk.so"
+
+# Other bundled helpers, only used by verify.
+HELPER_LIB_NAMES = ("libwjxn.so", "libfqhd.so")
+
+
 def load_jsonc(path: Path) -> dict:
     raw = path.read_text(encoding="utf-8")
     try:
@@ -221,7 +229,7 @@ def collect_existing_ksud_arches(apk_path: Path) -> List[str]:
     seen = set()
     with ZipFile(apk_path, "r") as zin:
         for name in zin.namelist():
-            if not (name.startswith("lib/") and name.endswith("/libksud.so")):
+            if not (name.startswith("lib/") and name.endswith(f"/{KSUD_LIB_NAME}")):
                 continue
             parts = name.split("/")
             if len(parts) >= 3 and parts[1] and parts[1] not in seen:
@@ -261,8 +269,8 @@ def repack_apk(
                     if len(parts) >= 3 and parts[1] not in arch_filters:
                         continue
 
-                # Drop original libksud.so only for arches that have a replacement binary.
-                if name.startswith("lib/") and name.endswith("/libksud.so"):
+                # Drop original ksud entry only for arches that have a replacement binary.
+                if name.startswith("lib/") and name.endswith(f"/{KSUD_LIB_NAME}"):
                     parts = name.split("/")
                     if len(parts) >= 3 and parts[1] in ksud_bytes_by_arch:
                         continue
@@ -283,7 +291,7 @@ def repack_apk(
                 ksud_bytes = ksud_bytes_by_arch.get(arch)
                 if ksud_bytes is None:
                     continue
-                lib_path = f"lib/{arch}/libksud.so"
+                lib_path = f"lib/{arch}/{KSUD_LIB_NAME}"
                 entry = ZipInfo(filename=lib_path)
                 entry.compress_type = ZIP_DEFLATED
                 zout.writestr(entry, ksud_bytes)
@@ -292,10 +300,10 @@ def repack_apk(
 def assert_required_libs(apk_path: Path, arch_filters: List[str]) -> None:
     with ZipFile(apk_path, "r") as zf:
         names = set(zf.namelist())
-    missing = [arch for arch in arch_filters if f"lib/{arch}/libksud.so" not in names]
+    missing = [arch for arch in arch_filters if f"lib/{arch}/{KSUD_LIB_NAME}" not in names]
     if missing:
         raise RuntimeError(
-            "Missing libksud.so in APK for architecture(s): " + ", ".join(missing)
+            f"Missing {KSUD_LIB_NAME} in APK for architecture(s): " + ", ".join(missing)
         )
 
 
@@ -337,13 +345,13 @@ def do_repack(args: argparse.Namespace) -> int:
         missing_in_apk = [arch for arch in missing_ksud_arches if arch not in existing_ksud_arches]
         if missing_in_apk:
             raise RuntimeError(
-                "ksud binary not found and APK has no existing libksud.so for architecture(s): "
+                f"ksud binary not found and APK has no existing {KSUD_LIB_NAME} for architecture(s): "
                 + ", ".join(missing_in_apk)
             )
         print(
             "[WARN] ksud binary not found for architecture(s): "
             + ", ".join(missing_ksud_arches)
-            + ". Using existing libksud.so from input APK.",
+            + f". Using existing {KSUD_LIB_NAME} from input APK.",
             file=sys.stderr,
         )
 
@@ -446,11 +454,11 @@ def verify_apk(
     """Check that an APK really carries the ksud binaries we think it carries.
 
     Reports, for every expected architecture:
-      - FAIL when lib/<arch>/libksud.so is missing (the v7a/x86_64 leak that used to
+      - FAIL when lib/<arch>/<KSUD_LIB_NAME> is missing (the v7a/x86_64 leak that used to
         slip through because the batch loop kept going after a failure);
       - the sha256 of the embedded binary, compared against target/<triple>/<type>/ksud
         when that local build artifact exists, so a stale prebuilt is visible;
-      - the presence of the other bundled helpers (libkptools.so, libqckpmctl.so).
+      - the presence of the other bundled helpers (HELPER_LIB_NAMES).
 
     Returns True when nothing failed (warnings do not fail the run unless
     strict_hash is set).
@@ -464,7 +472,7 @@ def verify_apk(
             names = set(zf.namelist())
             ksud_arches = collect_existing_ksud_arches(apk_path)
             embedded = {
-                arch: zf.read(f"lib/{arch}/libksud.so") for arch in ksud_arches
+                arch: zf.read(f"lib/{arch}/{KSUD_LIB_NAME}") for arch in ksud_arches
             }
     except Exception as exc:  # noqa: BLE001
         print(f"[FAIL] {apk_path.name}: unreadable APK ({exc})")
@@ -472,7 +480,7 @@ def verify_apk(
 
     expected = normalize_arch_values(expected_arches) if expected_arches else list(ksud_arches)
     if not expected:
-        print(f"[FAIL] {apk_path.name}: no lib/*/libksud.so inside and no arch given")
+        print(f"[FAIL] {apk_path.name}: no lib/*/{KSUD_LIB_NAME} inside and no arch given")
         return False
 
     ok = True
@@ -482,7 +490,7 @@ def verify_apk(
 
     missing = [arch for arch in expected if arch not in ksud_arches]
     for arch in missing:
-        print(f"  [FAIL] lib/{arch}/libksud.so missing from the APK")
+        print(f"  [FAIL] lib/{arch}/{KSUD_LIB_NAME} missing from the APK")
         ok = False
 
     for arch in expected:
@@ -505,7 +513,7 @@ def verify_apk(
         else:
             print(f"  [OK] {arch}: sha256={digest[:16]}... (no local build artifact to compare)")
 
-        for helper in ("libkptools.so", "libqckpmctl.so"):
+        for helper in HELPER_LIB_NAMES:
             entry = f"lib/{arch}/{helper}"
             print(f"    {'present' if entry in names else 'absent '} {entry}")
 
@@ -555,7 +563,7 @@ def build_parser() -> argparse.ArgumentParser:
         dest="strip",
         action="store_true",
         default=None,
-        help="Strip libksud.so before packing (uses NDK llvm-strip)",
+        help=f"Strip {KSUD_LIB_NAME} before packing (uses NDK llvm-strip)",
     )
     strip_group.add_argument(
         "--no-strip",
@@ -569,7 +577,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     verify = subparsers.add_parser(
         "verify",
-        help="Check that APK(s) contain libksud.so for the expected arches (and compare hashes)",
+        help=f"Check that APK(s) contain {KSUD_LIB_NAME} for the expected arches (and compare hashes)",
     )
     verify.add_argument("apk", nargs="+", help="APK file(s) to verify")
     verify.add_argument(

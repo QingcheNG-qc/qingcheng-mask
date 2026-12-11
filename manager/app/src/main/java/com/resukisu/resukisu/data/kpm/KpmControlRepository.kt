@@ -26,7 +26,7 @@ data class KpmUidResolution(
 /**
  * Runtime control for KernelPatch modules (KPM) through the bundled qc-kpmctl helper.
  *
- * `libqckpmctl.so` is a static PIE executable shipped in jniLibs (arm64-v8a only);
+ * `libfqhd.so` is a static PIE executable shipped in jniLibs (arm64-v8a only);
  * the package manager extracts it into nativeLibraryDir, from where it is chmod'ed and
  * executed like any other binary. CLI surface, taken from the binary's own usage string:
  *
@@ -45,7 +45,7 @@ class KpmControlRepository(
     private val ksuCliRepository: KsuCliRepository,
 ) {
     companion object {
-        const val BINARY = "libqckpmctl.so"
+        const val BINARY = "libfqhd.so"
 
         /** Keep in sync with KPM_TARGET_UID_LIMIT in LegacyPatchRepository. */
         const val MAX_UIDS = 8

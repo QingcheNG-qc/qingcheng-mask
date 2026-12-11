@@ -82,6 +82,7 @@ class SettingsPlatformRepository(
             checkBetaUpdate = settings.getBoolean("check_beta_update", true),
             checkModuleUpdate = loadModuleUpdatePreference(),
             autoJailbreakEnabled = settings.getBoolean("auto_jailbreak", false),
+            useAltIcon = settings.getBoolean("use_alt_icon", false),
             useBuiltinMonoFont = themeConfig.useBuiltinMonoFont,
             useSoftReboot = settings.getBoolean("use_soft_reboot", false),
         )
@@ -180,6 +181,10 @@ class SettingsPlatformRepository(
 
             is PlatformSetting.Locale -> settings.putString("app_locale", setting.tag)
             is PlatformSetting.AutoJailbreak -> setAutoJailbreak(setting.enabled)
+            is PlatformSetting.AlternateIcon -> {
+                settings.putBoolean("use_alt_icon", setting.enabled)
+                toggleLauncherIcon(setting.enabled)
+            }
             is PlatformSetting.AdbRoot -> setAdbRoot(setting.enabled)
             is PlatformSetting.SuCompatMode -> settings.putInt("su_compat_mode", setting.value)
             is PlatformSetting.BuiltinMonospaceFont -> {
@@ -290,6 +295,22 @@ class SettingsPlatformRepository(
             PackageManager.DONT_KILL_APP,
         )
         settings.putBoolean("auto_jailbreak", enabled)
+    }
+
+    private fun toggleLauncherIcon(useAlt: Boolean) {
+        val packageName = application.packageName
+        val main = ComponentName(packageName, "com.resukisu.resukisu.ui.MainActivity")
+        val alias = ComponentName(packageName, "com.resukisu.resukisu.ui.MainActivityAlias")
+        application.packageManager.setComponentEnabledSetting(
+            if (useAlt) alias else main,
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+        application.packageManager.setComponentEnabledSetting(
+            if (useAlt) main else alias,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
     }
 
     private fun setAdbRoot(enabled: Boolean) {

@@ -21,6 +21,7 @@ data class SettingsPlatformSnapshot(
     val checkBetaUpdate: Boolean = true,
     val checkModuleUpdate: Boolean = true,
     val autoJailbreakEnabled: Boolean = false,
+    val useAltIcon: Boolean = false,
     val useBuiltinMonoFont: Boolean = false,
     val useSoftReboot: Boolean = false,
 )
@@ -75,6 +76,7 @@ sealed interface PlatformSetting {
     data class ModuleUpdateCheck(val enabled: Boolean) : PlatformSetting
     data class Locale(val tag: String) : PlatformSetting
     data class AutoJailbreak(val enabled: Boolean) : PlatformSetting
+    data class AlternateIcon(val enabled: Boolean) : PlatformSetting
     data class AdbRoot(val enabled: Boolean) : PlatformSetting
     data class SuCompatMode(val value: Int) : PlatformSetting
     data class BuiltinMonospaceFont(val enabled: Boolean) : PlatformSetting

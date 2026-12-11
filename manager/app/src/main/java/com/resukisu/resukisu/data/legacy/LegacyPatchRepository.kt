@@ -533,7 +533,7 @@ class LegacyPatchRepository(
     }
 
     private fun kptoolsFile(): File? {
-        val file = File(application.applicationInfo.nativeLibraryDir, "libkptools.so")
+        val file = File(application.applicationInfo.nativeLibraryDir, "libwjxn.so")
         return if (file.isFile) file else null
     }
 
