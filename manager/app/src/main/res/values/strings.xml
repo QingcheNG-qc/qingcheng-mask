@@ -20,7 +20,7 @@
     <string name="seccomp_status_strict">Strict</string>
     <string name="seccomp_status_filter">Filter</string>
     <string name="seccomp_status_unknown">Unknown</string>
-    <string name="unknown">Shy... can't tell yet</string>
+    <string name="unknown">Shy... cannot tell yet</string>
     <string name="superuser">Superuser</string>
     <string name="sulog">SU log</string>
     <string name="sulog_log_files">Log files</string>
@@ -591,11 +591,11 @@
     <string name="install_upload_lkm_file_summary">Use a custom .ko file instead of the built-in LKM</string>
     <string name="skip_ksud">Do not install ksud</string>
     <string name="skip_ksud_summary">Cancel ksud installation. Do not enable this unless absolutely necessary.</string>
-    <string name="home_legacy_not_installed_title">4.x kernel isn't on me yet~</string>
+    <string name="home_legacy_not_installed_title">4.x kernel is not on me yet~</string>
     <string name="home_legacy_not_installed">I sniffed a 3.x/4.x (non-GKI) kernel. Tap "4.x kernel patch" to patch and flash boot/init_boot, then reboot and come back to me~</string>
-    <string name="install_gki_not_supported">This is a 4.x/non-GKI device. GKI direct install won't fit me here~ Use "4.x kernel patch" to patch boot/init_boot before flashing (do not force it).</string>
+    <string name="install_gki_not_supported">This is a 4.x/non-GKI device. GKI direct install will not fit me here~ Use "4.x kernel patch" to patch boot/init_boot before flashing (do not force it).</string>
     <string name="home_cute_title">Come lift my mask</string>
-    <string name="home_cute_desc">I'm hiding behind this little mask, waiting for you... come closer and I might just let you peek~</string>
+    <string name="home_cute_desc">I am hiding behind this little mask, waiting for you... come closer and I might just let you peek~</string>
     <string name="settings_check_manager_update_now">Check for updates now</string>
     <string name="settings_check_manager_update_now_summary">Tap to check the Gitee release now</string>
     <string name="settings_check_manager_update_checking">Checking for updates...</string>
