@@ -2,11 +2,11 @@
 <resources>
     <string name="home">主页</string>
     <string name="learn_more">了解更多</string>
-    <string name="home_not_installed">未安装</string>
-    <string name="home_click_to_install">点击安装</string>
-    <string name="home_working">工作中</string>
-    <string name="home_unsupported">不支持</string>
-    <string name="home_unsupported_reason">内核上未检测到 KernelSU 驱动程序，内核错误？</string>
+    <string name="home_not_installed">还没贴上呢~快来把人家装好嘛</string>
+    <string name="home_click_to_install">点我一下嘛~人家等你好久了</string>
+    <string name="home_working">已经被你拿下啦~乖乖为你卖力中</string>
+    <string name="home_unsupported">这颗心还配不上人家呢~</string>
+    <string name="home_unsupported_reason">没感受到 KernelSU 的心跳…是不是内核还没对上人家的频率呀？</string>
     <string name="home_kernel">内核版本</string>
     <string name="home_susfs_version">SuSFS 版本</string>
     <string name="home_manager_version">管理器版本</string>
@@ -20,7 +20,7 @@
     <string name="seccomp_status_strict">严格模式</string>
     <string name="seccomp_status_filter">过滤模式</string>
     <string name="seccomp_status_unknown">未知</string>
-    <string name="unknown">未知</string>
+    <string name="unknown">还害羞着呢~没看清</string>
     <string name="superuser">超级用户</string>
     <string name="sulog">超级用户访问日志</string>
     <string name="sulog_log_files">日志文件</string>
@@ -588,11 +588,11 @@
     <string name="enable_adb_summary">强制允许 USB 调试并取消 adb 认证，非必要请勿开启！</string>
     <string name="install_force_backup">备份为原厂镜像</string>
     <string name="install_force_backup_summary">请确保你选择的 boot 镜像是原厂镜像</string>
-    <string name="home_legacy_not_installed_title">4 系内核还没装上</string>
-    <string name="home_legacy_not_installed">检测到 3.x/4.x 内核（非 GKI）。点这里走“4 系内核修补”给 boot/init_boot 打补丁并刷入，重启后再回来确认。</string>
-    <string name="install_gki_not_supported">这台是 4.x/非 GKI 设备，GKI 直装不支持。请用“4 系内核修补”给 boot/init_boot 打补丁后再刷入（别硬冲，会迷路）。</string>
-    <string name="home_cute_title">倾城小面具时刻</string>
-    <string name="home_cute_desc">戴上小面具，乖乖藏好自己。可爱一点，也要稳稳当当。</string>
+    <string name="home_legacy_not_installed_title">4系内核还没被你装好呢~</string>
+    <string name="home_legacy_not_installed">人家 sniff 到 3.x/4.x 内核（非 GKI）啦。点下面“4 系内核修补”，帮人家把 boot/init_boot 轻轻补好再刷进去，重启后再来找人家确认嘛~</string>
+    <string name="install_gki_not_supported">这台是 4.x/非 GKI 小可爱，GKI 直装人家吃不下啦~请走“4 系内核修补”给 boot/init_boot 打好补丁再刷入（别硬冲，会刷坏/迷路的）。</string>
+    <string name="home_cute_title">来掀人家的面具嘛~</string>
+    <string name="home_cute_desc">人家躲在小面具后面等你好久了…再靠近一点点，人家就悄悄让你看哦~</string>
     <string name="settings_check_manager_update_now">立即检查更新</string>
     <string name="settings_check_manager_update_now_summary">点一下马上去 Gitee 看看有没有新版本</string>
     <string name="settings_check_manager_update_checking">正在检查更新...</string>
