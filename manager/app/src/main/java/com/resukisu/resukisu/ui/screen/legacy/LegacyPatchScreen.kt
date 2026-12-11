@@ -48,6 +48,7 @@ import com.resukisu.resukisu.data.legacy.LegacyPatchedImage
 import com.resukisu.resukisu.ui.component.settings.AppBackButton
 import com.resukisu.resukisu.ui.component.settings.SegmentedColumn
 import com.resukisu.resukisu.ui.navigation.LocalNavigator
+import com.resukisu.resukisu.ui.navigation.Route
 import com.resukisu.resukisu.ui.theme.blurEffect
 import com.resukisu.resukisu.ui.theme.blurSource
 import com.resukisu.resukisu.ui.util.adaptiveScaffoldWindowInsets
@@ -286,6 +287,26 @@ fun LegacyPatchScreen() {
                                 ) {
                                     Text(if (busy) legacyPatchPatching else legacyPatchStartPatch)
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SegmentedColumn(title = stringResource(R.string.legacy_patch_kpm_section)) {
+                    item {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = stringResource(R.string.legacy_patch_kpm_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                onClick = { navigator.push(Route.KpmControl) },
+                                enabled = !busy,
+                            ) {
+                                Text(stringResource(R.string.legacy_patch_open_kpm))
                             }
                         }
                     }

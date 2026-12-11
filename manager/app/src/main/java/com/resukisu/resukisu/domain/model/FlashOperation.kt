@@ -9,6 +9,8 @@ sealed interface FlashOperation {
         val allowShell: Boolean = false,
         val enableAdb: Boolean = false,
         val forceBackup: Boolean = false,
+        /** Comma-separated module names to block at boot; null leaves the ksud default alone. */
+        val blockModules: String? = null,
     ) : FlashOperation
 
     data class Module(val uri: String) : FlashOperation

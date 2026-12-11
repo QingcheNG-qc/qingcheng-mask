@@ -10,4 +10,6 @@ data class InstallEnvironment(
     val activeSlotSuffix: String = "",
     val inactiveSlotSuffix: String = "",
     val supportedKmis: List<String> = emptyList(),
+    /** True when the running ksud accepts a block-modules option for boot-patch. */
+    val blockModulesSupported: Boolean = false,
 )

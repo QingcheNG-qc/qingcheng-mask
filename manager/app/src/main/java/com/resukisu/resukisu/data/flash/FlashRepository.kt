@@ -103,6 +103,9 @@ class FlashRepository(
                     supportedKmis = runCatching { ksuCliRepository.getSupportedKmis() }.getOrDefault(
                         emptyList()
                     ),
+                    blockModulesSupported = runCatching {
+                        ksuCliRepository.detectBlockModulesFlag() != null
+                    }.getOrDefault(false),
                 )
             }.also { mutableInstallEnvironment.value = it }
         }
@@ -127,6 +130,7 @@ class FlashRepository(
                         operation.allowShell,
                         operation.enableAdb,
                         operation.forceBackup,
+                        operation.blockModules,
                         onFinish,
                         onStdout,
                         onStderr,

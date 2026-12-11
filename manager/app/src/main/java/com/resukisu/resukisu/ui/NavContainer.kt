@@ -79,6 +79,7 @@ import com.resukisu.resukisu.ui.screen.UmountManagerScreen
 import com.resukisu.resukisu.ui.screen.about.AboutScreen
 import com.resukisu.resukisu.ui.screen.about.OpenSourceLicenseScreen
 import com.resukisu.resukisu.ui.screen.kernelFlash.KernelFlashScreen
+import com.resukisu.resukisu.ui.screen.kpm.KpmControlScreen
 import com.resukisu.resukisu.ui.screen.legacy.LegacyPatchScreen
 import com.resukisu.resukisu.ui.screen.main.MainScreen
 import com.resukisu.resukisu.ui.screen.moduleRepo.ModuleRepoScreen
@@ -634,6 +635,17 @@ fun NavContainer(
                     LegacyPatchScreen()
                 }
             }
+            entry<Route.KpmControl>(swipeDismiss = swipeBackDirection) {
+                ManagerNavEntry(
+                    interceptPredictiveBack = interceptPredictiveBack,
+                    onBack = onBack,
+                    themeConfig = themeConfig,
+                    backgroundRenderState = backgroundRenderState,
+                    useBlur = useBlur,
+                ) {
+                    KpmControlScreen()
+                }
+            }
         }
     }
 }
@@ -733,6 +745,7 @@ private fun Route.Flash.toFlashIt(): FlashIt = when (flashType) {
         allowShell = allowShell,
         enableAdb = enableAdb,
         forceBackup = forceBackup,
+        blockModules = blockModules,
     )
 
     Route.Flash.TYPE_MODULE -> FlashIt.FlashModule(uris.firstOrNull().orEmpty())

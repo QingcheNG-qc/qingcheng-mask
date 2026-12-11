@@ -199,8 +199,28 @@ def main():
     
     # Update help description
     parser.description = "Repack manager APK with ksud injection (supports multiple APKs with filename arch detection)"
-    
+
+    # Accept --allow-partial both before and after the subcommand.
+    parser.add_argument(
+        "--allow-partial",
+        dest="allow_partial",
+        action="store_true",
+        help="Exit 0 even when some APKs fail to repack (default: any failure fails the run)",
+    )
+    for action in parser._actions:  # argparse stores subparsers in a _SubParsersAction
+        if isinstance(action, argparse._SubParsersAction):
+            for sub in action.choices.values():
+                sub.add_argument(
+                    "--allow-partial",
+                    dest="allow_partial",
+                    action="store_true",
+                    default=argparse.SUPPRESS,
+                    help=argparse.SUPPRESS,
+                )
+
     args = parser.parse_args()
+    if not hasattr(args, "allow_partial"):
+        args.allow_partial = False
     
     if args.command != "repack":
         return args.func(args)
@@ -226,6 +246,7 @@ def main():
     
     # Process one by one
     success_count = 0
+    failures: List[str] = []
     for i, apk in enumerate(apks, 1):
         print(f"\n{'='*50}")
         print(f"[{i}/{len(apks)}] Processing: {apk.name}")
@@ -237,11 +258,20 @@ def main():
             success_count += 1
         except Exception as e:
             print(f"[ERROR] Failed: {e}", file=sys.stderr)
+            failures.append(apk.name)
             continue
     
     # Summary
     print(f"\n{'='*50}")
     print(f"[SUMMARY] Processed {success_count}/{len(apks)} APKs successfully")
+    if failures:
+        print(f"[SUMMARY] Failed: {', '.join(failures)}", file=sys.stderr)
+        if args.allow_partial:
+            print("[SUMMARY] --allow-partial given, exiting 0 despite failures", file=sys.stderr)
+            return 0
+        # A partial batch used to exit 0 here, which is how an ABI silently went
+        # missing from a release. Fail loudly instead.
+        return 1
     if success_count == 0:
         return 1
     return 0

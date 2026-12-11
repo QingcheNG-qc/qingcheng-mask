@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.twotone.AutoFixHigh
 import androidx.compose.material.icons.twotone.ExpandMore
@@ -59,6 +62,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -73,6 +77,7 @@ import com.resukisu.resukisu.ui.component.settings.SegmentedColumn
 import com.resukisu.resukisu.ui.component.settings.SettingsBaseWidget
 import com.resukisu.resukisu.ui.component.settings.SettingsChooseDialog
 import com.resukisu.resukisu.ui.component.settings.SettingsChooseWidget
+import com.resukisu.resukisu.ui.component.settings.SettingsTextFieldWidget
 import com.resukisu.resukisu.ui.navigation.LocalNavigator
 import com.resukisu.resukisu.ui.navigation.Route
 import com.resukisu.resukisu.ui.screen.kernelFlash.component.SlotSelectionDialog
@@ -184,6 +189,7 @@ fun InstallScreen(
                         inactiveSlotSuffix = environment.inactiveSlotSuffix,
                         availablePartitions = environment.availablePartitions,
                         defaultPartition = environment.defaultPartition,
+                        blockModulesSupported = environment.blockModulesSupported,
                     )
 
                     1 -> Anykernel3InstallPage(
@@ -218,6 +224,7 @@ private fun LKMInstallPage(
     inactiveSlotSuffix: String,
     availablePartitions: List<String>,
     defaultPartition: String,
+    blockModulesSupported: Boolean,
 ) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
@@ -235,6 +242,9 @@ private fun LKMInstallPage(
     var allowShell by remember { mutableStateOf(false) }
     var enableAdb by remember { mutableStateOf(false) }
     var forceBackup by remember { mutableStateOf(false) }
+    val blockModulesState = rememberTextFieldState(initialText = DEFAULT_BLOCK_MODULES)
+    val blockModules = blockModulesState.text.toString()
+    val blockModulesValid = isValidBlockModules(blockModules)
     var partitionSelectionIndex by remember { mutableIntStateOf(0) }
     var hasCustomSelected by remember { mutableStateOf(false) }
     var advancedOptionsShown by remember { mutableStateOf(false) }
@@ -342,6 +352,7 @@ private fun LKMInstallPage(
                             allowShell = allowShell,
                             enableAdb = enableAdb,
                             forceBackup = if (method is InstallMethod.SelectFile) forceBackup else false,
+                            blockModules = blockModules,
                         )
                     )
                 }
@@ -534,6 +545,42 @@ private fun LKMInstallPage(
                                 },
                             )
                         }
+
+                        item {
+                            Column {
+                                SettingsTextFieldWidget(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    state = blockModulesState,
+                                    title = stringResource(id = R.string.install_block_modules),
+                                    error = if (blockModulesValid) {
+                                        ""
+                                    } else {
+                                        stringResource(id = R.string.install_block_modules_error)
+                                    },
+                                    enabled = blockModulesSupported,
+                                    lineLimits = TextFieldLineLimits.SingleLine,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Ascii,
+                                    ),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        id = if (blockModulesSupported) {
+                                            R.string.install_block_modules_summary
+                                        } else {
+                                            R.string.install_block_modules_unsupported
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 4.dp,
+                                    ),
+                                )
+                            }
+                        }
                     }
                 )
             }
@@ -547,7 +594,7 @@ private fun LKMInstallPage(
             ) {
                 Button(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = lkmInstallMethod != null,
+                    enabled = lkmInstallMethod != null && blockModulesValid,
                     onClick = onClickNext,
                 ) {
                     Text(
@@ -896,4 +943,29 @@ sealed class InstallMethod {
 
     abstract val label: Int
     open val summary: String? = null
+}
+
+/**
+ * Default block list, kept in sync with `BootPatchArgs.block_modules` in
+ * userspace/ksud/src/boot_patch.rs. The prebuilt ksud has no built-in default
+ * ("omitting clears it"), so the manager always sends an explicit value to make
+ * both ksud variants behave the same way.
+ */
+private const val DEFAULT_BLOCK_MODULES =
+    "vr,vklp,oplus_secure_guard,oplus_secure_guard_new,mkp"
+
+/**
+ * Mirror of `valid_block_modules()` in userspace/ksud/src/boot_patch.rs:
+ * at most 255 bytes, and when non-empty a comma-separated list where every name
+ * is non-empty and made of ASCII letters, digits, '_' or '-'.
+ */
+private fun isValidBlockModules(value: String): Boolean {
+    if (value.isEmpty()) return true
+    if (value.toByteArray(Charsets.UTF_8).size > 255) return false
+    return value.split(',').all { name ->
+        name.isNotEmpty() && name.all { ch ->
+            (ch.code in 0x30..0x39) || (ch.code in 0x41..0x5a) || (ch.code in 0x61..0x7a) ||
+                ch == '_' || ch == '-'
+        }
+    }
 }

@@ -20,7 +20,7 @@
 
     <application
         android:name=".KernelSUApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_rules"
@@ -107,11 +107,14 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- exported=false: BOOT_COMPLETED / LOCKED_BOOT_COMPLETED are still delivered
+             (the system is exempt from the export flag), while third-party apps can no
+             longer forge the custom LAUNCH action to start MagicaService. -->
         <receiver
             android:name=".magica.BootCompletedReceiver"
             android:directBootAware="true"
             android:enabled="false"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -602,4 +602,46 @@
     <string name="settings_check_manager_update_failed">Update check failed. Please try again later.</string>
     <string name="settings_check_manager_update_available">New version found: %s</string>
     <string name="settings_check_manager_update_latest">Already on the latest version</string>
+    <!-- Block modules at boot (KsuCli boot-patch) -->
+    <string name="install_block_modules">Block modules at boot</string>
+    <string name="install_block_modules_summary">Comma-separated module names that must not load on the next boot. The default list matches the ksud built-in. Leave it as-is if you are not sure.</string>
+    <string name="install_block_modules_error">Letters, digits, underscores and dashes only, comma separated, at most 255 bytes.</string>
+    <string name="install_block_modules_unsupported">This ksud has no block-modules option, so the list is quietly ignored on this device.</string>
+
+    <!-- KPM runtime control console -->
+    <string name="kpm_control_title">KPM Console</string>
+    <string name="kpm_section_connection">Connection</string>
+    <string name="kpm_section_actions">Actions</string>
+    <string name="kpm_section_targets">Load and unload</string>
+    <string name="kpm_section_uids">UID hiding</string>
+    <string name="kpm_section_advanced">Advanced</string>
+    <string name="kpm_section_log">Log</string>
+    <string name="kpm_connection_ready">qc-kpmctl is here. The kernel patch is waiting for your orders~</string>
+    <string name="kpm_unsupported">qc-kpmctl is missing from this build (only arm64 packages ship it), so the console stays read-only for now.</string>
+    <string name="kpm_probe">Probe</string>
+    <string name="kpm_list">List modules</string>
+    <string name="kpm_status">Status</string>
+    <string name="kpm_load">Load</string>
+    <string name="kpm_load_summary">Absolute path of the KPM module, for example /data/local/tmp/hello.ko</string>
+    <string name="kpm_unload">Unload</string>
+    <string name="kpm_unload_summary">The module name shown by List modules</string>
+    <string name="kpm_uids">UIDs or package names</string>
+    <string name="kpm_uids_summary">Comma separated. Package names are resolved to UIDs automatically. At most 8 UIDs.</string>
+    <string name="kpm_uids_invalid">Not a single UID could be resolved from that input.</string>
+    <string name="kpm_uids_warning">Heads up: %1$d UIDs resolved, but KPM only accepts 8, so just the first 8 were sent.</string>
+    <string name="kpm_uids_unresolved">These could not be resolved: %1$s</string>
+    <string name="kpm_raw">Extra arguments</string>
+    <string name="kpm_raw_summary">Only whitelisted subcommands run: hello, list, load, unload, ctl0, status, set_uids</string>
+    <string name="kpm_raw_invalid">Unknown subcommand. Pick one from the whitelist above.</string>
+    <string name="kpm_run">Run</string>
+    <string name="kpm_log_empty">Nothing yet. Go on, press a button. I am not judging you.</string>
+    <string name="kpm_key_persist_failed">The SuperKey could not be saved, so nothing was sent.</string>
+    <string name="kpm_confirm_load_title">Load this KPM?</string>
+    <string name="kpm_confirm_load">Load %1$s into the running kernel? A wrong path simply fails, but a broken module can make the device unstable.</string>
+    <string name="kpm_confirm_unload_title">Unload this KPM?</string>
+    <string name="kpm_confirm_unload">Unload %1$s from the running kernel? Whatever it was hiding will show up again.</string>
+    <string name="kpm_cancel">Not now</string>
+    <string name="legacy_patch_kpm_section">KPM console</string>
+    <string name="legacy_patch_kpm_hint">Kernel already patched? The console can talk to the KPM inside it: list, load, unload, hide UIDs.</string>
+    <string name="legacy_patch_open_kpm">Open the KPM console</string>
 </resources>

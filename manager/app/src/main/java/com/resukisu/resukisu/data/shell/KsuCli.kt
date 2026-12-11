@@ -28,6 +28,9 @@ import java.util.Properties
 class KsuCliRepository(context: Context) {
     private companion object {
         const val TAG = "KsuCli"
+
+        /** Long flag exposed by the bundled prebuilt libksud.so (singular form). */
+        const val BLOCK_MODULES_FLAG_PREBUILT = "--block-module"
     }
 
     private val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
@@ -104,6 +107,49 @@ class KsuCliRepository(context: Context) {
             }
         } else {
             ShellUtils.fastCmdResult(getRootShell(globalMnt), "${getKsuDaemonPath()} $args")
+        }
+    }
+
+    @Volatile
+    private var blockModulesFlagCache: String? = null
+
+    @Volatile
+    private var blockModulesFlagDetected = false
+
+    /**
+     * Resolve the boot-patch flag that blocks module loading in the ksud we actually run.
+     *
+     * The bundled prebuilt libksud.so exposes `--block-module` (singular, repeatable,
+     * "omitting clears it"), while ksud built from this repository's userspace/ksud source
+     * exposes `--block-modules` (plural, comma list with a built-in default). Probing
+     * `boot-patch --help` once keeps the manager from passing a flag the daemon rejects,
+     * which would abort the whole install/patch run.
+     *
+     * @return the long flag (e.g. "--block-module"), or null when ksud has no such option.
+     */
+    fun detectBlockModulesFlag(force: Boolean = false): String? {
+        if (!force && blockModulesFlagDetected) return blockModulesFlagCache
+        synchronized(this) {
+            if (!force && blockModulesFlagDetected) return blockModulesFlagCache
+            val help = runCatching {
+                val out = ArrayList<String>()
+                val err = ArrayList<String>()
+                getRootShell().newJob()
+                    .add("${getKsuDaemonPath()} boot-patch --help")
+                    .to(out, err)
+                    .exec()
+                (out + err).joinToString("\n")
+            }.getOrDefault("")
+            // Check the plural form first: "--block-modules" contains "--block-module".
+            val flag = when {
+                help.contains("--block-modules") -> "--block-modules"
+                help.contains("--block-module") -> "--block-module"
+                else -> null
+            }
+            Log.i(TAG, "block-modules flag probe result: ${flag ?: "unsupported"}")
+            blockModulesFlagCache = flag
+            blockModulesFlagDetected = true
+            return flag
         }
     }
 
@@ -357,6 +403,7 @@ class KsuCliRepository(context: Context) {
         allowShell: Boolean = false,
         enableAdb: Boolean = false,
         forceBackup: Boolean = false,
+        blockModules: String? = null,
         onFinish: (Boolean, Int) -> Unit,
         onStdout: (String) -> Unit,
         onStderr: (String) -> Unit,
@@ -414,7 +461,7 @@ class KsuCliRepository(context: Context) {
         if (bootFile != null) {
             val downloadsDir =
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            cmd += " -o $downloadsDir"
+            cmd += " -o ${shellQuote(downloadsDir.absolutePath)}"
         }
 
         partition?.let { part ->
@@ -429,6 +476,25 @@ class KsuCliRepository(context: Context) {
         }
         if (forceBackup) {
             cmd += " --backup"
+        }
+
+        // Block listed modules from loading at boot. The flag name differs between the
+        // bundled prebuilt ksud and ksud built from this repo, so resolve it at runtime;
+        // an unsupported ksud must not abort the install, so we only warn in that case.
+        if (blockModules != null) {
+            val flag = detectBlockModulesFlag()
+            when {
+                flag == null -> Log.w(
+                    TAG,
+                    "ksud has no block-modules option, ignoring: $blockModules",
+                )
+
+                // The prebuilt ksud documents "omitting clears it"; an empty value could be
+                // rejected by clap, so clearing is expressed by leaving the flag out.
+                flag == BLOCK_MODULES_FLAG_PREBUILT && blockModules.isEmpty() -> Unit
+
+                else -> cmd += " $flag ${shellQuote(blockModules)}"
+            }
         }
 
         val result = flashWithIO("${getKsuDaemonPath()} $cmd", onStdout, onStderr)

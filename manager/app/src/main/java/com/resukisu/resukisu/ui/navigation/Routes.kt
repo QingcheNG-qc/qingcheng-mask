@@ -85,6 +85,7 @@ sealed interface Route : NavKey, Parcelable {
         val allowShell: Boolean = false,
         val enableAdb: Boolean = false,
         val forceBackup: Boolean = false,
+        val blockModules: String? = null,
     ) : Route {
         companion object {
             const val TYPE_BOOT = "boot"
@@ -103,6 +104,7 @@ sealed interface Route : NavKey, Parcelable {
                 allowShell: Boolean = false,
                 enableAdb: Boolean = false,
                 forceBackup: Boolean = false,
+                blockModules: String? = null,
             ) = Flash(
                 flashType = TYPE_BOOT,
                 bootUri = bootUri,
@@ -113,6 +115,7 @@ sealed interface Route : NavKey, Parcelable {
                 allowShell = allowShell,
                 enableAdb = enableAdb,
                 forceBackup = forceBackup,
+                blockModules = blockModules,
             )
 
             fun module(uri: String) = Flash(TYPE_MODULE, uris = listOf(uri))
@@ -156,4 +159,8 @@ sealed interface Route : NavKey, Parcelable {
     @Parcelize
     @Serializable
     data object LegacyPatch : Route
+
+    @Parcelize
+    @Serializable
+    data object KpmControl : Route
 }

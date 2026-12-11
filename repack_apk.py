@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -432,6 +433,101 @@ def do_repack(args: argparse.Namespace) -> int:
     return 0
 
 
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def verify_apk(
+    apk_path: Path,
+    expected_arches: Optional[List[str]] = None,
+    ksud_build_type: str = "debug",
+    strict_hash: bool = False,
+) -> bool:
+    """Check that an APK really carries the ksud binaries we think it carries.
+
+    Reports, for every expected architecture:
+      - FAIL when lib/<arch>/libksud.so is missing (the v7a/x86_64 leak that used to
+        slip through because the batch loop kept going after a failure);
+      - the sha256 of the embedded binary, compared against target/<triple>/<type>/ksud
+        when that local build artifact exists, so a stale prebuilt is visible;
+      - the presence of the other bundled helpers (libkptools.so, libqckpmctl.so).
+
+    Returns True when nothing failed (warnings do not fail the run unless
+    strict_hash is set).
+    """
+    if not apk_path.exists():
+        print(f"[FAIL] {apk_path}: not found")
+        return False
+
+    try:
+        with ZipFile(apk_path, "r") as zf:
+            names = set(zf.namelist())
+            ksud_arches = collect_existing_ksud_arches(apk_path)
+            embedded = {
+                arch: zf.read(f"lib/{arch}/libksud.so") for arch in ksud_arches
+            }
+    except Exception as exc:  # noqa: BLE001
+        print(f"[FAIL] {apk_path.name}: unreadable APK ({exc})")
+        return False
+
+    expected = normalize_arch_values(expected_arches) if expected_arches else list(ksud_arches)
+    if not expected:
+        print(f"[FAIL] {apk_path.name}: no lib/*/libksud.so inside and no arch given")
+        return False
+
+    ok = True
+    print(f"[VERIFY] {apk_path.name}")
+    print(f"  expected arches : {', '.join(expected)}")
+    print(f"  ksud arches     : {', '.join(ksud_arches) if ksud_arches else '(none)'}")
+
+    missing = [arch for arch in expected if arch not in ksud_arches]
+    for arch in missing:
+        print(f"  [FAIL] lib/{arch}/libksud.so missing from the APK")
+        ok = False
+
+    for arch in expected:
+        if arch not in embedded:
+            continue
+        data = embedded[arch]
+        digest = sha256_bytes(data)
+        triple = ARCH_TO_TRIPLE.get(arch)
+        local = workspace_root() / "target" / triple / ksud_build_type / "ksud" if triple else None
+        if local is not None and local.exists():
+            local_digest = sha256_bytes(local.read_bytes())
+            state = "MATCH" if local_digest == digest else "DIFF"
+            print(
+                f"  [{'OK' if state == 'MATCH' else 'WARN'}] {arch}: sha256={digest[:16]}... "
+                f"local={local_digest[:16]}... ({state}, {local})"
+            )
+            if state == "DIFF":
+                # A DIFF is expected after --strip; it is only fatal on demand.
+                ok = ok and not strict_hash
+        else:
+            print(f"  [OK] {arch}: sha256={digest[:16]}... (no local build artifact to compare)")
+
+        for helper in ("libkptools.so", "libqckpmctl.so"):
+            entry = f"lib/{arch}/{helper}"
+            print(f"    {'present' if entry in names else 'absent '} {entry}")
+
+    print(f"  result: {'PASS' if ok else 'FAIL'}")
+    return ok
+
+
+def do_verify(args: argparse.Namespace) -> int:
+    apks = [Path(p) for p in args.apk]
+    expected = normalize_arch_values(args.arch) if args.arch else None
+    all_ok = True
+    for apk in apks:
+        if not verify_apk(
+            apk,
+            expected_arches=expected,
+            ksud_build_type=args.ksud_build_type or "debug",
+            strict_hash=args.strict_hash,
+        ):
+            all_ok = False
+    return 0 if all_ok else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Repack manager APK with ksud injection, zipalign(16KB), and resign."
@@ -470,6 +566,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
     repack.add_argument("-o", "--out-dir", help="Output directory override (default: dist)")
     repack.set_defaults(func=do_repack)
+
+    verify = subparsers.add_parser(
+        "verify",
+        help="Check that APK(s) contain libksud.so for the expected arches (and compare hashes)",
+    )
+    verify.add_argument("apk", nargs="+", help="APK file(s) to verify")
+    verify.add_argument(
+        "-a",
+        "--arch",
+        action="append",
+        help="Expected architecture(s), repeat or use comma list; default: every arch found in the APK",
+    )
+    verify.add_argument(
+        "-t",
+        "--ksud-build-type",
+        help="Local ksud build type used for hash comparison, e.g. debug/release (default: debug)",
+    )
+    verify.add_argument(
+        "--strict-hash",
+        action="store_true",
+        help="Treat a hash mismatch against the local ksud build as a failure (use when you did not --strip)",
+    )
+    verify.set_defaults(func=do_verify)
 
     return parser
 

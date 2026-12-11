@@ -599,4 +599,46 @@
     <string name="settings_check_manager_update_failed">检查更新失败，稍后再试试</string>
     <string name="settings_check_manager_update_available">发现新版本：%s</string>
     <string name="settings_check_manager_update_latest">已经是最新版本啦</string>
+    <!-- 开机屏蔽模块（KsuCli boot-patch） -->
+    <string name="install_block_modules">开机屏蔽模块</string>
+    <string name="install_block_modules_summary">逗号分隔的模块名，下次开机不许它们加载；默认值和 ksud 内置的一模一样，拿不准就原样留着。</string>
+    <string name="install_block_modules_error">只能写字母、数字、下划线和短横线，用逗号隔开，总共不超过 255 字节。</string>
+    <string name="install_block_modules_unsupported">这个 ksud 没有屏蔽选项，这份名单在这台设备上会被悄悄忽略掉。</string>
+
+    <!-- KPM 运行时控制台 -->
+    <string name="kpm_control_title">KPM 控制台</string>
+    <string name="kpm_section_connection">连接</string>
+    <string name="kpm_section_actions">动作</string>
+    <string name="kpm_section_targets">装载与卸载</string>
+    <string name="kpm_section_uids">UID 隐藏</string>
+    <string name="kpm_section_advanced">高级</string>
+    <string name="kpm_section_log">日志</string>
+    <string name="kpm_connection_ready">找到 qc-kpmctl 啦，内核补丁正等着你下令呢～</string>
+    <string name="kpm_unsupported">这个包里没有 qc-kpmctl（只有 arm64 包才带它），控制台暂时只能看不能动。</string>
+    <string name="kpm_probe">探一探</string>
+    <string name="kpm_list">模块列表</string>
+    <string name="kpm_status">状态</string>
+    <string name="kpm_load">装载</string>
+    <string name="kpm_load_summary">KPM 模块的绝对路径，例如 /data/local/tmp/hello.ko</string>
+    <string name="kpm_unload">卸载</string>
+    <string name="kpm_unload_summary">「模块列表」里显示的那个名字</string>
+    <string name="kpm_uids">UID 或包名</string>
+    <string name="kpm_uids_summary">用逗号隔开，包名会自动换成 UID，最多 8 个。</string>
+    <string name="kpm_uids_invalid">这串输入里一个 UID 都解析不出来。</string>
+    <string name="kpm_uids_warning">解析出 %1$d 个 UID，可 KPM 只收 8 个——只送了前 8 个过去。</string>
+    <string name="kpm_uids_unresolved">这些没认出来：%1$s</string>
+    <string name="kpm_raw">附加参数</string>
+    <string name="kpm_raw_summary">只放行白名单子命令：hello、list、load、unload、ctl0、status、set_uids</string>
+    <string name="kpm_raw_invalid">不认识的子命令，从上面的白名单里挑一个嘛。</string>
+    <string name="kpm_run">执行</string>
+    <string name="kpm_log_empty">还什么都没有呢，按个按钮呀——人家又不会笑你。</string>
+    <string name="kpm_key_persist_failed">SuperKey 存不下来，命令没发出去。</string>
+    <string name="kpm_confirm_load_title">要装载这枚 KPM 吗？</string>
+    <string name="kpm_confirm_load">把 %1$s 装进正在运行的内核？路径错了顶多失败，可要是模块本身有问题，设备会闹脾气的。</string>
+    <string name="kpm_confirm_unload_title">要卸载这枚 KPM 吗？</string>
+    <string name="kpm_confirm_unload">把 %1$s 从正在运行的内核里卸掉？它藏起来的东西可要重新露面咯。</string>
+    <string name="kpm_cancel">再想想</string>
+    <string name="legacy_patch_kpm_section">KPM 控制台</string>
+    <string name="legacy_patch_kpm_hint">内核已经打过补丁啦？控制台能直接跟里面那枚 KPM 说话：列表、装载、卸载、藏 UID 都随你。</string>
+    <string name="legacy_patch_open_kpm">打开 KPM 控制台</string>
 </resources>

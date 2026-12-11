@@ -179,7 +179,8 @@ fun AboutScreen() {
                             icon = Icons.TwoTone.Code,
                             title = stringResource(R.string.get_source_code),
                             description = stringResource(R.string.get_source_code_detail),
-                            onClick = { uriHandler.openUri("https://github.com/ReSukiSU/ReSukiSU") }
+                            // 倾城自建仓库，和 ManagerUpdateRepository 的更新源保持一致
+                            onClick = { uriHandler.openUri("https://gitee.com/z20121226/qingcheng-mask") }
                         )
                     }
                     item {
