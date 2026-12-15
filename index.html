@@ -653,6 +653,17 @@ ul,ol{list-style:none}
 @supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
   :is(.hero-stats,.app-status-card,.app-mini > div,.app-list,.float-chip,.cap-card,.legacy-panel,.step-tabs,.dl-card,.verify-card,.backup-card,.risk-item,.faq-item){background-color:rgba(12,10,17,.88)}
 }
+
+/* premium polish */
+.hero::after{content:"";position:absolute;left:10%;right:10%;bottom:0;height:1px;background:linear-gradient(90deg,transparent,rgba(216,183,140,.45),rgba(157,140,255,.25),transparent);opacity:.7;}
+.nav{box-shadow:0 1px 0 rgba(216,183,140,.08), 0 18px 50px rgba(0,0,0,.18);}
+.brand-mark{box-shadow:0 0 0 1px rgba(216,183,140,.18), 0 10px 30px rgba(216,183,140,.12);}
+.btn-gold{box-shadow:0 10px 30px rgba(216,183,140,.18), inset 0 1px 0 rgba(255,255,255,.35);}
+.btn-gold:hover{box-shadow:0 18px 44px rgba(216,183,140,.28), inset 0 1px 0 rgba(255,255,255,.45);transform:translateY(-2px);}
+.btn-ghost:hover{transform:translateY(-2px);border-color:rgba(216,183,140,.28);box-shadow:0 10px 30px rgba(0,0,0,.18);}
+.panel,.feature-card,.step-card,.arch-card,.repo-card,.risk-card,.faq-item,.quote-card,.dl-card{box-shadow:0 1px 0 rgba(255,255,255,.04), 0 24px 70px rgba(0,0,0,.22);}
+.hero-title .line-2{text-shadow:0 10px 50px rgba(216,183,140,.12);}
+.grain{opacity:.055;}
 </style>
 </head>
 <body>
@@ -719,7 +730,7 @@ ul,ol{list-style:none}
   </nav>
   <div class="nav-right">
     <a class="nav-gitee" href="https://gitee.com/z20121226/qingcheng-mask" target="_blank" rel="noopener">Gitee <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a>
-    <a class="nav-cta" href="#download"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>下载</a>
+    <a class="nav-cta" href="https://github.com/QingcheNG-qc/qingcheng-mask" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> 访问仓库</a>
     <button class="nav-toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="primary-nav">
       <svg class="icon icon-menu" aria-hidden="true"><use href="#i-menu"/></svg>
       <svg class="icon icon-close" aria-hidden="true"><use href="#i-close"/></svg>
@@ -746,7 +757,7 @@ ul,ol{list-style:none}
       <p class="hero-lead reveal">戴上面具，乖乖掌控你的 Root。</p>
       <p class="hero-desc reveal">5.x / 6.x LKM、3.x / 4.x 内核修补、KPM 控制台、模块屏蔽与 Gitee 同源更新，都收进这一张乖巧的面具里。可爱是表象，底层是认真。</p>
       <div class="hero-actions reveal">
-        <a class="btn btn-gold" href="#download"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>立即下载 <small>v1.0.39</small></a>
+        <a class="btn btn-gold" href="https://github.com/QingcheNG-qc/qingcheng-mask" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>访问仓库 <small>GitHub</small></a>
         <a class="btn btn-ghost" href="#changelog">查看更新日志 <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
       </div>
       <dl class="hero-stats reveal">
@@ -1024,88 +1035,56 @@ ul,ol{list-style:none}
 <section class="section" id="download">
   <div class="container">
     <div class="dl-header">
-      <div class="section-head">
-        <div class="section-index">03 <span>/</span> DOWNLOAD</div>
-        <h2>拿走你的<em>那一份</em>。</h2>
-        <p>不确定架构就选 universal。下载后建议用 SHA256SUMS.txt 校验完整性，再安装。</p>
-      </div>
+      <header class="section-head" style="margin-bottom:0">
+        <div class="section-index">04 <span>/</span> REPOSITORY</div>
+        <h2>前往仓库，<em>自行下载</em>。</h2>
+        <p>安装包、校验文件与更新记录统一放在仓库 Release。请选择你信任的渠道进入仓库，自行下载对应版本。</p>
+      </header>
       <span class="version-pill"><span class="dot"></span>v1.0.39 <small>· 10039 · 2026-12-14</small></span>
     </div>
-
     <div class="dl-grid">
       <article class="dl-card featured reveal">
-        <div class="dl-head"><span class="dl-arch">universal</span><span class="badge">推荐</span></div>
-        <p class="dl-file">QingcheNG_v1.0.39_10039-universal-release.apk</p>
-        <dl class="dl-meta">
-          <div><dt>大小</dt><dd>18 MB</dd></div>
-          <div><dt>SHA256</dt><dd class="sha" data-copy="d0832f695cf398ec96b90b76a047f2f28e5b55dcf40e545c12006c486b4ef3cf" data-copy-toast="universal SHA256 已复制" role="button" tabindex="0" title="点击复制 SHA256">d0832f695c…</dd></div>
-        </dl>
+        <div class="dl-head"><span class="dl-arch">GITHUB</span><span class="badge">推荐</span></div>
+        <p class="dl-file">github.com/QingcheNG-qc/qingcheng-mask</p>
+        <dl class="dl-meta"><div><dt>内容</dt><dd>Releases / APK / SHA256</dd></div><div><dt>说明</dt><dd class="sha">进入仓库后自行选择版本下载</dd></div></dl>
         <div class="dl-actions">
-          <a class="btn btn-gold btn-sm" href="https://gitee.com/z20121226/qingcheng-mask/releases/download/v1.0.39/QingcheNG_v1.0.39_10039-universal-release.apk" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>下载 APK</a>
-          <button class="copy-btn" type="button" data-copy="d0832f695cf398ec96b90b76a047f2f28e5b55dcf40e545c12006c486b4ef3cf" data-copy-toast="universal SHA256 已复制"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>复制</button>
+          <a class="btn btn-gold btn-sm" href="https://github.com/QingcheNG-qc/qingcheng-mask" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>访问 GitHub 仓库</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/QingcheNG-qc/qingcheng-mask/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg>Releases</a>
         </div>
-        <div class="dl-mirror"><span>备用通道 · GitHub</span><a href="https://github.com/QingcheNG-qc/qingcheng-mask/releases/download/v1.0.39/QingcheNG_v1.0.39_10039-universal-release.apk" target="_blank" rel="noopener">GitHub 下载 <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a></div>
+        <div class="dl-mirror"><span>备用通道 · Gitee</span><a href="https://gitee.com/z20121226/qingcheng-mask" target="_blank" rel="noopener">打开 Gitee 仓库</a></div>
       </article>
-
       <article class="dl-card reveal">
-        <div class="dl-head"><span class="dl-arch">arm64-v8a</span></div>
-        <p class="dl-file">QingcheNG_v1.0.39_10039-arm64-v8a-release.apk</p>
-        <dl class="dl-meta">
-          <div><dt>大小</dt><dd>12 MB</dd></div>
-          <div><dt>SHA256</dt>$13bf984774b…</dd></div>
-        </dl>
+        <div class="dl-head"><span class="dl-arch">GITEE</span></div>
+        <p class="dl-file">gitee.com/z20121226/qingcheng-mask</p>
+        <dl class="dl-meta"><div><dt>内容</dt><dd>Releases / APK / SHA256</dd></div><div><dt>说明</dt><dd class="sha">国内访问备用，进入后自行下载</dd></div></dl>
         <div class="dl-actions">
-          <a class="btn btn-ghost btn-sm" href="https://gitee.com/z20121226/qingcheng-mask/releases/download/v1.0.39/QingcheNG_v1.0.39_10039-arm64-v8a-release.apk" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>下载 APK</a>
-          <button class="copy-btn" type="button" data-copy="3bf984774b9b71b832121b9a70c5198d3e45bf53102bba823e3716ad87d4e6b7" data-copy-toast="arm64-v8a SHA256 已复制"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>复制</button>
+          <a class="btn btn-ghost btn-sm" href="https://gitee.com/z20121226/qingcheng-mask" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-gitee"/></svg>访问 Gitee 仓库</a>
+          <a class="btn btn-ghost btn-sm" href="https://gitee.com/z20121226/qingcheng-mask/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg>Releases</a>
         </div>
-        <div class="dl-mirror"><span>备用通道 · GitHub</span><a href="https://github.com/QingcheNG-qc/qingcheng-mask/releases/download/v1.0.39/QingcheNG_v1.0.39_10039-arm64-v8a-release.apk" target="_blank" rel="noopener">GitHub 下载 <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a></div>
+        <div class="dl-mirror"><span>校验文件</span><a href="https://github.com/QingcheNG-qc/qingcheng-mask/releases/tag/v1.0.39" target="_blank" rel="noopener">查看 v1.0.39 Release</a></div>
       </article>
-
       <article class="dl-card reveal">
-        <div class="dl-head"><span class="dl-arch">armeabi-v7a</span></div>
-        <p class="dl-file">QingcheNG_v1.0.39_10039-armeabi-v7a-release.apk</p>
-        <dl class="dl-meta">
-          <div><dt>大小</dt><dd>9.1 MB</dd></div>
-          <div><dt>SHA256</dt>$133270b447c…</dd></div>
-        </dl>
+        <div class="dl-head"><span class="dl-arch">VERIFY</span></div>
+        <p class="dl-file">SHA256SUMS.txt</p>
+        <dl class="dl-meta"><div><dt>用途</dt><dd>核对文件名与哈希</dd></div><div><dt>原则</dt><dd class="sha">先校验，再安装</dd></div></dl>
         <div class="dl-actions">
-          <a class="btn btn-ghost btn-sm" href="https://gitee.com/z20121226/qingcheng-mask/releases/download/v1.0.39/QingcheNG_v1.0.39_10039-armeabi-v7a-release.apk" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>下载 APK</a>
-          <button class="copy-btn" type="button" data-copy="ea21169855226d34e2c72e3ce1266026ae36ff8f9589009456fc1948c900bdf0" data-copy-toast="armeabi-v7a SHA256 已复制"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>复制</button>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/QingcheNG-qc/qingcheng-mask/releases/download/v1.0.39/SHA256SUMS.txt" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>GitHub 校验文件</a>
+          <a class="btn btn-ghost btn-sm" href="https://gitee.com/z20121226/qingcheng-mask/releases/download/v1.0.39/SHA256SUMS.txt" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Gitee 校验文件</a>
         </div>
-        <div class="dl-mirror"><span>备用通道 · GitHub</span><a href="https://github.com/QingcheNG-qc/qingcheng-mask/releases/download/v1.0.39/QingcheNG_v1.0.39_10039-armeabi-v7a-release.apk" target="_blank" rel="noopener">GitHub 下载 <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a></div>
+        <div class="dl-mirror"><span>提醒</span><span style="color:var(--muted);font-size:13px">不要安装来路不明的同名包</span></div>
       </article>
-
       <article class="dl-card reveal">
-        <div class="dl-head"><span class="dl-arch">x86_64</span></div>
-        <p class="dl-file">QingcheNG_v1.0.39_10039-x86_64-release.apk</p>
-        <dl class="dl-meta">
-          <div><dt>大小</dt><dd>10.5 MB</dd></div>
-          <div><dt>SHA256</dt>$19cdc436500…</dd></div>
-        </dl>
+        <div class="dl-head"><span class="dl-arch">NOTICE</span></div>
+        <p class="dl-file">自行下载 · 自行校验 · 自行承担风险</p>
+        <dl class="dl-meta"><div><dt>渠道</dt><dd>仅 GitHub / Gitee</dd></div><div><dt>版本</dt><dd class="sha">当前 v1.0.39 (10039)</dd></div></dl>
         <div class="dl-actions">
-          <a class="btn btn-ghost btn-sm" href="https://gitee.com/z20121226/qingcheng-mask/releases/download/v1.0.39/QingcheNG_v1.0.39_10039-x86_64-release.apk" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>下载 APK</a>
-          <button class="copy-btn" type="button" data-copy="9cdc436500b603d91d6328423e9d159b52e228b188b0fe7945210e7f9db491a9" data-copy-toast="x86_64 SHA256 已复制"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>复制</button>
+          <a class="btn btn-ghost btn-sm" href="#risk"><svg class="icon" aria-hidden="true"><use href="#i-risk"/></svg>阅读风险提示</a>
+          <a class="btn btn-ghost btn-sm" href="#changelog"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>查看更新日志</a>
         </div>
-        <div class="dl-mirror"><span>备用通道 · GitHub</span><a href="https://github.com/QingcheNG-qc/qingcheng-mask/releases/download/v1.0.39/QingcheNG_v1.0.39_10039-x86_64-release.apk" target="_blank" rel="noopener">GitHub 下载 <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a></div>
+        <div class="dl-mirror"><span>不会提供</span><span style="color:var(--muted);font-size:13px">任何第三方分发 / 网盘镜像</span></div>
       </article>
     </div>
-
-    <div class="dl-foot">
-      <span>当前版本 v1.0.39 · versionCode 10039 · Gitee + GitHub</span>
-      <span><a href="https://gitee.com/z20121226/qingcheng-mask/releases/download/v1.0.39/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a> &nbsp; <a href="https://gitee.com/z20121226/qingcheng-mask/releases" target="_blank" rel="noopener">所有版本 <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a></span>
-    </div>
-
-    <div class="verify-grid">
-      <div class="verify-card reveal">
-        <h3><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>Linux / macOS</h3>
-        <div class="code-row"><code>sha256sum -c SHA256SUMS.txt</code><button class="copy-btn" type="button" aria-label="复制命令" data-copy="sha256sum -c SHA256SUMS.txt" data-copy-toast="命令已复制"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button></div>
-      </div>
-      <div class="verify-card reveal">
-        <h3><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>Windows PowerShell</h3>
-        <div class="code-row"><code>Get-FileHash -Algorithm SHA256 .\QingcheNG_v1.0.39_10039-universal-release.apk</code><button class="copy-btn" type="button" aria-label="复制命令" data-copy="Get-FileHash -Algorithm SHA256 .\QingcheNG_v1.0.39_10039-universal-release.apk" data-copy-toast="命令已复制"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button></div>
-      </div>
-    </div>
-    <p class="verify-note">哈希一致 = 文件完整且未被篡改。若不一致，请重新下载。也可以直接对照上方各架构的 SHA256。</p>
+    <div class="dl-foot"><span>当前版本 v1.0.39 · versionCode 10039 · 仅在 Gitee / GitHub 仓库发布</span><span>请进入仓库 Release 自行下载并核对 SHA256</span></div>
   </div>
 </section>
 
@@ -1345,190 +1324,60 @@ ul,ol{list-style:none}
   var particleCanvas=document.querySelector('[data-particles]');
   if(particleCanvas&&!reduce){
     var pctx=particleCanvas.getContext('2d');
-    var pw=0,ph=0,pdpr=Math.min(window.devicePixelRatio||1,2);
-    var parts=[];
-    var tints=[[216,183,140],[240,217,181],[217,138,168],[157,140,255]];
-    var plast=0,ptimer=null;
+    var pw=0,ph=0,pdpr=1,particles=[];
+    var pcolors=['216,183,140','157,140,255','217,138,168','244,236,223'];
+    var pmouse={x:-9999,y:-9999,active:false};
+    var pscroll=0;
     function sizeParticles(){
-      pw=window.innerWidth;ph=window.innerHeight;
-      particleCanvas.width=Math.round(pw*pdpr);
-      particleCanvas.height=Math.round(ph*pdpr);
-      particleCanvas.style.width=pw+'px';
-      particleCanvas.style.height=ph+'px';
-      pctx.setTransform(pdpr,0,0,pdpr,0,0);
-      var count=Math.max(28,Math.min(96,Math.round(pw*ph/16000)));
-      parts=[];
-      for(var i=0;i<count;i++){
-        var c=tints[i%tints.length];
-        parts.push({
-          x:Math.random()*pw,y:Math.random()*ph,
-          r:Math.random()*1.7+.45,
-          a:Math.random()*.5+.16,
-          vx:(Math.random()-.5)*.16,
-          vy:-(Math.random()*.22+.05),
-          tw:Math.random()*Math.PI*2,
-          ts:Math.random()*.018+.004,
-          c:c
-        });
-      }
+      var host=particleCanvas.parentElement;pw=host.clientWidth;ph=host.clientHeight;pdpr=Math.min(window.devicePixelRatio||1,2);
+      particleCanvas.width=Math.round(pw*pdpr); particleCanvas.height=Math.round(ph*pdpr); pctx.setTransform(pdpr,0,0,pdpr,0,0);
     }
-    function drawParticles(t){
-      requestAnimationFrame(drawParticles);
-      if(document.hidden) return;
-      if(t-plast<32) return;
-      plast=t;
+    function initParticles(){
+      particles=[];var count=Math.max(90,Math.min(190,Math.floor(pw*ph/4800)));
+      for(var i=0;i<count;i++){ var z=Math.random(); particles.push({x:Math.random()*pw,y:Math.random()*ph,r:(0.35+z*2.3),a:(0.08+z*0.45),vx:(Math.random()-0.5)*0.28,vy:(Math.random()-0.5)*0.18,c:pcolors[Math.floor(Math.random()*pcolors.length)],pulse:Math.random()*Math.PI*2,z:z,mass:0.35+z*0.9}); }
+    }
+    window.addEventListener('mousemove',function(e){ pmouse.x=e.clientX; pmouse.y=e.clientY; pmouse.active=true; },{passive:true});
+    window.addEventListener('mouseleave',function(){ pmouse.active=false; pmouse.x=-9999; pmouse.y=-9999; },{passive:true});
+    window.addEventListener('scroll',function(){ pscroll=window.scrollY||0; },{passive:true});
+    function drawParticles(){
       pctx.clearRect(0,0,pw,ph);
-      pctx.globalCompositeOperation='lighter';
-      for(var i=0;i<parts.length;i++){
-        var p=parts[i];
-        p.x+=p.vx;p.y+=p.vy;p.tw+=p.ts;
-        if(p.y<-12){p.y=ph+12;p.x=Math.random()*pw;}
-        if(p.x<-12)p.x=pw+12;
-        if(p.x>pw+12)p.x=-12;
-        var alpha=p.a*(.62+.38*Math.sin(p.tw));
-        if(alpha>0.02){
-          pctx.beginPath();
-          pctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-          pctx.fillStyle='rgba('+p.c[0]+','+p.c[1]+','+p.c[2]+','+alpha.toFixed(3)+')';
-          pctx.fill();
-          if(p.r>1.05){
-            var gr=pctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*7);
-            gr.addColorStop(0,'rgba('+p.c[0]+','+p.c[1]+','+p.c[2]+','+(alpha*.22).toFixed(3)+')');
-            gr.addColorStop(1,'rgba('+p.c[0]+','+p.c[1]+','+p.c[2]+',0)');
-            pctx.fillStyle=gr;
-            pctx.beginPath();
-            pctx.arc(p.x,p.y,p.r*7,0,Math.PI*2);
-            pctx.fill();
-          }
+      var gx=pw*0.72, gy=Math.min(ph*0.82, ph*0.28 + (pscroll*0.12));
+      for(var i=0;i<particles.length;i++){
+        var p=particles[i];
+        p.pulse+=0.008 + p.z*0.006;
+        var alpha=Math.max(0.02, Math.min(0.85, p.a+Math.sin(p.pulse)*0.14));
+        var dxg=gx-p.x, dyg=gy-p.y, dg=Math.sqrt(dxg*dxg+dyg*dyg)||1;
+        var gforce=Math.min(0.022, 24/(dg*dg+1400))*p.mass;
+        p.vx += (dxg/dg)*gforce; p.vy += (dyg/dg)*gforce + 0.004*p.mass; /* gravity */
+        if(pmouse.active){
+          var dxm=pmouse.x-p.x, dym=pmouse.y-p.y, dm=Math.sqrt(dxm*dxm+dym*dym)||1;
+          if(dm < 260){ var mforce=(1-dm/260)*0.055*p.mass; p.vx += (dxm/dm)*mforce + (-dym/dm)*mforce*0.35; p.vy += (dym/dm)*mforce + (dxm/dm)*mforce*0.35; }
+        }
+        p.vx*=0.985; p.vy*=0.985;
+        if(Math.abs(p.vx)<0.02) p.vx+=(Math.random()-0.5)*0.01;
+        if(Math.abs(p.vy)<0.015) p.vy+=(Math.random()-0.5)*0.008;
+        p.x+=p.vx; p.y+=p.vy;
+        if(p.x<-20)p.x=pw+20; if(p.x>pw+20)p.x=-20;
+        if(p.y<-20){p.y=ph+20;p.x=Math.random()*pw;} if(p.y>ph+20){p.y=-20;p.x=Math.random()*pw;}
+        var glowR=p.r*(2.4+p.z*1.8);
+        var grd=pctx.createRadialGradient(p.x,p.y,0,p.x,p.y,glowR);
+        grd.addColorStop(0,'rgba('+p.c+','+alpha+')'); grd.addColorStop(1,'rgba('+p.c+',0)');
+        pctx.beginPath(); pctx.fillStyle=grd; pctx.arc(p.x,p.y,glowR,0,Math.PI*2); pctx.fill();
+        pctx.beginPath(); pctx.fillStyle='rgba('+p.c+','+Math.min(1,alpha+0.18)+')'; pctx.arc(p.x,p.y,p.r,0,Math.PI*2); pctx.fill();
+        for(var j=i+1;j<particles.length;j++){
+          var p2=particles[j], dx=p.x-p2.x, dy=p.y-p2.y, dist2=dx*dx+dy*dy, maxD=120+(p.z+p2.z)*24;
+          if(dist2<maxD*maxD){ var d=Math.sqrt(dist2); pctx.beginPath(); pctx.strokeStyle='rgba(216,183,140,'+(0.09*(1-d/maxD))+')'; pctx.lineWidth=0.5; pctx.moveTo(p.x,p.y); pctx.lineTo(p2.x,p2.y); pctx.stroke(); }
         }
       }
-      pctx.globalCompositeOperation='source-over';
+      var halo=pctx.createRadialGradient(gx,gy,0,gx,gy,Math.min(pw,ph)*0.32);
+      halo.addColorStop(0,'rgba(216,183,140,0.045)'); halo.addColorStop(0.5,'rgba(157,140,255,0.022)'); halo.addColorStop(1,'rgba(0,0,0,0)');
+      pctx.fillStyle=halo; pctx.fillRect(0,0,pw,ph);
+      requestAnimationFrame(drawParticles);
     }
-    sizeParticles();
-    window.addEventListener('resize',function(){
-      if(ptimer) clearTimeout(ptimer);
-      ptimer=setTimeout(sizeParticles,180);
-    });
+    sizeParticles();initParticles();
+    window.addEventListener('resize',function(){sizeParticles();initParticles();});
     requestAnimationFrame(drawParticles);
   }
-
-  var reveals=[].slice.call(document.querySelectorAll('.reveal'));
-  document.querySelectorAll('.cap-grid,.theme-grid,.dl-grid,.verify-grid').forEach(function(group){
-    [].slice.call(group.children).forEach(function(el,i){el.style.setProperty('--d',i);});
-  });
-  if(!reduce&&'IntersectionObserver' in window){
-    var io=new IntersectionObserver(function(entries){
-      entries.forEach(function(entry){
-        if(entry.isIntersecting){entry.target.classList.add('in');io.unobserve(entry.target);}
-      });
-    },{threshold:.12,rootMargin:'0px 0px -6% 0px'});
-    reveals.forEach(function(el){io.observe(el);});
-  }else{
-    reveals.forEach(function(el){el.classList.add('in');});
-  }
-
-  var navLinks=[].slice.call(document.querySelectorAll('.nav-link'));
-  var sections=navLinks.map(function(a){return document.querySelector(a.getAttribute('href'));}).filter(Boolean);
-  if('IntersectionObserver' in window&&sections.length){
-    var activeObserver=new IntersectionObserver(function(entries){
-      entries.forEach(function(entry){
-        if(entry.isIntersecting){
-          navLinks.forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+entry.target.id);});
-        }
-      });
-    },{rootMargin:'-42% 0px -52% 0px',threshold:0});
-    sections.forEach(function(s){activeObserver.observe(s);});
-  }
-
-  document.querySelectorAll('[data-spot]').forEach(function(card){
-    card.addEventListener('pointermove',function(e){
-      var r=card.getBoundingClientRect();
-      card.style.setProperty('--mx',((e.clientX-r.left)/r.width*100).toFixed(1)+'%');
-      card.style.setProperty('--my',((e.clientY-r.top)/r.height*100).toFixed(1)+'%');
-    });
-  });
-
-  var stage=document.querySelector('.hero-stage');
-  var device=document.querySelector('[data-tilt]');
-  if(stage&&device&&!reduce&&canHover){
-    var raf=null;
-    stage.addEventListener('pointermove',function(e){
-      var r=stage.getBoundingClientRect();
-      var px=(e.clientX-r.left)/r.width-.5;
-      var py=(e.clientY-r.top)/r.height-.5;
-      if(raf) cancelAnimationFrame(raf);
-      raf=requestAnimationFrame(function(){
-        device.style.transform='rotateX('+(-py*5).toFixed(2)+'deg) rotateY('+(px*7).toFixed(2)+'deg)';
-      });
-    });
-    stage.addEventListener('pointerleave',function(){device.style.transform='';});
-  }
-
-  var tabs=[].slice.call(document.querySelectorAll('[role="tab"]'));
-  function activateTab(tab){
-    tabs.forEach(function(t){
-      var on=t===tab;
-      t.setAttribute('aria-selected',String(on));
-      t.tabIndex=on?0:-1;
-      var p=document.getElementById(t.getAttribute('aria-controls'));
-      if(p){p.classList.toggle('active',on);p.hidden=!on;}
-    });
-  }
-  tabs.forEach(function(tab){
-    tab.addEventListener('click',function(){activateTab(tab);});
-    tab.addEventListener('keydown',function(e){
-      var i=tabs.indexOf(tab),next=null;
-      if(e.key==='ArrowRight'||e.key==='ArrowDown'){next=tabs[(i+1)%tabs.length];}
-      if(e.key==='ArrowLeft'||e.key==='ArrowUp'){next=tabs[(i-1+tabs.length)%tabs.length];}
-      if(e.key==='Home'){next=tabs[0];}
-      if(e.key==='End'){next=tabs[tabs.length-1];}
-      if(next){e.preventDefault();activateTab(next);next.focus({preventScroll:true});}
-    });
-  });
-
-  document.querySelectorAll('.faq-q').forEach(function(btn){
-    btn.addEventListener('click',function(){
-      var item=btn.closest('.faq-item');
-      var open=item.classList.toggle('open');
-      btn.setAttribute('aria-expanded',String(open));
-    });
-  });
-
-  var toast=document.querySelector('[data-toast]');
-  var toastTimer=null;
-  function showToast(msg){
-    if(!toast) return;
-    toast.textContent=msg||'已复制';
-    toast.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer=setTimeout(function(){toast.classList.remove('show');},1800);
-  }
-  function fallbackCopy(text){
-    var ta=document.createElement('textarea');
-    ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.left='-9999px';
-    document.body.appendChild(ta);ta.select();
-    var ok=false;
-    try{ok=document.execCommand('copy');}catch(e){ok=false;}
-    document.body.removeChild(ta);
-    return ok;
-  }
-  document.querySelectorAll('[data-copy]').forEach(function(el){
-    function doCopy(e){
-      if(e) e.preventDefault();
-      var text=el.getAttribute('data-copy')||'';
-      var msg=el.getAttribute('data-copy-toast')||'已复制';
-      var done=function(ok){showToast(ok?msg:'复制失败，请手动选择文本');};
-      if(navigator.clipboard&&window.isSecureContext){
-        navigator.clipboard.writeText(text).then(function(){done(true);},function(){done(fallbackCopy(text));});
-      }else{
-        done(fallbackCopy(text));
-      }
-    }
-    el.addEventListener('click',doCopy);
-    if(el.getAttribute('role')==='button'){
-      el.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){doCopy(e);}});
-    }
-  });
 })();
 </script>
 
