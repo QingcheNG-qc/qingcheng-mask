@@ -1493,8 +1493,8 @@ var reveals=[].slice.call(document.querySelectorAll('.reveal'));
     function doCopy(e){
       if(e) e.preventDefault();
       var text=el.getAttribute('data-copy')||'';
-      var msg=el.getAttribute('data-copy-toast')||'宸插鍒?;
-      var done=function(ok){showToast(ok?msg:'澶嶅埗澶辫触锛岃鎵嬪姩閫夋嫨鏂囨湰');};
+      var msg=el.getAttribute('data-copy-toast')||'已复制';
+      var done=function(ok){showToast(ok?msg:'复制失败，请手动选择文本');};
       if(navigator.clipboard&&window.isSecureContext){
         navigator.clipboard.writeText(text).then(function(){done(true);},function(){done(fallbackCopy(text));});
       }else{
@@ -1507,8 +1507,6 @@ var reveals=[].slice.call(document.querySelectorAll('.reveal'));
     }
   });
 })();
-
-
 </script>
 
 </body>
