@@ -665,6 +665,81 @@ ul,ol{list-style:none}
 .panel,.feature-card,.step-card,.arch-card,.repo-card,.risk-card,.faq-item,.quote-card,.dl-card{box-shadow:0 1px 0 rgba(255,255,255,.04), 0 24px 70px rgba(0,0,0,.22);}
 .hero-title .line-2{text-shadow:0 10px 50px rgba(216,183,140,.12);}
 .grain{opacity:.055;}
+
+/* motion polish v2 */
+@keyframes riseIn{from{opacity:0;transform:translate3d(0,22px,0);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes navDrop{from{opacity:0;transform:translate3d(0,-14px,0)}to{opacity:1;transform:none}}
+@keyframes sheen{from{background-position:0% 50%}to{background-position:100% 50%}}
+
+@media (prefers-reduced-motion:no-preference){
+  /* hero entrance */
+  .hero .eyebrow{animation:riseIn .8s var(--ease) both .05s}
+  .hero-title{animation:riseIn .95s var(--ease) both .12s}
+  .hero-lede{animation:riseIn .9s var(--ease) both .24s}
+  .hero-actions{animation:riseIn .9s var(--ease) both .34s}
+  .hero-stats{animation:riseIn .9s var(--ease) both .44s}
+  .hero-mark{animation:fadeIn 1.4s var(--ease) both .3s}
+  .hero .eyebrow{--d:0}
+  .hero .hero-title{--d:1}
+  .hero .hero-lede{--d:3}
+  .hero .hero-actions{--d:4}
+  .hero .hero-stats{--d:5}
+  .nav{animation:navDrop .7s var(--ease) both}
+  .scroll-progress span{transition:transform .12s linear}
+
+  /* reveal: softer, faster, less blur */
+  .js .reveal.in{animation:revealIn .72s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--d,0) * 60ms)}
+
+  /* buttons */
+  .btn{transition:transform .35s var(--ease),box-shadow .4s var(--ease),border-color .4s var(--ease),background-color .4s var(--ease),color .3s ease}
+  .btn:active{transform:translateY(0) scale(.97)}
+  .btn-gold{background-size:180% 180%;background-position:0% 50%;transition:transform .35s var(--ease),box-shadow .4s var(--ease),background-position .6s var(--ease)}
+  .btn-gold:hover{background-position:100% 50%}
+  .nav-cta{transition:transform .3s var(--ease),box-shadow .3s var(--ease),background-color .3s ease}
+  .nav-cta:hover{transform:translateY(-2px)}
+
+  /* nav links underline */
+  .nav-link{position:relative}
+  .nav-link::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:1px;background:linear-gradient(90deg,var(--gold),transparent);transform:scaleX(0);transform-origin:0 50%;transition:transform .35s var(--ease)}
+  .nav-link:hover::after{transform:scaleX(1)}
+
+  /* cards lift */
+  .cap-card,.dl-card,.arch-card,.step-card,.risk-item,.verify-card,.backup-card,.legacy-panel{
+    transition:transform .45s var(--ease),border-color .45s var(--ease),box-shadow .45s var(--ease),background-color .45s var(--ease);
+  }
+  .cap-card:hover,.dl-card:hover,.arch-card:hover,.step-card:hover{transform:translateY(-5px)}
+  .dl-card:hover{border-color:rgba(216,183,140,.28);box-shadow:0 30px 80px rgba(0,0,0,.32),0 0 0 1px rgba(216,183,140,.08)}
+  .log-item{transition:transform .4s var(--ease)}
+  .log-item:hover{transform:translateX(4px)}
+  .log-item::before{transition:box-shadow .4s var(--ease),transform .4s var(--ease)}
+  .log-item:hover::before{transform:scale(1.25);box-shadow:0 0 0 4px rgba(216,183,140,.12)}
+
+  /* theme cards */
+  .theme-card{transition:transform .5s var(--ease),border-color .5s var(--ease),box-shadow .5s var(--ease)}
+  .theme-card:hover{transform:translateY(-6px);border-color:rgba(216,183,140,.26);box-shadow:0 30px 70px rgba(0,0,0,.4)}
+  .theme-card figcaption{transition:transform .5s var(--ease),opacity .5s var(--ease)}
+  .theme-card:hover figcaption{transform:translateY(-3px)}
+
+  /* faq */
+  .faq-q{transition:color .3s ease}
+  .faq-item:hover .faq-q{color:var(--gold-2)}
+  .faq-a-inner{opacity:0;transform:translateY(-6px);transition:opacity .35s var(--ease),transform .35s var(--ease)}
+  .faq-item.open .faq-a-inner{opacity:1;transform:none;transition-delay:.05s}
+
+  /* section head */
+  .section-head h2 em{background-size:200% 100%;transition:background-position .8s var(--ease)}
+  .section-head:hover h2 em{background-position:100% 50%}
+
+  /* copy button feedback */
+  .copy-btn{transition:transform .25s var(--ease),color .25s ease,border-color .25s ease}
+  .copy-btn:active{transform:scale(.94)}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .hero .eyebrow,.hero-title,.hero-lede,.hero-actions,.hero-stats,.hero-mark,.nav{animation:none}
+  .js .reveal.in{animation:none}
+}
 </style>
 </head>
 <body>
@@ -724,7 +799,7 @@ ul,ol{list-style:none}
   <nav class="nav-menu" id="primary-nav" data-nav-menu aria-label="主导航">
     <a class="nav-link" href="#features">能力</a>
     <a class="nav-link" href="#legacy">内核路线</a>
-    <a class="nav-link" href="#download">下载</a>
+    <a class="nav-link" href="#download">仓库</a>
     <a class="nav-link" href="#safety">须知</a>
     <a class="nav-link" href="#changelog">更新日志</a>
     <a class="nav-link" href="#faq">FAQ</a>
@@ -1253,7 +1328,7 @@ ul,ol{list-style:none}
         <h3>产品</h3>
         <a href="#features">能力</a>
         <a href="#legacy">内核路线</a>
-        <a href="#download">下载</a>
+        <a href="#download">仓库</a>
         <a href="#changelog">更新日志</a>
       </div>
       <div class="footer-col">
