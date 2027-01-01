@@ -1,0 +1,4 @@
+倾城 Qingcheng
+Root 与隐藏管理中心
+
+本应用不内置任何内核漏洞利用，不提供一键获取 Root。Root 能力来自设备已获授权的 su（Magisk / KernelSU / APatch，或用户自行获取的临时 Root）；本应用只调用已存在的授权。

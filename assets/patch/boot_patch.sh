@@ -1,0 +1,122 @@
+#!/system/bin/sh
+#######################################################################################
+# APatch Boot Image Patcher
+#######################################################################################
+#
+# Usage: boot_patch.sh <superkey> <bootimage> <flash_to_device:true|false> [ARGS_PASS_TO_KPTOOLS]
+#
+# This script should be placed in a directory with the following files:
+#
+# File name          Type          Description
+#
+# boot_patch.sh      script        A script to patch boot image for APatch.
+#                  (this file)      The script will use files in its same
+#                                  directory to complete the patching process.
+# bootimg            binary        The target boot image
+# kpimg              binary        KernelPatch core Image
+# kptools            executable    The KernelPatch tools binary to inject kpimg to kernel Image
+#
+#######################################################################################
+
+ARCH=$(getprop ro.product.cpu.abi)
+
+# Load utility functions
+. ./util_functions.sh
+
+echo "****************************"
+echo " APatch Boot Image Patcher"
+echo "****************************"
+
+SUPERKEY="$1"
+BOOTIMAGE=$2
+FLASH_TO_DEVICE=$3
+shift 3
+
+[ -z "$SUPERKEY" ] && { >&2 echo "- SuperKey empty!"; exit 1; }
+[ -e "$BOOTIMAGE" ] || { >&2 echo "- $BOOTIMAGE does not exist!"; exit 1; }
+
+# Check for dependencies
+
+command -v ./kptools >/dev/null 2>&1 || { >&2 echo "- Command kptools not found!"; exit 1; }
+
+if [ ! -f kernel ]; then
+echo "- Unpacking boot image"
+
+set -x
+./kptools unpack "$BOOTIMAGE" "$@"
+patch_rc=$?
+set +x
+  if [ $patch_rc -ne 0 ]; then
+    >&2 echo "- Unpack error: $patch_rc"
+    exit $patch_rc
+  fi
+fi
+
+if ! ./kptools -i kernel -f | grep -q 'CONFIG_KALLSYMS=y'; then
+	echo "- Patcher has Aborted!"
+	echo "- APatch requires CONFIG_KALLSYMS to be Enabled."
+	echo "- But your kernel seems NOT enabled it."
+	exit 1
+fi
+
+if ./kptools -i kernel -l | grep -q 'patched=false'; then
+	echo "- Backing boot.img "
+  cp "$BOOTIMAGE" "ori.img" >/dev/null 2>&1 || { >&2 echo "- Backup failed, refusing to patch"; exit 1; }
+  # Bind the backup to THIS image and active slot so boot_unpatch.sh cannot flash a stale
+  # ori.img from another slot into the current boot partition.
+  command -v sha256sum >/dev/null 2>&1 && sha256sum ori.img > ori.img.sha256 2>/dev/null || true
+  getprop ro.boot.slot_suffix 2>/dev/null > ori.img.slot || true
+fi
+
+mv kernel kernel.ori
+
+echo "- Patching kernel"
+
+KPT_ARGS=""
+[ "$SUPERKEY" != "su" ] && KPT_ARGS="-S $SUPERKEY"
+
+set -x
+./kptools -p -i kernel.ori $KPT_ARGS -k kpimg -o kernel "$@"
+patch_rc=$?
+set +x
+
+if [ $patch_rc -ne 0 ]; then
+  >&2 echo "- Patch kernel error: $patch_rc"
+  exit $patch_rc
+fi
+
+echo "- Repacking boot image"
+./kptools repack "$BOOTIMAGE"
+repack_rc=$?
+
+if [ ! $(./kptools -i kernel.ori -f | grep CONFIG_KALLSYMS_ALL=y) ]; then
+	echo "- Detected CONFIG_KALLSYMS_ALL is not set!"
+	echo "- APatch has patched but maybe your device won't boot."
+	echo "- Make sure you have original boot image backup."
+fi
+
+if [ $repack_rc -ne 0 ]; then
+  >&2 echo "- Repack error: $repack_rc"
+  exit $repack_rc
+fi
+
+if [ "$FLASH_TO_DEVICE" = "true" ]; then
+  # Group the device test: && binds tighter than ||, so the old form matched
+  # (block) || (char && patched output) and could flash without new-boot.img.
+  if { [ -b "$BOOTIMAGE" ] || [ -c "$BOOTIMAGE" ]; } && [ -f "new-boot.img" ]; then
+    echo "- Flashing new boot image"
+    flash_image new-boot.img "$BOOTIMAGE"
+    flash_rc=$?
+    if [ $flash_rc -ne 0 ]; then
+      >&2 echo "- Flash error: $flash_rc"
+      exit $flash_rc
+    fi
+  else
+    >&2 echo "- No flashable target or new-boot.img; refusing to claim a flash"
+    exit 1
+  fi
+  echo "- Successfully Flashed!"
+else
+  echo "- Successfully Patched!"
+fi
+

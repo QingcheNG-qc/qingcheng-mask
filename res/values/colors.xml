@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qc_bg">#F7F4F8</color>
+    <color name="qc_surface">#D9FFFFFF</color>
+    <color name="qc_surface_soft">#EBFFFFFF</color>
+    <color name="qc_line">#2A6B7FA6</color>
+    <color name="qc_accent">#6288CC</color>
+    <color name="qc_accent_deep">#3F5FA8</color>
+    <color name="qc_text">#302A38</color>
+    <color name="qc_muted">#6E6576</color>
+    <color name="ic_launcher_background">#F3EAF6</color>
+</resources>
