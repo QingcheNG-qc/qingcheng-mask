@@ -6,7 +6,7 @@
     <string name="home_click_to_install">إضغط للتثبيت</string>
     <string name="home_working">يعمل</string>
     <string name="home_unsupported">غير مدعوم</string>
-    <string name="home_unsupported_reason">لايوجد تعريف KernelSU في نواتك، نواة خاطئة؟</string>
+    <string name="home_unsupported_reason">لايوجد تعريف QingcheNG في نواتك، نواة خاطئة؟</string>
     <string name="home_kernel">إصدار النواة</string>
     <string name="home_susfs_version">إصدار SuSFS</string>
     <string name="home_manager_version">إصدار المدير</string>
@@ -66,10 +66,8 @@
     <string name="safe_mode">الوضع الآمن</string>
     <string name="reboot_to_apply">إعادة التشغيل لتطبيق التغييرات</string>
     <string name="module_magisk_conflict">الوحدات غير متاحة بسبب تعارضها مع Magisk!</string>
-    <string name="home_learn_kernelsu">تعلم KernelSU</string>
-    <string name="home_click_to_learn_kernelsu">تعرف على كيفية تثبيت KernelSU واستخدام الإضافات</string>
-    <string name="home_support_title">إدعمنا</string>
-    <string name="home_support_content">KernelSU مجاني، و سيظل دائماً مجانياً، ومفتوح المصدر. مع ذلك، يمكنك أن تظهر لنا أنك تهتم عبر التبرع</string>
+    <string name="home_learn_more">تعلم QingcheNG</string>
+    <string name="home_click_to_learn_more">تعرف على كيفية تثبيت QingcheNG واستخدام الإضافات</string>
     <string name="profile_default">الإفتراضي</string>
     <string name="profile_template">نموذج</string>
     <string name="profile_custom">مُخصّص</string>
@@ -80,7 +78,7 @@
     <string name="failed_to_update_app_profile">فشل تحديث ملف تعريف التطبيق لـ %s</string>
     <string name="settings_umount_modules_default">الغاء تحميل الإضافات بشكل افتراضي</string>
     <string name="settings_umount_modules_default_summary">القيمة الافتراضية العامة لـ\"إلغاء تحميل الإضافات\" في ملفات تعريف التطبيقات. إذا تم تمكينه، سيزيل جميع تعديلات الإضافات على النظام للتطبيقات التي لا تحتوي على مجموعة ملف تعريف</string>
-    <string name="profile_umount_modules_summary">سيسمح تمكين هذا الخيار لـKernelSU باستعادة أي ملفات معدلة بواسطة الإضافات لهذا التطبيق</string>
+    <string name="profile_umount_modules_summary">سيسمح تمكين هذا الخيار لـQingcheNG باستعادة أي ملفات معدلة بواسطة الإضافات لهذا التطبيق</string>
     <string name="profile_selinux_domain">المجال</string>
     <string name="profile_selinux_rules">القواعد</string>
     <string name="module_update">تحديث</string>
@@ -127,9 +125,9 @@
     <string name="settings_uninstall_temporary">إلغاء التثبيت مؤقتًا</string>
     <string name="settings_uninstall_permanent">إلغاء التثبيت بشكل دائم</string>
     <string name="settings_restore_stock_image">استعادة الصورة الاصلية</string>
-    <string name="settings_uninstall_temporary_message">قم بإلغاء تثبيت KernelSU مؤقتًا، واستعد إلى حالته الأصلية بعد إعادة التشغيل التالية</string>
-    <string name="settings_uninstall_permanent_message">‬إلغاء تثبيت KernelSU .(الروت وجميع الإضافات) بشكل كامل ودائم</string>
-    <string name="settings_restore_stock_image_message">استعادة صورة المصنع المخزنة (في حالة وجود نسخة احتياطية)، والتي تُستخدم عادة قبل OTA؛ إذا كنت بحاجة إلى إلغاء تثبيت KernelSU، فيرجى استخدام \"إلغاء التثبيت الدائم\"</string>
+    <string name="settings_uninstall_temporary_message">قم بإلغاء تثبيت QingcheNG مؤقتًا، واستعد إلى حالته الأصلية بعد إعادة التشغيل التالية</string>
+    <string name="settings_uninstall_permanent_message">‬إلغاء تثبيت QingcheNG .(الروت وجميع الإضافات) بشكل كامل ودائم</string>
+    <string name="settings_restore_stock_image_message">استعادة صورة المصنع المخزنة (في حالة وجود نسخة احتياطية)، والتي تُستخدم عادة قبل OTA؛ إذا كنت بحاجة إلى إلغاء تثبيت QingcheNG، فيرجى استخدام \"إلغاء التثبيت الدائم\"</string>
     <string name="flashing">تركيب</string>
     <string name="flash_success">نجح التركيب</string>
     <string name="flash_failed">فشل التركيب</string>
@@ -194,7 +192,7 @@
     <string name="back">عد مرة أخرى</string>
     <string name="background_set_success">تم تعيين الخلفية بنجاح</string>
     <string name="background_removed">إزالة خلفيات مخصصة</string>
-    <string name="icon_switch_summary">غيّر أيقونة التطبيق لـKernelSU</string>
+    <string name="icon_switch_summary">غيّر أيقونة التطبيق لـQingcheNG</string>
     <string name="app_dpi_title">تم تطبيق DPI</string>
     <string name="app_dpi_summary">ضبط كثافة عرض الشاشة للتطبيق الحالي فقط</string>
     <string name="dpi_size_small">صغير</string>
@@ -215,9 +213,7 @@
     <string name="module_sort_star_first">رتب (المفضلة اولا)</string>
     <string name="reboot_soft">اعادة تشغيل خفيفة</string>
     <string name="get_source_code">تحقق من مصدر البرمجة</string>
-    <string name="get_source_code_detail">تحقق من مصدر البرمجة على GitHub</string>
-    <string name="join_telegram_group">إنضم للمجتمع</string>
-    <string name="join_telegram_group_detail">إنضم لقناتنا على تيليقرام</string>
+    <string name="get_source_code_detail">تحقق من مصدر البرمجة على Gitee</string>
     <string name="open_source_license">رخضة مفتوحة المصدر</string>
     <string name="open_source_license_settings_description">استعرض الادوات ذات الطرف الثالث مفتوحة المصدر ورخصهم</string>
     <string name="visit_home_page">زر الصفحة الرئيسية</string>
@@ -230,7 +226,6 @@
     <string name="settings_auto_jailbreak">جيلبريك تلقائي</string>
     <string name="settings_selinux_hide_reboot_required">أعد التشغيل ليبدأ العمل</string>
     <string name="settings_selinux_hide_failed">خطأ: %d</string>
-    <string name="home_learn_kernelsu_url">https://kernelsu.org/guide/what-is-kernelsu.html</string>
     <string name="profile_namespace">مكان التثبيت</string>
     <string name="profile_namespace_inherited">موروث</string>
     <string name="profile_namespace_global">كلّي</string>
@@ -345,7 +340,7 @@
     <string name="version">إصدار</string>
     <string name="description">الوصف</string>
     <string name="predictive_back_exit_direction">إتجاه الخروج</string>
-    <string name="predictive_back_animation_ksu_classic">KernelSU الكلاسيكي</string>
+    <string name="predictive_back_animation_classic">QingcheNG الكلاسيكي</string>
     <string name="module_update_json">تحديث JSON</string>
     <string name="module_update_json_copied">تم نسخ رابط تحديث JSON</string>
     <string name="dynamic_manager_disabled">معطّل</string>

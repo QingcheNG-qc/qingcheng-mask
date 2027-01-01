@@ -7,6 +7,14 @@
 -classobfuscationdictionary obfuscation-dictionary.txt
 -adaptclassstrings
 -adaptresourcefilecontents **.xml,**.json
+-renamesourcefileattribute SourceFile
+
+# JNI entry points: class names are baked into the native symbol names, and these
+# classes are also referenced from the manifest by their fully-qualified names.
+-keep class com.qingcheng.mask.Natives { *; }
+-keep class com.qingcheng.mask.Natives$* { *; }
+-keep class com.qingcheng.mask.magica.AppZygotePreload { *; }
+-keepclasseswithmembernames,includedescriptorclasses class com.qingcheng.mask.** { native <methods>; }
 
 -dontwarn org.conscrypt.**
 -dontwarn kotlinx.serialization.**
@@ -48,4 +56,4 @@
 -keep class com.yalantis.ucrop** { *; }
 -keep interface com.yalantis.ucrop** { *; }
 
--keep interface com.resukisu.rootService.** { *; }
+-keep interface com.qingcheng.mask.ipc.** { *; }

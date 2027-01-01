@@ -6,7 +6,7 @@
     <string name="home_click_to_install">Нажмите, чтобы установить</string>
     <string name="home_working">Активен</string>
     <string name="home_unsupported">Не поддерживается</string>
-    <string name="home_unsupported_reason">Драйвера KernelSU не найдены в ядре, неверное ядро?</string>
+    <string name="home_unsupported_reason">Драйвера QingcheNG не найдены в ядре, неверное ядро?</string>
     <string name="home_kernel">Версия ядра</string>
     <string name="home_susfs_version">Версия SuSFS</string>
     <string name="home_manager_version">Версия менеджера</string>
@@ -58,9 +58,7 @@
     <string name="reboot_edl">Перезагрузить в EDL</string>
     <string name="about">О приложении</string>
     <string name="get_source_code">Изучить исходный код</string>
-    <string name="get_source_code_detail">Изучить исходный код на GitHub</string>
-    <string name="join_telegram_group">Присоединиться к сообществу</string>
-    <string name="join_telegram_group_detail">Присоединиться к нашему Telegram-сообществу</string>
+    <string name="get_source_code_detail">Изучить исходный код на Gitee</string>
     <string name="open_source_license">Open Source лицензия</string>
     <string name="open_source_license_settings_description">Просмотреть сторонние open-source библиотеки и их лицензии</string>
     <string name="visit_home_page">Посетить домашнюю страницу</string>
@@ -89,11 +87,8 @@
     <string name="settings_selinux_hide_failed">Ошибка: %d</string>
     <string name="reboot_to_apply">Перезагрузите, чтобы изменения вступили в силу</string>
     <string name="module_magisk_conflict">Модули недоступны из-за конфликта с Magisk!</string>
-    <string name="home_learn_kernelsu">Узнайте о KernelSU</string>
-    <string name="home_learn_kernelsu_url">https://kernelsu.org/ru_RU/guide/what-is-kernelsu.html</string>
-    <string name="home_click_to_learn_kernelsu">Узнайте, как установить KernelSU и использовать модули</string>
-    <string name="home_support_title">Поддержите нас</string>
-    <string name="home_support_content">KernelSU был и всегда будет бесплатным и открытым проектом. Однако Вы всегда можете поддержать нас, отправив небольшое пожертвование.</string>
+    <string name="home_learn_more">Узнайте о QingcheNG</string>
+    <string name="home_click_to_learn_more">Узнайте, как установить QingcheNG и использовать модули</string>
     <string name="profile_default">По умолчанию</string>
     <string name="profile_template">Шаблон</string>
     <string name="profile_custom">Пользовательский</string>
@@ -111,7 +106,7 @@
     <string name="conflict_with_apatch">Обнаружен APatch, возможны сбои в работе системы.</string>
     <string name="settings_umount_modules_default">Размонтировать модули по умолчанию</string>
     <string name="settings_umount_modules_default_summary">Глобальное значение по умолчанию для \"Размонтировать модули\" в профиле приложения. При включении будут удалены все модификации модулей в системе для приложений, у которых не задан профиль</string>
-    <string name="profile_umount_modules_summary">Включение этой опции позволит KernelSU восстанавливать любые измененные модулями файлы для данного приложения.</string>
+    <string name="profile_umount_modules_summary">Включение этой опции позволит QingcheNG восстанавливать любые измененные модулями файлы для данного приложения.</string>
     <string name="profile_selinux_domain">Домен</string>
     <string name="profile_selinux_rules">Правила</string>
     <string name="module_update">Обновить</string>
@@ -164,9 +159,9 @@
     <string name="settings_uninstall_temporary">Удалить на время</string>
     <string name="settings_uninstall_permanent">Удалить полностью</string>
     <string name="settings_restore_stock_image">Восстановить сток образ</string>
-    <string name="settings_uninstall_temporary_message">Временно удалить KernelSU, восстановить исходное состояние после следующей перезагрузки.</string>
-    <string name="settings_uninstall_permanent_message">Удалить KernelSU (рут и все модули) полностью.</string>
-    <string name="settings_restore_stock_image_message">Восстановить исходный заводской образ (если существует резервная копия), обычно используется перед OTA; если вам нужно удалить KernelSU, используйте «Удалить полностью».</string>
+    <string name="settings_uninstall_temporary_message">Временно удалить QingcheNG, восстановить исходное состояние после следующей перезагрузки.</string>
+    <string name="settings_uninstall_permanent_message">Удалить QingcheNG (рут и все модули) полностью.</string>
+    <string name="settings_restore_stock_image_message">Восстановить исходный заводской образ (если существует резервная копия), обычно используется перед OTA; если вам нужно удалить QingcheNG, используйте «Удалить полностью».</string>
     <string name="flashing">Прошивка</string>
     <string name="flash_success">Установка выполнена</string>
     <string name="flash_failed">Установка не выполнена</string>
@@ -249,7 +244,7 @@
     <string name="predictive_back_exit_direction">Направления возвращения</string>
     <string name="predictive_back_animation_none">Нет</string>
     <string name="predictive_back_animation_scale">Масштабирование</string>
-    <string name="predictive_back_animation_ksu_classic">Классический KernelSU</string>
+    <string name="predictive_back_animation_classic">Классический QingcheNG</string>
     <string name="predictive_back_exit_direction_follow_gesture">Следовать за жестом</string>
     <string name="predictive_back_exit_direction_always_right">Всегда справа</string>
     <string name="predictive_back_exit_direction_always_left">Всегда слева</string>
@@ -257,7 +252,7 @@
     <string name="background_set_success">Фон успешно установлен</string>
     <string name="background_removed">Пользовательский фон удалён</string>
     <string name="icon_switch_title">Альт. иконка</string>
-    <string name="icon_switch_summary">Поменять иконку приложения на иконку KernelSU</string>
+    <string name="icon_switch_summary">Поменять иконку приложения на иконку QingcheNG</string>
     <string name="icon_switched">Значок переключен</string>
     <string name="module_webui_alert">Сообщение от модуля %s</string>
     <string name="no_such_module">Модуль %s не существует</string>
@@ -400,7 +395,7 @@
     <string name="storage_permission_denied">Загрузка не удалась: требуется разрешение на внешнее хранилище</string>
     <string name="sulog_filter_root_execve">Вызовы execve от root</string>
     <string name="profile_flags">Флаги</string>
-    <string name="profile_flags_desc_no_new_privs">Предотвратить дальнейшее повышение привилегий через KernelSU в контексте этого root-профиля</string>
+    <string name="profile_flags_desc_no_new_privs">Предотвратить дальнейшее повышение привилегий через QingcheNG в контексте этого root-профиля</string>
     <string name="manage_app_profile">Управление шаблонами профилей приложений</string>
     <string name="recently_installed">Недавно установленные</string>
     <string name="settings_check_manager_update">Проверить обновления менеджера</string>
@@ -527,7 +522,6 @@
     <string name="susfs_enable_config">Менеджер SuSFS</string>
     <string name="susfs_enable_config_summary">Включите встроенный менеджер SuSFS. Может конфликтовать со сторонними модулями.</string>
     <string name="susfs_config_disable_warning">Встроенный менеджер SuSFS отключен. Включите его или установите сторонний модуль для использования функций SuSFS.</string>
-    <string name="about_anime_character_sticker"><![CDATA[Иконки лицензированы по специальному соглашению: нарисованы 恰子日日, авторские права принадлежат 明风OuO, а векторные иконки предоставлены этим проектом]]></string>
     <string name="require_manager_version">Требуется обновление менеджера</string>
     <string name="require_kernel_version">Требуется обновление ядра. Нажмите, чтобы установить.</string>
     <string name="require_kernel_version_gki">Требуется обновление ядра</string>

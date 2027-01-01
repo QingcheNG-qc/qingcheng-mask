@@ -37,10 +37,8 @@
     <string name="safe_mode">Biztonságos mód</string>
     <string name="reboot_to_apply">Újraindítás szükséges a módosítások érvénybelépéséhez</string>
     <string name="module_magisk_conflict">A modulok hozzáférése Magisk összeférhetetlenség miatt nem elérhető!</string>
-    <string name="home_learn_kernelsu">Tudj meg többet a KernelSU-ról</string>
-    <string name="home_click_to_learn_kernelsu">Ismerd meg a KernelSU telepítését és a modulok használatát</string>
-    <string name="home_support_title">Itt támogathatsz</string>
-    <string name="home_support_content">A KernelSU ingyenes, nyílt forráskódú és mindig is az lesz. Azonban amennyiben szeretnéd adományozással kifejezheted támogatásod a projekt iránt</string>
+    <string name="home_learn_more">Tudj meg többet a QingcheNG-ról</string>
+    <string name="home_click_to_learn_more">Ismerd meg a QingcheNG telepítését és a modulok használatát</string>
     <string name="profile_default">Alapértelmezett</string>
     <string name="profile_template">Sablon</string>
     <string name="profile_custom">Egyéni</string>
@@ -51,7 +49,7 @@
     <string name="failed_to_update_app_profile">%s App Profile aktualizálás sikertelen</string>
     <string name="settings_umount_modules_default">Modulok alapértelmezett leválasztása</string>
     <string name="settings_umount_modules_default_summary">A „Kernel szintű leválasztás\" kapcsoló globális alapértelmezett értéke az App Profile-ban. Ha engedélyezve van, automatikusan eltávolít minden modulmódosítást a rendszerből azon applikációk esetében, amelyeknek nincs beállított profilja</string>
-    <string name="profile_umount_modules_summary">Ez az opció feljogosítja a KernelSU lecsatolót arra, hogy ezen applikáció számára visszaállítsa a modulok által módosított fájlokat</string>
+    <string name="profile_umount_modules_summary">Ez az opció feljogosítja a QingcheNG lecsatolót arra, hogy ezen applikáció számára visszaállítsa a modulok által módosított fájlokat</string>
     <string name="profile_selinux_domain">Tartomány</string>
     <string name="profile_selinux_rules">Szabályok</string>
     <string name="module_update">Frissítés</string>
@@ -95,9 +93,9 @@
     <string name="settings_uninstall_temporary">Ideiglenes eltávolítás</string>
     <string name="settings_uninstall_permanent">Végleges eltávolítás</string>
     <string name="settings_restore_stock_image">Eredeti képfájl visszaállítása</string>
-    <string name="settings_uninstall_temporary_message">KernelSU implementáció ideiglenes eltávolítása, az eredeti állapot visszaállítása a következő újraindításnál</string>
-    <string name="settings_uninstall_permanent_message">KernelSU implementáció eltávolítása (root és az összes modul). Ezen eltávolítás teljes és végleges</string>
-    <string name="settings_restore_stock_image_message">Gyári képfájl visszaállítása (amennyiben létezik biztonsági mentés). Általában OTA rendszerfrissítést megelőzően használják. Ha a KernelSU implementációt szeretnéd eltávolítani, használd a végleges eltávolítás opciót</string>
+    <string name="settings_uninstall_temporary_message">QingcheNG implementáció ideiglenes eltávolítása, az eredeti állapot visszaállítása a következő újraindításnál</string>
+    <string name="settings_uninstall_permanent_message">QingcheNG implementáció eltávolítása (root és az összes modul). Ezen eltávolítás teljes és végleges</string>
+    <string name="settings_restore_stock_image_message">Gyári képfájl visszaállítása (amennyiben létezik biztonsági mentés). Általában OTA rendszerfrissítést megelőzően használják. Ha a QingcheNG implementációt szeretnéd eltávolítani, használd a végleges eltávolítás opciót</string>
     <string name="flashing">Telepítés</string>
     <string name="flash_success">Sikeres telepítés</string>
     <string name="flash_failed">Sikertelen telepítés</string>
@@ -106,7 +104,7 @@
     <string name="settings_sucompat">SU bináris átirányítása</string>
     <string name="settings_sucompat_summary">Lehetővé teszi az App Profile-ban Superuser engedéllyel rendelkező applikációk számára, hogy superuser shell-t kapjanak a /system/bin/su végrehajtásával; csak új folyamatoknál hatékony</string>
     <string name="settings_kernel_umount">Kernel szintű leválasztás (Umount lecsatoló)</string>
-    <string name="settings_kernel_umount_summary">KernelSU implementáció által vezérelt kernel szintű lecsatoló engedélyezése</string>
+    <string name="settings_kernel_umount_summary">QingcheNG implementáció által vezérelt kernel szintű lecsatoló engedélyezése</string>
     <string name="learn_more">Tudj meg többet</string>
     <string name="home_susfs_version">SuSFS verzió</string>
     <string name="home_seccomp_status">Seccomp állapot</string>
@@ -127,12 +125,10 @@
     <string name="module_sort_action_first">Sorbarendezés (futtathatóak előre)</string>
     <string name="module_sort_star_first">Sorbarendezés (csillagozottak előre)</string>
     <string name="module_sort_enabled_first">Sorbarendezés (aktívak előre)</string>
-    <string name="join_telegram_group">Válj közösségünk részévé</string>
-    <string name="join_telegram_group_detail">Csatlakozz a telegram csoportunkhoz</string>
     <string name="open_source_license">Nyílt forráskódú licencek</string>
     <string name="open_source_license_settings_description">Tekintsd meg a harmadik féltől származó nyílt forráskódú könyvtárakat és azok szabadságjogait</string>
     <string name="get_source_code">Forráskód</string>
-    <string name="get_source_code_detail">Forráskód megtekintése GitHubon</string>
+    <string name="get_source_code_detail">Forráskód megtekintése Giteeon</string>
     <string name="metamodule_uninstall_confirm">Biztos el akarod távolítani ezt a modult: %s? Ennek a modulnak az eltávolítása hatással lesz az összes többi modulra, és bizonyos funkciók amiket a metamodul szolgáltatott (mint például modulok által létrehozott könyvtárak fájlrendszerhez való csatolása) nem lesznek elérhetőek</string>
     <string name="settings_adb_root_summary">Adbd daemon futtatása root jogosultsággal</string>
     <string name="settings_selinux_hide">SELinux módosítások elrejtése</string>
@@ -143,7 +139,7 @@
     <string name="profile_namespace_global">Globális</string>
     <string name="profile_namespace_individual">Egyedi</string>
     <string name="profile_flags">Flagek</string>
-    <string name="profile_flags_desc_no_new_privs">Megakadályozza a további KernelSU jogosultságok kisajátítását ezen root profil kontextus keretein belül.</string>
+    <string name="profile_flags_desc_no_new_privs">Megakadályozza a további QingcheNG jogosultságok kisajátítását ezen root profil kontextus keretein belül.</string>
     <string name="debug_version_notice">Úgy tűnik az applikáció fejlesztői változatát (DEBUG build) használod, amennyiben nem tudod mi ez, töltsd le és telepítsd a felhasználói (RELEASE build) változatot</string>
     <string name="unofficial_version_notice">Úgy tűnik az applikáció amit használsz nem a hivatalos %s kiadás, így a megfelelő jogosultságkezelés nem garantált.</string>
     <string name="conflict_with_apatch">Úgy tűnik az APatch is telepítve van, megfelelő és zavartalan működés nem garantált.</string>
@@ -198,7 +194,7 @@
     <string name="settings_mode_disable_until_reboot">Újraindításig megtagad</string>
     <string name="settings_mode_disable_always">Mindig megtagad</string>
     <string name="settings_sulog">SU Napló</string>
-    <string name="settings_sulog_summary">Minden root-tal kapcsolatos esemény naplózása a KernelSU SU Log (napló) fájlokba</string>
+    <string name="settings_sulog_summary">Minden root-tal kapcsolatos esemény naplózása a QingcheNG SU Log (napló) fájlokba</string>
     <string name="feature_status_managed_summary">Ezt a funkciót jelenleg egy modul irányítja</string>
     <string name="settings_mode_default">Alapértelmezett</string>
     <string name="theme_settings">Téma beállítások</string>
@@ -251,7 +247,7 @@
     <string name="background_set_success">Háttérkép beállítása sikeres</string>
     <string name="background_removed">Személyreszabott háttérkép eltávolítása sikeres</string>
     <string name="icon_switch_title">Alternatív ikon</string>
-    <string name="icon_switch_summary">KernelSU ikon használata</string>
+    <string name="icon_switch_summary">QingcheNG ikon használata</string>
     <string name="icon_switched">Ikon lecserélve</string>
     <string name="module_webui_alert">Modulüzenet %s</string>
     <string name="no_such_module">%s modul nem létezik</string>
@@ -287,7 +283,7 @@
     <string name="jailbreak_mode">Jailbreak mód</string>
     <string name="jailbreak_timeout">Jailbreak nem ment végbe, ellenőrizd a naplóbejegyzéseket</string>
     <string name="manage_app_profile">App Profile Sablonkezelő</string>
-    <string name="predictive_back_animation_ksu_classic">KernelSU klasszikus</string>
+    <string name="predictive_back_animation_classic">QingcheNG klasszikus</string>
     <string name="persistent">Tartós</string>
     <string name="temporary">Átmeneti</string>
     <string name="susfs_config_title">SuSFS Menedzser</string>
@@ -461,7 +457,6 @@
     <string name="settings_check_beta_update">Béta frissítések lekérdezése</string>
     <string name="settings_check_beta_update_summary">Lekérdezi a fő branch béta kiadásait</string>
     <string name="manager_update_details">Verzió: %1$s (%2$d)\nArchitektúra: %3$s</string>
-    <string name="home_learn_kernelsu_url">https://kernelsu.org/guide/what-is-kernelsu.html</string>
     <string name="app_profile_template_id">Sablon ID</string>
     <string name="unknown_signature">Ismeretlen</string>
     <string name="show_detail_or_hide_detail">Részletek megjelenítése vagy elrejtése</string>
@@ -498,7 +493,7 @@
     <string name="susfs_path_subtype_path">Normál gyanús útvonal</string>
     <string name="susfs_path_subtype_loop">Hurkolt gyanús útvonal</string>
     <string name="susfs_path_is_loop">Hurkolt</string>
-    <string name="susfs_redirect_uid_schemes_description">UID sémák:\n0: Nem applikáció folyamatok (UID &lt; 10000)\n1: UID 0 root felhatalmazott folyamatok amelyek a KernelSU implementáció tartományán kívül esnek.\n2: Minden nem SU folyamat (elővigyázatosság szükséges)\n3: Leválasztott applikáció folyamatok de UID ≥ 10000 (elővigyázatosság szükséges)\n4: Minden leválasztott folyamat, beleértve a legtöbb init parancs által indított folyamatot (elővigyázatosság szükséges)</string>
+    <string name="susfs_redirect_uid_schemes_description">UID sémák:\n0: Nem applikáció folyamatok (UID &lt; 10000)\n1: UID 0 root felhatalmazott folyamatok amelyek a QingcheNG implementáció tartományán kívül esnek.\n2: Minden nem SU folyamat (elővigyázatosság szükséges)\n3: Leválasztott applikáció folyamatok de UID ≥ 10000 (elővigyázatosság szükséges)\n4: Minden leválasztott folyamat, beleértve a legtöbb init parancs által indított folyamatot (elővigyázatosság szükséges)</string>
     <string name="susfs_redirect_description">UID sémát követő folyamatok által lehívott útvonalak felhasználó által megadott színlelt könyvtárra mutató célútvonalra való reaktív átvezetése.</string>
     <string name="susfs_tab_open_redirect">Reaktív Átvezetés</string>
     <string name="module_shortcut_permission_tip_xiaomi">Engedélyezd az applikáció számára a „Parancsikonok létrehozása a kezdőképernyőn” jogosultságot a Xiaomi beállításaiban.</string>
@@ -527,7 +522,6 @@
     <string name="susfs_enable_config">SuSFS Menedzser</string>
     <string name="susfs_enable_config_summary">Beépített SuSFS Menedzser engedélyezése vagy letiltása. Valamely harmadik féltől származó modullal összeférhetetlen lehet.</string>
     <string name="susfs_config_disable_warning">Beépített SuSFS Menedzser letiltva. Engedélyezd, vagy telepíts egy harmadik féltől származó modult a SuSFS funkciók használatához.</string>
-    <string name="about_anime_character_sticker"><![CDATA[Az ikonok egy különleges megállapodás keretében kerültek licencelésre: a rajzokat 怡子曰曰 készítette, a szerzői jogok 明风 OuO-t illetik, a vektorizált ikonokat pedig ez a projekt biztosítja.]]></string>
     <string name="require_manager_version">Root menedzser frissítése szükséges</string>
     <string name="require_kernel_version">Kernel frissítése szükséges. Kattints a telepítéshez.</string>
     <string name="require_kernel_version_gki">Kernel frissítése szükséges</string>

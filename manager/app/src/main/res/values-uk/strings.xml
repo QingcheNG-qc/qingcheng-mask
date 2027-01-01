@@ -6,7 +6,7 @@
     <string name="home_click_to_install">Натисніть, щоб встановити</string>
     <string name="home_working">Працює</string>
     <string name="home_unsupported">Не підтримується</string>
-    <string name="home_unsupported_reason">Драйвер KernelSU не виявлено у вашому ядрі. Можливо, у вас неправильне ядро.</string>
+    <string name="home_unsupported_reason">Драйвер QingcheNG не виявлено у вашому ядрі. Можливо, у вас неправильне ядро.</string>
     <string name="home_kernel">Версія ядра</string>
     <string name="home_susfs_version">Версія SuSFS</string>
     <string name="home_manager_version">Версія менеджера</string>
@@ -59,9 +59,7 @@
     <string name="reboot_edl">Перезавантажити в режим EDL</string>
     <string name="about">Про додаток</string>
     <string name="get_source_code">Переглянути вихідний код</string>
-    <string name="get_source_code_detail">Переглянути вихідний код на GitHub</string>
-    <string name="join_telegram_group">Приєднатися до спільноти</string>
-    <string name="join_telegram_group_detail">Приєднатися до нашого Telegram-каналу</string>
+    <string name="get_source_code_detail">Переглянути вихідний код на Gitee</string>
     <string name="open_source_license">Ліцензія відкритого програмного забезпечення</string>
     <string name="open_source_license_settings_description">Переглянути сторонні бібліотеки з відкритим кодом та їхні ліцензії</string>
     <string name="visit_home_page">Відвідати домашню сторінку</string>
@@ -90,11 +88,8 @@
     <string name="settings_selinux_hide_failed">Помилка: %d</string>
     <string name="reboot_to_apply">Перезавантажте, щоб застосувати</string>
     <string name="module_magisk_conflict">Модулі недоступні через конфлікт з Magisk!</string>
-    <string name="home_learn_kernelsu">Дізнатися про KernelSU</string>
-    <string name="home_learn_kernelsu_url">https://kernelsu.org/guide/what-is-kernelsu.html</string>
-    <string name="home_click_to_learn_kernelsu">Дізнайтеся, як встановити KernelSU та використовувати модулі</string>
-    <string name="home_support_title">Підтримати нас</string>
-    <string name="home_support_content">KernelSU є, і завжди буде, безкоштовним та з відкритим вихідним кодом. Однак ви можете показати нам свою підтримку, зробивши пожертву.</string>
+    <string name="home_learn_more">Дізнатися про QingcheNG</string>
+    <string name="home_click_to_learn_more">Дізнайтеся, як встановити QingcheNG та використовувати модулі</string>
     <string name="profile_default">За замовчуванням</string>
     <string name="profile_template">Шаблон</string>
     <string name="profile_custom">Власний</string>
@@ -105,7 +100,7 @@
     <string name="profile_groups">Групи</string>
     <string name="profile_capabilities">Можливості</string>
     <string name="profile_flags">Flags</string>
-    <string name="profile_flags_desc_no_new_privs">Запобігти подальшому підвищенню привілеїв через KernelSU в контексті цього root-профілю.</string>
+    <string name="profile_flags_desc_no_new_privs">Запобігти подальшому підвищенню привілеїв через QingcheNG в контексті цього root-профілю.</string>
     <string name="profile_selinux_context">Контекст SELinux</string>
     <string name="profile_umount_modules">Розмонтувати модулі</string>
     <string name="failed_to_update_app_profile">Не вдалося оновити профіль додатка для %s</string>
@@ -114,7 +109,7 @@
     <string name="conflict_with_apatch">Виявлено APatch. Деякі функції можуть не працювати.</string>
     <string name="settings_umount_modules_default">Розмонтовувати модулі за замовчуванням</string>
     <string name="settings_umount_modules_default_summary">Глобальне значення за замовчуванням для \"Розмонтувати модулі\" у профілі додатка. Якщо ввімкнено, це видалить усі зміни системи, зроблені модулями, для додатків без встановленого профілю</string>
-    <string name="profile_umount_modules_summary">Увімкнення цієї опції дозволить KernelSU відновити будь-які змінені модулями файли для цього додатка</string>
+    <string name="profile_umount_modules_summary">Увімкнення цієї опції дозволить QingcheNG відновити будь-які змінені модулями файли для цього додатка</string>
     <string name="profile_selinux_domain">Домен</string>
     <string name="profile_selinux_rules">Правила</string>
     <string name="module_update">Оновити</string>
@@ -169,9 +164,9 @@
     <string name="settings_uninstall_temporary">Тимчасово видалити</string>
     <string name="settings_uninstall_permanent">Видалити назавжди</string>
     <string name="settings_restore_stock_image">Відновити стоковий образ</string>
-    <string name="settings_uninstall_temporary_message">Тимчасово видалити KernelSU, відновлення до початкового стану після наступного перезавантаження.</string>
-    <string name="settings_uninstall_permanent_message">Повне та остаточне видалення KernelSU (Root та всі модулі).</string>
-    <string name="settings_restore_stock_image_message">Відновити стоковий заводський образ (якщо існує резервна копія), зазвичай використовується перед OTA; якщо потрібно видалити KernelSU, використовуйте \"Видалити назавжди\".</string>
+    <string name="settings_uninstall_temporary_message">Тимчасово видалити QingcheNG, відновлення до початкового стану після наступного перезавантаження.</string>
+    <string name="settings_uninstall_permanent_message">Повне та остаточне видалення QingcheNG (Root та всі модулі).</string>
+    <string name="settings_restore_stock_image_message">Відновити стоковий заводський образ (якщо існує резервна копія), зазвичай використовується перед OTA; якщо потрібно видалити QingcheNG, використовуйте \"Видалити назавжди\".</string>
     <string name="flashing">Прошивка</string>
     <string name="flash_success">Прошивка успішна</string>
     <string name="flash_failed">Прошивка не вдалася</string>
@@ -215,12 +210,12 @@
     <string name="settings_sucompat">Перенаправлення бінарного файлу su</string>
     <string name="settings_sucompat_summary">Дозволяє додаткам з правами Суперкористувача в профілі додатка отримати оболонку суперкористувача шляхом виконання /system/bin/su; діє тільки для нових процесів.</string>
     <string name="settings_kernel_umount">Розмонтування ядра</string>
-    <string name="settings_kernel_umount_summary">Поведінка розмонтування на рівні ядра, контрольована KernelSU</string>
+    <string name="settings_kernel_umount_summary">Поведінка розмонтування на рівні ядра, контрольована QingcheNG</string>
     <string name="feature_status_unsupported_summary">Ядро не підтримує цю функцію</string>
     <string name="settings_mode_disable_until_reboot">Вимкнути до перезавантаження</string>
     <string name="settings_mode_disable_always">Завжди вимкнено</string>
     <string name="settings_sulog">SU Лог</string>
-    <string name="settings_sulog_summary">Записувати події, пов\'язані з root, у файли журналу KernelSU sulog.</string>
+    <string name="settings_sulog_summary">Записувати події, пов\'язані з root, у файли журналу QingcheNG sulog.</string>
     <string name="feature_status_managed_summary">Ця функція керується модулем</string>
     <string name="settings_mode_default">За замовчуванням</string>
     <string name="theme_settings">Налаштування теми</string>
@@ -268,7 +263,7 @@
     <string name="predictive_back_animation_none">Немає</string>
     <string name="predictive_back_animation_aosp">AOSP</string>
     <string name="predictive_back_animation_scale">Масштабування</string>
-    <string name="predictive_back_animation_ksu_classic">Класичний KernelSU</string>
+    <string name="predictive_back_animation_classic">Класичний QingcheNG</string>
     <string name="predictive_back_exit_direction_follow_gesture">За жестом</string>
     <string name="predictive_back_exit_direction_always_right">Завжди праворуч</string>
     <string name="predictive_back_exit_direction_always_left">Завжди ліворуч</string>
@@ -276,7 +271,7 @@
     <string name="background_set_success">Фон успішно встановлено</string>
     <string name="background_removed">Видалено власні фони</string>
     <string name="icon_switch_title">Альтернативна іконка</string>
-    <string name="icon_switch_summary">Змінити іконку запуску на іконку KernelSU.</string>
+    <string name="icon_switch_summary">Змінити іконку запуску на іконку QingcheNG.</string>
     <string name="icon_switched">Іконку змінено</string>
     <string name="module_webui_alert">Повідомлення від модуля %s</string>
     <string name="no_such_module">Модуль %s не існує</string>
@@ -527,7 +522,6 @@
     <string name="susfs_enable_config_summary">Увімкнути вбудований менеджер SUSFS. Може конфліктувати зі сторонніми модулями.</string>
     <string name="susfs_enable_config">Менеджер SUSFS</string>
     <string name="settings_custom_monospace_font">Використовувати вбудований моноширинний шрифт</string>
-    <string name="about_anime_character_sticker"><![CDATA[Піктограми ліцензовані за спеціальною угодою: намальовані 怡子曰曰, авторські права належать 明风 OuO, а векторизовані піктограми надані цим проєктом.]]></string>
     <string name="require_kernel_version_gki">Потрібне оновлення ядра</string>
     <string name="require_manager_version">Потрібне оновлення менеджера</string>
     <string name="require_kernel_version">Потрібне оновлення ядра. Натисніть, щоб встановити.</string>

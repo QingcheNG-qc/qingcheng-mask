@@ -5,7 +5,7 @@
     <string name="home_click_to_install">กดเพื่อติดตั้ง</string>
     <string name="home_working">กำลังทำงาน</string>
     <string name="home_unsupported">ไม่รองรับ</string>
-    <string name="home_unsupported_reason">ตอนนี้ KernelSU รองรับเคอร์เนลประเภท GKI เท่านั้น</string>
+    <string name="home_unsupported_reason">ตอนนี้ QingcheNG รองรับเคอร์เนลประเภท GKI เท่านั้น</string>
     <string name="home_kernel">เคอร์เนล</string>
     <string name="home_susfs_version">SuSFS Version</string>
     <string name="home_manager_version">เวอร์ชันตัวจัดการ</string>
@@ -41,10 +41,8 @@
     <string name="safe_mode">โหมดปลอดภัย</string>
     <string name="reboot_to_apply">รีบูตเพื่อให้มีผล</string>
     <string name="module_magisk_conflict">โมดูลไม่สามารถใช้งานได้ เนื่องจากขัดแย้งกับ Magisk!</string>
-    <string name="home_learn_kernelsu">เรียนรู้เกี่ยวกับ KernelSU</string>
-    <string name="home_click_to_learn_kernelsu">เรียนรู้วิธีการติดตั้ง KernelSU และวิธีใช้งานโมดูลต่าง ๆ</string>
-    <string name="home_support_title">สนับสนุนพวกเรา</string>
-    <string name="home_support_content">KernelSU เป็นโอเพ่นซอร์สฟรีทั้งจากนี้และตลอดไป อย่างไรก็ตาม คุณสามารถแสดงความห่วงใยได้ด้วยการบริจาค</string>
+    <string name="home_learn_more">เรียนรู้เกี่ยวกับ QingcheNG</string>
+    <string name="home_click_to_learn_more">เรียนรู้วิธีการติดตั้ง QingcheNG และวิธีใช้งานโมดูลต่าง ๆ</string>
     <string name="profile_default">ค่าเริ่มต้น</string>
     <string name="profile_template">เทมเพลต</string>
     <string name="profile_custom">กำหนดเอง</string>
@@ -55,7 +53,7 @@
     <string name="failed_to_update_app_profile">ไม่สามารถอัปเดตโปรไฟล์แอปสำหรับ %s ได้</string>
     <string name="settings_umount_modules_default">Umount โมดูลตามค่าเริ่มต้น</string>
     <string name="settings_umount_modules_default_summary">หากเปิดใช้งานค่าเริ่มต้นโดยทั่วไปสำหรับ \"Umount โมดูล\" ในโปรไฟล์แอป จะเป็นการลบการแก้ไขโมดูลทั้งหมดในระบบสำหรับแอปพลิเคชันที่ไม่มีการตั้งค่าโปรไฟล์</string>
-    <string name="profile_umount_modules_summary">การเปิดใช้งานตัวเลือกนี้จะทำให้ KernelSU สามารถกู้คืนไฟล์ที่แก้ไขโดยโมดูลสำหรับแอปนี้ได้</string>
+    <string name="profile_umount_modules_summary">การเปิดใช้งานตัวเลือกนี้จะทำให้ QingcheNG สามารถกู้คืนไฟล์ที่แก้ไขโดยโมดูลสำหรับแอปนี้ได้</string>
     <string name="profile_selinux_domain">โดเมน</string>
     <string name="profile_selinux_rules">กฎ</string>
     <string name="module_update">อัปเดต</string>
@@ -102,9 +100,9 @@
     <string name="settings_uninstall_temporary">ถอนการติดตั้งชั่วคราว</string>
     <string name="settings_uninstall_permanent">ถอนการติดตั้งถาวร</string>
     <string name="settings_restore_stock_image">เรียกคืนอิมเมจดั้งเดิม</string>
-    <string name="settings_uninstall_temporary_message">ถอนการติดตั้ง KernelSU ชั่วคราว จะคืนค่าเป็นสถานะดั้งเดิมหลังจากรีบูตในครั้งถัดไป</string>
-    <string name="settings_uninstall_permanent_message">การถอนการติดตั้ง KernelSU (การรูทและโมดูลทั้งหมด) อย่างสมบูรณ์โดยถาวร</string>
-    <string name="settings_restore_stock_image_message">คืนค่าโรงงานอิมเมจดั้งเดิม (หากมีข้อมูลสำรอง) ส่วนใหญ่มักใช้ก่อนทำการ OTA ซึ่งหากคุณต้องการถอนการติดตั้ง KernelSU โปรดใช้ \"ถอนการติดตั้งถาวร\"</string>
+    <string name="settings_uninstall_temporary_message">ถอนการติดตั้ง QingcheNG ชั่วคราว จะคืนค่าเป็นสถานะดั้งเดิมหลังจากรีบูตในครั้งถัดไป</string>
+    <string name="settings_uninstall_permanent_message">การถอนการติดตั้ง QingcheNG (การรูทและโมดูลทั้งหมด) อย่างสมบูรณ์โดยถาวร</string>
+    <string name="settings_restore_stock_image_message">คืนค่าโรงงานอิมเมจดั้งเดิม (หากมีข้อมูลสำรอง) ส่วนใหญ่มักใช้ก่อนทำการ OTA ซึ่งหากคุณต้องการถอนการติดตั้ง QingcheNG โปรดใช้ \"ถอนการติดตั้งถาวร\"</string>
     <string name="flashing">กำลังแฟลช</string>
     <string name="flash_success">แฟลชสำเร็จ</string>
     <string name="flash_failed">แฟลชล้มเหลว</string>
@@ -113,7 +111,7 @@
     <string name="settings_sucompat">เปลี่ยนเส้นทางไบนารี su</string>
     <string name="settings_sucompat_summary">อนุญาตให้แอปที่ได้รับอนุญาต Superuser ในโปรไฟล์แอปได้รับเชล superuser โดยการเรียกใช้ /system/bin/su; มีผลเฉพาะกับกระบวนการใหม่เท่านั้น</string>
     <string name="settings_kernel_umount">การเลิกเมานต์เคอร์เนล</string>
-    <string name="settings_kernel_umount_summary">พฤติกรรมการเลิกเมานต์ระดับเคอร์เนลที่ควบคุมโดย KernelSU</string>
+    <string name="settings_kernel_umount_summary">พฤติกรรมการเลิกเมานต์ระดับเคอร์เนลที่ควบคุมโดย QingcheNG</string>
     <string name="learn_more">เรียนรู้เพิ่มเติม</string>
     <string name="home_seccomp_status">สถานะของ Seccomp (Secure Computing Mode)</string>
     <string name="seccomp_status_not_supported">ไม่รองรับ</string>
@@ -141,11 +139,8 @@
     <string name="module_repo">คลังโมดูล</string>
     <string name="module_sort_star_first">เรียงลำดับ (ติดดาว)</string>
     <string name="reboot_soft">ซอร์ฟ รีบูต</string>
-    <string name="about_anime_character_sticker"><![CDATA[ไอคอนเหล่านี้อยู่ภายใต้ข้อตกลงการอนุญาตใช้งานพิเศษ โดยวาดโดย 怡子曰曰 ลิขสิทธิ์เป็นของ 明风 OuO และไอคอนในรูปแบบเวกเตอร์จัดทำขึ้นโดยโครงการนี้]]></string>
     <string name="get_source_code">ตรวจสอบซอร์สโค้ด</string>
-    <string name="get_source_code_detail">ตรวจสอบซอร์สโค้ดใน Github</string>
-    <string name="join_telegram_group">เข้าร่วมชุมชนกับพวกเรา</string>
-    <string name="join_telegram_group_detail">เข้าร่วมกลุ่มเทเลแกรม</string>
+    <string name="get_source_code_detail">ตรวจสอบซอร์สโค้ดใน Gitee</string>
     <string name="open_source_license">สัญญาอนุญาตโอเพนซอร์ส</string>
     <string name="open_source_license_settings_description">ดูไลบรารีโอเพนซอร์สของบุคคลที่สามและสัญญาอนุญาตของไลบรารีเหล่านั้น</string>
     <string name="visit_home_page">ไปที่หน้าแรก</string>

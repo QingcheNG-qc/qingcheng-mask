@@ -6,7 +6,7 @@
     <string name="home_click_to_install">Yüklemek için tıklayın</string>
     <string name="home_working">Çalışıyor</string>
     <string name="home_unsupported">Desteklenmiyor</string>
-    <string name="home_unsupported_reason">Kernel\'inizde KernelSU sürücüsü algılanmadı, yanlış çekirdek mi?</string>
+    <string name="home_unsupported_reason">Kernel\'inizde QingcheNG sürücüsü algılanmadı, yanlış çekirdek mi?</string>
     <string name="home_kernel">Kernel Sürümü</string>
     <string name="home_susfs_version">SuSFS Sürümü</string>
     <string name="home_manager_version">Yönetici Sürümü</string>
@@ -59,9 +59,7 @@
     <string name="reboot_edl">EDL moduna yeniden başlat</string>
     <string name="about">Hakkında</string>
     <string name="get_source_code">Kaynak kodunu görüntüle</string>
-    <string name="get_source_code_detail">GitHub üzerinden kaynak kodunu görüntüle</string>
-    <string name="join_telegram_group">Topluluğa katıl</string>
-    <string name="join_telegram_group_detail">Telegram kanalımıza katıl</string>
+    <string name="get_source_code_detail">Gitee üzerinden kaynak kodunu görüntüle</string>
     <string name="open_source_license">Açık Kaynak Lisansı</string>
     <string name="open_source_license_settings_description">Üçüncü parti açık kaynak kütüphaneleri ve lisanslarını görüntüle</string>
     <string name="visit_home_page">Ana sayfayı ziyaret et</string>
@@ -86,10 +84,8 @@
     <string name="settings_adb_root_summary">Adbd arka plan hizmetini root yetkisi ile çalıştır</string>
     <string name="reboot_to_apply">Etkili olması için yeniden başlatın</string>
     <string name="module_magisk_conflict">Modüller Magisk\'le çakıştığı için kullanılamıyor!</string>
-    <string name="home_learn_kernelsu">KernelSU\'yu öğrenin</string>
-    <string name="home_click_to_learn_kernelsu">KernelSU\'yu nasıl yükleyeceğinizi ve modülleri nasıl kullanacağınızı öğrenin</string>
-    <string name="home_support_title">Bizi destekleyin</string>
-    <string name="home_support_content">KernelSU, her zaman olduğu gibi ücretsiz ve açık kaynaklıdır. Ancak bir bağış yaparak bizi destekleyebilirsiniz</string>
+    <string name="home_learn_more">QingcheNG\'yu öğrenin</string>
+    <string name="home_click_to_learn_more">QingcheNG\'yu nasıl yükleyeceğinizi ve modülleri nasıl kullanacağınızı öğrenin</string>
     <string name="profile_default">Varsayılan</string>
     <string name="profile_template">Şablon</string>
     <string name="profile_custom">Özel</string>
@@ -106,7 +102,7 @@
     <string name="conflict_with_apatch">APatch tespit edildi, her şey çalışmayı durdurabilir.</string>
     <string name="settings_umount_modules_default">Modüllerin bağlantısını varsayılan olarak kes</string>
     <string name="settings_umount_modules_default_summary">Uygulama Profilindeki \"Modüllerin bağlantısını kes\" seçeneği için küresel varsayılan değer. Etkinleştirilirse, profili ayarlanmamış uygulamalar için sistemdeki tüm modül değişikliklerini kaldırır</string>
-    <string name="profile_umount_modules_summary">Bu seçeneği etkinleştirmek, KernelSU\'nun bu uygulama için modüller tarafından değiştirilen dosyaları geri yüklemesine izin verecektir</string>
+    <string name="profile_umount_modules_summary">Bu seçeneği etkinleştirmek, QingcheNG\'nun bu uygulama için modüller tarafından değiştirilen dosyaları geri yüklemesine izin verecektir</string>
     <string name="profile_selinux_domain">Etki alanı</string>
     <string name="profile_selinux_rules">Kurallar</string>
     <string name="module_update">Güncelle</string>
@@ -158,9 +154,9 @@
     <string name="settings_uninstall_temporary">Geçici olarak kaldır</string>
     <string name="settings_uninstall_permanent">Kalıcı olarak kaldır</string>
     <string name="settings_restore_stock_image">Fabrika imajını geri yükle</string>
-    <string name="settings_uninstall_temporary_message">KernelSU\'yu geçici olarak kaldırır, bir sonraki yeniden başlatmadan sonra orijinal durumuna geri döner</string>
-    <string name="settings_uninstall_permanent_message">KernelSU\'yu (root ve tüm modüller) tamamen ve kalıcı olarak kaldırır</string>
-    <string name="settings_restore_stock_image_message">Fabrika imajını geri yükler (eğer bir yedeği varsa), genellikle OTA güncellemesinden önce kullanılır; KernelSU\'yu kaldırmanız gerekiyorsa, lütfen \"Kalıcı olarak kaldır\" seçeneğini kullanın</string>
+    <string name="settings_uninstall_temporary_message">QingcheNG\'yu geçici olarak kaldırır, bir sonraki yeniden başlatmadan sonra orijinal durumuna geri döner</string>
+    <string name="settings_uninstall_permanent_message">QingcheNG\'yu (root ve tüm modüller) tamamen ve kalıcı olarak kaldırır</string>
+    <string name="settings_restore_stock_image_message">Fabrika imajını geri yükler (eğer bir yedeği varsa), genellikle OTA güncellemesinden önce kullanılır; QingcheNG\'yu kaldırmanız gerekiyorsa, lütfen \"Kalıcı olarak kaldır\" seçeneğini kullanın</string>
     <string name="flashing">Kuruluyor</string>
     <string name="flash_success">Başarıyla kuruldu</string>
     <string name="flash_failed">Kurulum başarısız</string>
@@ -191,7 +187,7 @@
     <string name="settings_mode_disable_until_reboot">Yeniden başlatılıncaya kadar devre dışı bırak</string>
     <string name="settings_mode_disable_always">Tamamen devre dışı bırak</string>
     <string name="settings_sulog">SU Günlükleri</string>
-    <string name="settings_sulog_summary">Süper Kullanıcı ile alakalı olayları KernelSU SU günlükleri dosyalarına kaydet.</string>
+    <string name="settings_sulog_summary">Süper Kullanıcı ile alakalı olayları QingcheNG SU günlükleri dosyalarına kaydet.</string>
     <string name="feature_status_managed_summary">Bu özellik bir modül tarafından yönetiliyor</string>
     <string name="settings_mode_default">Varsayılan</string>
     <string name="simple_mode">Basit mod</string>
@@ -234,7 +230,7 @@
     <string name="background_set_success">Arka plan görüntüsü başarıyla ayarlandı</string>
     <string name="background_removed">Özel arkaplan görüntüleri kaldırıldı</string>
     <string name="icon_switch_title">Alternatif simge</string>
-    <string name="icon_switch_summary">Başlatıcı simgesini KernelSU simgesiyle değiştirin</string>
+    <string name="icon_switch_summary">Başlatıcı simgesini QingcheNG simgesiyle değiştirin</string>
     <string name="icon_switched">Simge değiştirildi</string>
     <string name="module_webui_alert">%s modülünden mesaj</string>
     <string name="no_such_module">%s modülü bulunmuyor</string>
@@ -366,7 +362,6 @@
     <string name="settings_selinux_hide_summary">Uygulamaların SELinux değişikliklerini algılamasını engelleyin</string>
     <string name="settings_selinux_hide_reboot_required">Değişikliklerin geçerli olması için yeniden başlatın</string>
     <string name="settings_selinux_hide_failed">Hata: %d</string>
-    <string name="home_learn_kernelsu_url">https://kernelsu.org/guide/what-is-kernelsu.html</string>
     <string name="manage_app_profile">Uygulama Profili Şablonunu Yönet</string>
     <string name="profile_namespace">Ad alanı bağlama</string>
     <string name="profile_flags">Flags (Bayraklar)</string>
@@ -390,7 +385,7 @@
     <string name="predictive_back_exit_direction">Çıkış Yönü</string>
     <string name="predictive_back_animation_none">Yok</string>
     <string name="predictive_back_animation_aosp">AOSP</string>
-    <string name="predictive_back_animation_ksu_classic">KernelSU Klasik</string>
+    <string name="predictive_back_animation_classic">QingcheNG Klasik</string>
     <string name="predictive_back_exit_direction_follow_gesture">Hareketi Takip Et</string>
     <string name="kernel_package">Çekirdek</string>
     <string name="download_channel_name">Modül İndirmeleri</string>
@@ -493,7 +488,7 @@
     <string name="manager_update_details">Sürüm: %1$s (%2$d)\nMimari: %3$s</string>
     <string name="settings_check_beta_update">Beta güncellemelerini kontrol et</string>
     <string name="settings_check_beta_update_summary">Beta güncellemelerini otomatik olarak kontrol et</string>
-    <string name="profile_flags_desc_no_new_privs">Bu root profili ile uygulamaların KernelSU aracılığıyla daha fazla ayrıcalık yükseltmesini önleyin.</string>
+    <string name="profile_flags_desc_no_new_privs">Bu root profili ile uygulamaların QingcheNG aracılığıyla daha fazla ayrıcalık yükseltmesini önleyin.</string>
     <string name="background_crop_method_title">Kırpma yöntemini seçin</string>
     <string name="background_crop_method_in_app">Uygulama içi kırpma</string>
     <string name="background_crop_method_external">Harici kırpma</string>
@@ -522,7 +517,6 @@
     <string name="susfs_uid_scheme_unmounted">Bağlantısı Kesik</string>
     <string name="susfs_status_no_data">Veri Yok</string>
     <string name="susfs_tab_open_redirect">Yönlendirmeyi Aç</string>
-    <string name="about_anime_character_sticker"><![CDATA[Simgeler özel bir lisans anlaşması kapsamında kullanılmaktadır: 怡子曰曰 tarafından çizilmiş, telif hakkı 明风 OuO\'ya aittir ve vektörleştirilmiş simgeler bu proje tarafından sağlanmaktadır.]]></string>
     <string name="settings_custom_monospace_font">Yerleşik eş aralıklı yazı tipini kullan</string>
     <string name="settings_custom_monospace_font_summary">Günlükleri görüntülerken sistemin eş aralıklı yazı tipiyle ilgili sorunları önlemek için yerleşik JetBrains Mono yazı tipini kullanır</string>
     <string name="susfs_enable_config">SUSFS Yöneticisi</string>

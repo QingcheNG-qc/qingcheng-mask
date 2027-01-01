@@ -40,7 +40,7 @@ val isReleaseTask =
     project.gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 
 android {
-    namespace = "com.resukisu.resukisu"
+    namespace = "com.qingcheng.mask"
 
     buildTypes {
         debug {
@@ -90,6 +90,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            keepDebugSymbols += "**/libqcsud.so"
         }
         resources {
             // https://stackoverflow.com/a/58956288
@@ -173,7 +174,7 @@ baselineProfile {
 
 base {
     archivesName.set(
-        "ReSukiSU_${managerVersionName}_${managerVersionCode}"
+        "QingcheNG_${managerVersionName}_${managerVersionCode}"
     )
 }
 
@@ -252,4 +253,13 @@ dependencies {
     implementation(libs.lsposed.cxx)
 
     implementation(libs.accompanist.drawablepainter)
+}
+
+composeCompiler {
+    // Compose normally embeds fully-qualified call sites, source file names and
+    // @FunctionKeyMeta annotations in the dex for tooling. Disable all of them so
+    // the APK does not leak its own package layout and line numbers.
+    includeSourceInformation.set(false)
+    includeTraceMarkers.set(false)
+    includeComposeMappingFile.set(false)
 }

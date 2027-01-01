@@ -5,7 +5,7 @@
     <string name="home_click_to_install">Clique para instalar</string>
     <string name="home_working">Em execução</string>
     <string name="home_unsupported">Sem suporte</string>
-    <string name="home_unsupported_reason">KernelSU suporta apenas kernels GKI agora</string>
+    <string name="home_unsupported_reason">QingcheNG suporta apenas kernels GKI agora</string>
     <string name="home_kernel">Versão do Kernel</string>
     <string name="home_manager_version">Versão do gerenciador</string>
     <string name="home_selinux_status">Status do SELinux</string>
@@ -40,10 +40,8 @@
     <string name="safe_mode">Modo de segurança</string>
     <string name="reboot_to_apply">Reinicie para entrar em vigor</string>
     <string name="module_magisk_conflict">Os módulos estão indisponíveis devido a um conflito com Magisk!</string>
-    <string name="home_learn_kernelsu">Saiba mais sobre o KernelSU</string>
-    <string name="home_click_to_learn_kernelsu">Saiba como instalar o KernelSU e usar os módulos</string>
-    <string name="home_support_title">Apoie-nos</string>
-    <string name="home_support_content">KernelSU sempre foi e sempre será, gratuito e de código aberto. No entanto, você pode nos ajudar enviando uma pequena doação.</string>
+    <string name="home_learn_more">Saiba mais sobre o QingcheNG</string>
+    <string name="home_click_to_learn_more">Saiba como instalar o QingcheNG e usar os módulos</string>
     <string name="profile_default">Padrão</string>
     <string name="profile_template">Modelo</string>
     <string name="profile_custom">Personalizado</string>
@@ -54,7 +52,7 @@
     <string name="failed_to_update_app_profile">Falha ao atualizar o Perfil do Aplicativo para %s</string>
     <string name="settings_umount_modules_default">Desmontar módulos por padrão</string>
     <string name="settings_umount_modules_default_summary">O valor padrão global para \"Desmontar módulos\" em Perfil do Aplicativo. Se ativado, ele removerá todas as modificações do módulo no sistema para apps que não possuem um perfil definido.</string>
-    <string name="profile_umount_modules_summary">Ativar esta opção permitirá que o KernelSU restaure quaisquer arquivos modificados pelos módulos para este app.</string>
+    <string name="profile_umount_modules_summary">Ativar esta opção permitirá que o QingcheNG restaure quaisquer arquivos modificados pelos módulos para este app.</string>
     <string name="profile_selinux_domain">Domínio</string>
     <string name="profile_selinux_rules">Regras</string>
     <string name="module_update">Atualizar</string>
@@ -99,9 +97,9 @@
     <string name="settings_uninstall_temporary">Desinstalar temporariamente</string>
     <string name="settings_uninstall_permanent">Desinstalar permanentemente</string>
     <string name="settings_restore_stock_image">Restaurar imagem de fábrica</string>
-    <string name="settings_uninstall_temporary_message">Desinstale temporariamente o KernelSU e restaure ao estado original após a próxima reinicialização.</string>
-    <string name="settings_uninstall_permanent_message">Desinstale o KernelSU (root e todos os módulos) completamente e permanentemente.</string>
-    <string name="settings_restore_stock_image_message">Restaure a imagem de fábrica (se existir um backup), geralmente usada antes do OTA. Se você precisar desinstalar o KernelSU, use \"Desinstalar permanentemente\".</string>
+    <string name="settings_uninstall_temporary_message">Desinstale temporariamente o QingcheNG e restaure ao estado original após a próxima reinicialização.</string>
+    <string name="settings_uninstall_permanent_message">Desinstale o QingcheNG (root e todos os módulos) completamente e permanentemente.</string>
+    <string name="settings_restore_stock_image_message">Restaure a imagem de fábrica (se existir um backup), geralmente usada antes do OTA. Se você precisar desinstalar o QingcheNG, use \"Desinstalar permanentemente\".</string>
     <string name="flashing">Flashando</string>
     <string name="flash_success">Flash bem-sucedido</string>
     <string name="flash_failed">Flash falhou</string>
@@ -110,7 +108,7 @@
     <string name="settings_sucompat">Redirecionar binário su</string>
     <string name="settings_sucompat_summary">Permite que aplicativos com permissão de Superusuário no Perfil do App obtenham um shell de superusuário executando /system/bin/su; efetivo apenas para novos processos.</string>
     <string name="settings_kernel_umount">Desmontar kernel</string>
-    <string name="settings_kernel_umount_summary">Comportamento de desmontagem no nível do kernel controlado pelo KernelSU</string>
+    <string name="settings_kernel_umount_summary">Comportamento de desmontagem no nível do kernel controlado pelo QingcheNG</string>
     <string name="learn_more">Saber mais</string>
     <string name="home_susfs_version">Versão SuSFS</string>
     <string name="home_seccomp_status">Status Seccomp</string>
@@ -139,11 +137,8 @@
     <string name="module_repo">Repositório de módulos</string>
     <string name="module_sort_star_first">Ordenar (estrelas primeiro)</string>
     <string name="reboot_soft">Reinicialização suave</string>
-    <string name="about_anime_character_sticker"><![CDATA[As imagens dos arquivos com adesivos de personagens de anime são protegidas por direitos autorais de %1$s, e a propriedade intelectual da marca nas imagens pertence a %2$s. Antes de usar esses arquivos, além de respeitar os direitos autorais de %3$s, você também precisa obter a autorização dos dois autores para usar esse conteúdo artístico.]]></string>
     <string name="get_source_code">Verifique o código-fonte</string>
-    <string name="get_source_code_detail">Confira o código-fonte no GitHub</string>
-    <string name="join_telegram_group">Junte-se à comunidade</string>
-    <string name="join_telegram_group_detail">Junte-se ao nosso canal no Telegram</string>
+    <string name="get_source_code_detail">Confira o código-fonte no Gitee</string>
     <string name="open_source_license">Licença de código aberto</string>
     <string name="open_source_license_settings_description">Veja bibliotecas de código aberto de terceiros e suas licenças</string>
     <string name="visit_home_page">Visite a página inicial</string>
@@ -162,13 +157,12 @@
     <string name="settings_selinux_hide_summary">Impedir que os aplicativos detectem modificações do SELinux</string>
     <string name="settings_selinux_hide_reboot_required">Reinicie para que as alterações tenham efeito</string>
     <string name="settings_selinux_hide_failed">Erro: %d</string>
-    <string name="home_learn_kernelsu_url">https://kernelsu.org/guide/what-is-kernelsu.html</string>
     <string name="profile_namespace">Espaço de nomes de montagem</string>
     <string name="profile_namespace_inherited">Herdado</string>
     <string name="profile_namespace_global">Global</string>
     <string name="profile_namespace_individual">Individual</string>
     <string name="profile_flags">Flags</string>
-    <string name="profile_flags_desc_no_new_privs">Impeça a escalada de privilégios adicional via KernelSU a partir do contexto deste perfil de root.</string>
+    <string name="profile_flags_desc_no_new_privs">Impeça a escalada de privilégios adicional via QingcheNG a partir do contexto deste perfil de root.</string>
     <string name="debug_version_notice">Você está usando uma versão DEBUG do gerenciador. Se não sabe o que é uma versão DEBUG, mude imediatamente para uma versão RELEASE</string>
     <string name="unofficial_version_notice">O gerenciador que você está usando não é o gerenciador oficial do %s e você pode não conseguir obter as permissões necessárias.</string>
     <string name="conflict_with_apatch">Detectado APatch, tudo pode parar de funcionar.</string>
@@ -225,7 +219,7 @@
     <string name="settings_mode_disable_until_reboot">Desativar até a reinicialização</string>
     <string name="settings_mode_disable_always">Desativar sempre</string>
     <string name="settings_sulog">Log SU</string>
-    <string name="settings_sulog_summary">Registre eventos relacionados ao root em arquivos sulog do KernelSU</string>
+    <string name="settings_sulog_summary">Registre eventos relacionados ao root em arquivos sulog do QingcheNG</string>
     <string name="feature_status_managed_summary">Essa funcionalidade é gerenciada por um módulo</string>
     <string name="settings_mode_default">Padrão</string>
     <string name="theme_settings">Configurações do tema</string>
@@ -275,7 +269,7 @@
     <string name="predictive_back_animation_none">Nenhum</string>
     <string name="predictive_back_animation_aosp">AOSP</string>
     <string name="predictive_back_animation_scale">Escala</string>
-    <string name="predictive_back_animation_ksu_classic">KernelSU Clássico</string>
+    <string name="predictive_back_animation_classic">QingcheNG Clássico</string>
     <string name="predictive_back_exit_direction_follow_gesture">Seguir gesto</string>
     <string name="predictive_back_exit_direction_always_right">Sempre á direita</string>
     <string name="predictive_back_exit_direction_always_left">Sempre à esquerda</string>
@@ -283,7 +277,7 @@
     <string name="background_set_success">Plano de fundo definido com sucesso</string>
     <string name="background_removed">Fundos personalizados removidos</string>
     <string name="icon_switch_title">Ícone alternativo</string>
-    <string name="icon_switch_summary">Altere o ícone do iniciador para o ícone do KernelSU</string>
+    <string name="icon_switch_summary">Altere o ícone do iniciador para o ícone do QingcheNG</string>
     <string name="icon_switched">Ícone alterado</string>
     <string name="module_webui_alert">Mensagem do módulo %s</string>
     <string name="no_such_module">O módulo %s não existe</string>

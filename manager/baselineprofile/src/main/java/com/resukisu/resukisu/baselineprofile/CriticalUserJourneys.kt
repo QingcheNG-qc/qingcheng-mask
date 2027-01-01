@@ -1,4 +1,4 @@
-package com.resukisu.resukisu.baselineprofile
+package com.qingcheng.mask.baselineprofile
 
 import androidx.benchmark.macro.MacrobenchmarkScope
 

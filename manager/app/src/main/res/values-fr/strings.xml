@@ -6,7 +6,7 @@
     <string name="home_click_to_install">Appuyer ici pour installer</string>
     <string name="home_working">En cours d\'exécution</string>
     <string name="home_unsupported">Non pris en charge</string>
-    <string name="home_unsupported_reason">Aucun pilote KernelSU détecté dans le noyau installé sur cet appareil, pas le bon noyau ?</string>
+    <string name="home_unsupported_reason">Aucun pilote QingcheNG détecté dans le noyau installé sur cet appareil, pas le bon noyau ?</string>
     <string name="home_kernel">Noyau</string>
     <string name="home_susfs_version">Version de SuSFS</string>
     <string name="home_manager_version">Version du gestionnaire</string>
@@ -42,10 +42,8 @@
     <string name="settings_auto_jailbreak">Jailbreak automatique</string>
     <string name="reboot_to_apply">Redémarrer pour appliquer les modifications</string>
     <string name="module_magisk_conflict">Modules indisponibles en raison d\'un conflit avec Magisk !</string>
-    <string name="home_learn_kernelsu">Découvrir KernelSU</string>
-    <string name="home_click_to_learn_kernelsu">Découvrir comment installer KernelSU et utiliser les modules</string>
-    <string name="home_support_title">Nous soutenir</string>
-    <string name="home_support_content">KernelSU est, et restera toujours gratuit et en open source. Vous pouvez cependant nous témoigner de votre soutien en nous faisant un don.</string>
+    <string name="home_learn_more">Découvrir QingcheNG</string>
+    <string name="home_click_to_learn_more">Découvrir comment installer QingcheNG et utiliser les modules</string>
     <string name="profile_default">Par défaut</string>
     <string name="profile_template">Modèle</string>
     <string name="profile_custom">Personnalisé</string>
@@ -56,7 +54,7 @@
     <string name="failed_to_update_app_profile">Échec de la modification du profil d\'application de %s</string>
     <string name="settings_umount_modules_default">Démontage des modules par défaut</string>
     <string name="settings_umount_modules_default_summary">Valeur globale par défaut pour l\'option \"Démontage des modules\" dans les profils d\'application. Lorsque l\'option est activée, les modifications apportées au système par les modules sont supprimées pour les applications qui n\'ont pas de profil défini</string>
-    <string name="profile_umount_modules_summary">L\'activation de cette option permettra à KernelSU de restaurer tous les fichiers modifiés par les modules pour cette application</string>
+    <string name="profile_umount_modules_summary">L\'activation de cette option permettra à QingcheNG de restaurer tous les fichiers modifiés par les modules pour cette application</string>
     <string name="profile_selinux_domain">Domaine</string>
     <string name="profile_selinux_rules">Règles</string>
     <string name="module_update">Mettre à jour</string>
@@ -100,9 +98,9 @@
     <string name="settings_uninstall_temporary">Désinstaller temporairement</string>
     <string name="settings_uninstall_permanent">Désinstaller définitivement</string>
     <string name="settings_restore_stock_image">Restaurer l\'image d\'origine</string>
-    <string name="settings_uninstall_temporary_message">Désinstalle KernelSU temporairement et rétablit l\'état d\'origine au prochain redémarrage</string>
-    <string name="settings_uninstall_permanent_message">Désinstallation complète et permanente de KernelSU (root et tous les modules)</string>
-    <string name="settings_restore_stock_image_message">Restaure l\'image d\'usine (s\'il en existe une sauvegarde). Généralement utilisé avant une mise à jour OTA ; pour désinstaller KernelSU, utiliser plutôt l\'option \"Désinstaller définitivement\"</string>
+    <string name="settings_uninstall_temporary_message">Désinstalle QingcheNG temporairement et rétablit l\'état d\'origine au prochain redémarrage</string>
+    <string name="settings_uninstall_permanent_message">Désinstallation complète et permanente de QingcheNG (root et tous les modules)</string>
+    <string name="settings_restore_stock_image_message">Restaure l\'image d\'usine (s\'il en existe une sauvegarde). Généralement utilisé avant une mise à jour OTA ; pour désinstaller QingcheNG, utiliser plutôt l\'option \"Désinstaller définitivement\"</string>
     <string name="flashing">Flashage en cours</string>
     <string name="flash_success">Flashage réussi</string>
     <string name="flash_failed">Échec du flashage</string>
@@ -127,7 +125,7 @@
     <string name="settings_sucompat">Commande su classique</string>
     <string name="settings_sucompat_summary">Permet aux applications ayant l\'autorisation superutilisateur dans leur profil d\'accéder à un shell superutilisateur par la commande /system/bin/su ; effectif uniquement pour les nouveaux processus.</string>
     <string name="settings_kernel_umount">Démontage du noyau</string>
-    <string name="settings_kernel_umount_summary">Comportement de démontage des modules au niveau du noyau contrôlé par KernelSU dans le profil d\'application</string>
+    <string name="settings_kernel_umount_summary">Comportement de démontage des modules au niveau du noyau contrôlé par QingcheNG dans le profil d\'application</string>
     <string name="simple_mode">Mode simplifié</string>
     <string name="simple_mode_summary">Masque les cartes inutiles de l\'application</string>
     <string name="theme_mode">Thème d\'affichage</string>
@@ -164,7 +162,7 @@
     <string name="background_set_success">Arrière-plan appliqué</string>
     <string name="background_removed">Arrière-plan personnalisé supprimé</string>
     <string name="icon_switch_title">Icône alternative</string>
-    <string name="icon_switch_summary">Remplace l\'icône de l\'application dans le lanceur par celle de KernelSU</string>
+    <string name="icon_switch_summary">Remplace l\'icône de l\'application dans le lanceur par celle de QingcheNG</string>
     <string name="icon_switched">Icône remplacée</string>
     <string name="app_dpi_title">Densité d\'affichage (en PPP)</string>
     <string name="app_dpi_summary">Densité d\'affichage de l\'écran pour cette application</string>
@@ -211,9 +209,7 @@
     <string name="module_sort_star_first">Tri (nombre d\'étoiles)</string>
     <string name="reboot_soft">Redémarrer en mode logiciel</string>
     <string name="get_source_code">Code source</string>
-    <string name="get_source_code_detail">Consulter le code source sur GitHub</string>
-    <string name="join_telegram_group">Rejoindre la communauté</string>
-    <string name="join_telegram_group_detail">Rejoindre notre canal Telegram</string>
+    <string name="get_source_code_detail">Consulter le code source sur Gitee</string>
     <string name="open_source_license">Licences open source</string>
     <string name="open_source_license_settings_description">Affiche la liste des bibliothèques tierces en open source et leurs licences</string>
     <string name="visit_home_page">Consulter le site</string>
@@ -236,7 +232,7 @@
     <string name="profile_namespace_global">Global</string>
     <string name="profile_namespace_individual">Individuel</string>
     <string name="profile_flags">Drapeaux</string>
-    <string name="profile_flags_desc_no_new_privs">Empêche toute élévation de privilèges supplémentaire via KernelSU dans le contexte de ce profil root.</string>
+    <string name="profile_flags_desc_no_new_privs">Empêche toute élévation de privilèges supplémentaire via QingcheNG dans le contexte de ce profil root.</string>
     <string name="debug_version_notice">Ceci est une version DEBUG du gestionnaire, si vous ne savez pas ce qu\'est une version DEBUG, passez immédiatement à une version RELEASE.</string>
     <string name="unofficial_version_notice">Ce gestionnaire n\'est pas le gestionnaire officiel de %s, certaines permissions pourraient par conséquent être impossibles à obtenir.</string>
     <string name="conflict_with_apatch">APatch détecté, tout le système pourrait cesser de fonctionner.</string>
@@ -278,11 +274,10 @@
     <string name="current_slot">Emplacement actuel du système par défaut : %1$s</string>
     <string name="dpi_applied_success">Densité d\'affichage définie à %1$d ppp</string>
     <string name="settings_background_dim">Ajustement de la luminosité de l\'arrière-plan</string>
-    <string name="home_learn_kernelsu_url">https://kernelsu.org/guide/what-is-kernelsu.html</string>
     <string name="settings_mode_disable_until_reboot">Désactiver jusqu\'au redémarrage</string>
     <string name="settings_mode_disable_always">Toujours désactiver</string>
     <string name="settings_sulog">Journalisation de SU</string>
-    <string name="settings_sulog_summary">Enregistre les événements liés au root dans les fichiers journaux de KernelSU</string>
+    <string name="settings_sulog_summary">Enregistre les événements liés au root dans les fichiers journaux de QingcheNG</string>
     <string name="feature_status_managed_summary">Cette fonctionnalité est gérée par un module</string>
     <string name="settings_mode_default">Par défaut</string>
     <string name="theme_settings">Paramètres du thème d\'affichage</string>
@@ -297,7 +292,7 @@
     <string name="predictive_back_animation_none">Aucun</string>
     <string name="predictive_back_animation_aosp">AOSP</string>
     <string name="predictive_back_animation_scale">Progressif</string>
-    <string name="predictive_back_animation_ksu_classic">KernelSU classique</string>
+    <string name="predictive_back_animation_classic">QingcheNG classique</string>
     <string name="predictive_back_exit_direction_follow_gesture">Sens gestuel</string>
     <string name="predictive_back_exit_direction_always_right">Toujours à droite</string>
     <string name="predictive_back_exit_direction_always_left">Toujours à gauche</string>
@@ -371,7 +366,7 @@
     <string name="manager_update_beta">Mise à jour de version bêta</string>
     <string name="manager_update_details">Version : %1$s (%2$d)\nArchitecture : %3$s</string>
     <string name="settings_check_beta_update">Recherche de mises à jour de version bêta du gestionnaire</string>
-    <string name="settings_check_beta_update_summary">Recherche automatiquement les versions bêta du gestionnaire depuis la branche principale du dépôt GitHub</string>
+    <string name="settings_check_beta_update_summary">Recherche automatiquement les versions bêta du gestionnaire depuis la branche principale du dépôt Gitee</string>
     <string name="network_offline">Hors connexion</string>
     <string name="network_retry">Réessayer</string>
     <string name="please_check_network">Vérifier la connexion Internet et réessayer</string>
@@ -527,7 +522,6 @@
     <string name="susfs_backup_restore_default">Configuration par défaut</string>
     <string name="susfs_backup_restore_default_desc">Supprime la configuration SuSFS actuelle et restaure la configuration par défaut</string>
     <string name="susfs_redirect_important_notes">Remarques importantes :\n• Les chemins cible et redirigé doivent exister avant l’ajout d’une entrée\n• Les permissions SELinux pour les deux chemins doivent être configurées\n• La redirection affecte uniquement les processus correspondant au schéma d\'UID sélectionné</string>
-    <string name="about_anime_character_sticker"><![CDATA[Les icônes sont régies par un accord de licence spécifique : dessinées par 怡子曰曰, elles sont la propriété intellectuelle de 明风 OuO, et leurs versions vectorisées sont fournies par ce projet.]]></string>
     <string name="navigation_bar_badge">Badges de la barre de navigation</string>
     <string name="navigation_bar_badge_summary">Affiche le nombre d\'applications superutilisateur et de modules dans la barre de navigation</string>
     <string name="home_card_icons">Icônes dans le panneau d\'accueil</string>

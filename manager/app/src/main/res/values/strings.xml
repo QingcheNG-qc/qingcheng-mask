@@ -6,7 +6,7 @@
     <string name="home_click_to_install">Click to install</string>
     <string name="home_working">All yours~ working sweetly</string>
     <string name="home_unsupported">Not a match... yet~</string>
-    <string name="home_unsupported_reason">No KernelSU heartbeat detected... is this the wrong kernel for me?</string>
+    <string name="home_unsupported_reason">No QingcheNG heartbeat detected... is this the wrong kernel for me?</string>
     <string name="home_kernel">Kernel Version</string>
     <string name="home_susfs_version">SuSFS Version</string>
     <string name="home_manager_version">Manager Version</string>
@@ -58,11 +58,8 @@
     <string name="reboot_download">Reboot to Download</string>
     <string name="reboot_edl">Reboot to EDL</string>
     <string name="about">About</string>
-    <string name="about_anime_character_sticker"><![CDATA[The icons are licensed under a special arrangement: drawn by 怡子曰曰, the copyright is held by 明风 OuO, and the vectorized icons are provided by this project.]]></string>
     <string name="get_source_code">Check for source code</string>
-    <string name="get_source_code_detail">Check for source code on GitHub</string>
-    <string name="join_telegram_group">Join community</string>
-    <string name="join_telegram_group_detail">Join our Telegram channel</string>
+    <string name="get_source_code_detail">Check for source code on Gitee</string>
     <string name="open_source_license">Open Source License</string>
     <string name="open_source_license_settings_description">View third-party open-source libraries and their licenses</string>
     <string name="visit_home_page">Visit Home Page</string>
@@ -127,11 +124,8 @@
     <string name="legacy_patch_flash_other_slot">刷入另一槽位</string>
     <string name="legacy_patch_confirm">确认刷入</string>
     <string name="legacy_patch_cancel">取消</string>
-    <string name="home_learn_kernelsu">Learn KernelSU</string>
-    <string name="home_learn_kernelsu_url">https://kernelsu.org/guide/what-is-kernelsu.html</string>
-    <string name="home_click_to_learn_kernelsu">Learn how to install KernelSU and use modules</string>
-    <string name="home_support_title">Support Us</string>
-    <string name="home_support_content">KernelSU is, and always will be, free, and open source. You can however show us that you care by making a donation</string>
+    <string name="home_learn_more">Learn QingcheNG</string>
+    <string name="home_click_to_learn_more">Learn how to install QingcheNG and use modules</string>
     <string name="profile" translatable="false">App Profile</string>
     <string name="profile_default">Default</string>
     <string name="profile_template">Template</string>
@@ -143,7 +137,7 @@
     <string name="profile_groups">Groups</string>
     <string name="profile_capabilities">Capabilities</string>
     <string name="profile_flags">Flags</string>
-    <string name="profile_flags_desc_no_new_privs">Prevent further privilege escalation via KernelSU from within the context of this root profile.</string>
+    <string name="profile_flags_desc_no_new_privs">Prevent further privilege escalation via QingcheNG from within the context of this root profile.</string>
     <string name="profile_selinux_context">SELinux context</string>
     <string name="profile_umount_modules">Umount modules</string>
     <string name="failed_to_update_app_profile">Failed to update App Profile for %s</string>
@@ -152,7 +146,7 @@
     <string name="conflict_with_apatch">Detected APatch, everything might stop working.</string>
     <string name="settings_umount_modules_default">Umount modules by default</string>
     <string name="settings_umount_modules_default_summary">The global default value for \"Umount modules\" in App Profile. If enabled, it will remove all module modifications to the system for apps that don\'t have a profile set</string>
-    <string name="profile_umount_modules_summary">Enabling this option will allow KernelSU to restore any modified files by the modules for this app</string>
+    <string name="profile_umount_modules_summary">Enabling this option will allow QingcheNG to restore any modified files by the modules for this app</string>
     <string name="profile_selinux_domain">Domain</string>
     <string name="profile_selinux_rules">Rules</string>
     <string name="module_update">Update</string>
@@ -218,9 +212,9 @@
     <string name="settings_uninstall_temporary">Uninstall temporarily</string>
     <string name="settings_uninstall_permanent">Uninstall permanently</string>
     <string name="settings_restore_stock_image">Restore stock image</string>
-    <string name="settings_uninstall_temporary_message">Temporarily uninstall KernelSU, restore to original state after next reboot</string>
-    <string name="settings_uninstall_permanent_message">Uninstalling KernelSU (root and all modules) completely and permanently</string>
-    <string name="settings_restore_stock_image_message">Restore the stock factory image (if a backup exists), usually used before OTA; if you need to uninstall KernelSU, please use \"Uninstall permanently\"</string>
+    <string name="settings_uninstall_temporary_message">Temporarily uninstall QingcheNG, restore to original state after next reboot</string>
+    <string name="settings_uninstall_permanent_message">Uninstalling QingcheNG (root and all modules) completely and permanently</string>
+    <string name="settings_restore_stock_image_message">Restore the stock factory image (if a backup exists), usually used before OTA; if you need to uninstall QingcheNG, please use \"Uninstall permanently\"</string>
     <string name="flashing">Flashing</string>
     <string name="flash_success">Flash success</string>
     <string name="flash_failed">Flash failed</string>
@@ -269,7 +263,7 @@
     <string name="settings_mode_disable_until_reboot">Disable until Reboot</string>
     <string name="settings_mode_disable_always">Always disable</string>
     <string name="settings_sulog">SU Log</string>
-    <string name="settings_sulog_summary">Record root-related events into KernelSU sulog files.</string>
+    <string name="settings_sulog_summary">Record root-related events into QingcheNG sulog files.</string>
     <string name="feature_status_managed_summary">This feature is managed by a module</string>
     <string name="settings_mode_default">Default</string>
     <string name="theme_settings">Theme settings</string>
@@ -323,7 +317,7 @@
     <string name="predictive_back_animation_none">None</string>
     <string name="predictive_back_animation_aosp">AOSP</string>
     <string name="predictive_back_animation_scale">Scale</string>
-    <string name="predictive_back_animation_ksu_classic">KernelSU Classic</string>
+    <string name="predictive_back_animation_classic">QingcheNG Classic</string>
     <string name="predictive_back_animation_miuix" translatable="false">Miuix</string>
     <string name="predictive_back_exit_direction_follow_gesture">Follow Gesture</string>
     <string name="predictive_back_exit_direction_always_right">Always Right</string>
@@ -332,7 +326,7 @@
     <string name="background_set_success">Background set successfully</string>
     <string name="background_removed">Removed custom backgrounds</string>
     <string name="icon_switch_title">Alternate icon</string>
-    <string name="icon_switch_summary">Change the launcher icon to KernelSU\'s icon</string>
+    <string name="icon_switch_summary">Change the launcher icon to QingcheNG\'s icon</string>
     <string name="icon_switched">Icon switched</string>
     <string name="module_webui_alert">Message from Module %s</string>
     <string name="no_such_module">Module %s does not exist</string>
@@ -589,8 +583,8 @@
     <string name="enable_floating_bottom_bar_summary">Use Apple style floating bottom bar.</string>
     <string name="ak3_select_zip">Select an AnyKernel3 zip file to flash</string>
     <string name="install_upload_lkm_file_summary">Use a custom .ko file instead of the built-in LKM</string>
-    <string name="skip_ksud">Do not install ksud</string>
-    <string name="skip_ksud_summary">Cancel ksud installation. Do not enable this unless absolutely necessary.</string>
+    <string name="skip_daemon">Do not install ksud</string>
+    <string name="skip_daemon_summary">Cancel ksud installation. Do not enable this unless absolutely necessary.</string>
     <string name="home_legacy_not_installed_title">4.x kernel is not on me yet~</string>
     <string name="home_legacy_not_installed">I sniffed a 3.x/4.x (non-GKI) kernel. Tap "4.x kernel patch" to patch and flash boot/init_boot, then reboot and come back to me~</string>
     <string name="install_gki_not_supported">This is a 4.x/non-GKI device. GKI direct install will not fit me here~ Use "4.x kernel patch" to patch boot/init_boot before flashing (do not force it).</string>
@@ -626,12 +620,19 @@
     <string name="kpm_unload">Unload</string>
     <string name="kpm_unload_summary">The module name shown by List modules</string>
     <string name="kpm_uids">UIDs or package names</string>
-    <string name="kpm_uids_summary">Comma separated. Package names are resolved to UIDs automatically. At most 8 UIDs.</string>
+    <string name="kpm_uids_summary">Hide targets: UIDs or package names, comma separated, up to 64. You can also use the App picker above. Applies immediately; run it empty to turn hiding off.</string>
     <string name="kpm_uids_invalid">Not a single UID could be resolved from that input.</string>
-    <string name="kpm_uids_warning">Heads up: %1$d UIDs resolved, but KPM only accepts 8, so just the first 8 were sent.</string>
+    <string name="kpm_uids_warning">Heads up: %1$d UIDs resolved, but KPM only accepts 64, so just the first 64 were sent.</string>
+    <string name="kpm_section_mode">Hide mode / allowlist</string>
+    <string name="kpm_all_apps">Hide all apps (UID ≥ 10000)</string>
+    <string name="kpm_all_apps_summary">All-apps mode: hides every normal app (UID ≥ 10000) by default; root, system and the manager stay visible, and whitelisted UIDs are exempt. When off, only UIDs in the list are hidden.</string>
+    <string name="kpm_wl">Allowlist UIDs</string>
+    <string name="kpm_wl_summary">Whitelist: only used in all-apps mode; these UIDs stay visible (keep root, system and the manager here), up to 32, comma separated.</string>
+    <string name="kpm_wl_apply">Apply allowlist</string>
+    <string name="kpm_wl_clear">Clear allowlist</string>
     <string name="kpm_uids_unresolved">These could not be resolved: %1$s</string>
     <string name="kpm_raw">Extra arguments</string>
-    <string name="kpm_raw_summary">Only whitelisted subcommands run: hello, list, load, unload, ctl0, status, set_uids</string>
+    <string name="kpm_raw_summary">Advanced: only hello, list, load, unload, ctl0, status, set_uids are allowed. Examples: status; load /data/local/tmp/qc-hide.kpm; set_uids 10001,10002; ctl0 qc-hide set_all; ctl0 qc-hide set_wl 10001; ctl0 qc-hide set_avc off; ctl0 qc-hide set_uname off.</string>
     <string name="kpm_raw_invalid">Unknown subcommand. Pick one from the whitelist above.</string>
     <string name="kpm_run">Run</string>
     <string name="kpm_log_empty">Nothing yet. Go on, press a button. I am not judging you.</string>
@@ -644,4 +645,54 @@
     <string name="legacy_patch_kpm_section">KPM console</string>
     <string name="legacy_patch_kpm_hint">Kernel already patched? The console can talk to the KPM inside it: list, load, unload, hide UIDs.</string>
     <string name="legacy_patch_open_kpm">Open the KPM console</string>
+    <string name="kpm_boot_install">Install boot policy</string>
+    <string name="kpm_boot_remove">Remove</string>
+    <string name="kpm_boot_summary">Re-applies the current mode, UIDs and whitelist during the root manager service phase after reboot (uses the saved superkey).</string>
+    <string name="app_profile_saved_reboot_hint">Saved. On 3.x/4.x (KernelPatch), reboot for the change to take effect.</string>
+
+    <!-- KPM diagnostics / spoofing UI (v1.0.50) -->
+    <string name="kpm_diag_title">Hide self-check / diagnostics</string>
+    <string name="kpm_diag_refresh">Refresh diagnostics</string>
+    <string name="kpm_diag_bootlog">Read boot log</string>
+    <string name="kpm_diag_restore_sysctl">Restore system sysctl</string>
+    <string name="kpm_diag_status_failed">Failed to read status: make sure qc-hide is loaded and the superkey is correct.</string>
+    <string name="kpm_diag_kernel">Kernel: %1$s</string>
+    <string name="kpm_diag_mode">Mode: %1$s · target UIDs: %2$s · allowlist: %3$s</string>
+    <string name="kpm_diag_qcapd_ok">installed and matches the bundled asset</string>
+    <string name="kpm_diag_qcapd_mismatch">does not match the bundled asset (re-run 4.x patch)</string>
+    <string name="kpm_diag_qcapd_missing">missing (re-run 4.x patch)</string>
+    <string name="kpm_diag_qcapd">qcapd: %1$s</string>
+    <string name="kpm_diag_boot_state">Boot policy module: %1$s · hide_bl: %2$s · sysctl.prev: %3$s</string>
+    <string name="kpm_diag_sysctl_none">none</string>
+    <string name="kpm_diag_sysctl_recorded">recorded</string>
+    <string name="kpm_diag_resetprop_missing">missing (hide_bl unavailable; needs resetprop from KernelSU / APatch / Magisk)</string>
+    <string name="kpm_diag_resetprop">resetprop: %1$s</string>
+    <string name="kpm_diag_avc_uname_path">avc: %1$s · uname: %2$s · path: %3$s</string>
+    <string name="kpm_diag_hooks">Hook counters (1 = installed)</string>
+    <string name="kpm_diag_warn_partial">path hooks are incomplete (WARN:path partial): the kernel usually lacks CONFIG_KALLSYMS_ALL=y, so static symbols (do_filp_open/do_faccessat/show_mountinfo/show_vfsmnt/do_readlinkat/get_task_cmdline ...) cannot be resolved. Check with kptools -i kernel -f or add SUSFS. Missing items are listed in status.</string>
+    <string name="kpm_diag_warn_filter">Some copy operations failed while filtering (filter_err&gt;0). Check filter_err in status and retry after a reboot.</string>
+    <string name="kpm_diag_sysctl">sysctl: %1$s</string>
+    <string name="kpm_diag_bootlog_empty">(empty)</string>
+    <string name="kpm_spoof_title">Kernel spoofing &amp; property hiding</string>
+    <string name="kpm_spoof_avc">AVC audit spoofing (slow_avc_audit tsid → priv_app)</string>
+    <string name="kpm_spoof_avc_desc">Only the target SID in audit records is replaced; SELinux decisions are untouched. Shows off(unavailable) when unsupported.</string>
+    <string name="kpm_spoof_avc_failed">Toggle failed: %1$s</string>
+    <string name="kpm_spoof_uname">Kernel fingerprint spoofing (uname / /proc/version)</string>
+    <string name="kpm_spoof_uname_release">release (e.g. 4.19.157-perf)</string>
+    <string name="kpm_spoof_uname_version">version (e.g. #1 SMP PREEMPT ...)</string>
+    <string name="kpm_spoof_uname_state">Current state: %1$s. Writing init_uts_ns updates uname -r/-v and /proc/version together; re-apply after reboot (or save it in the boot policy).</string>
+    <string name="kpm_spoof_uname_on">enabled</string>
+    <string name="kpm_spoof_uname_off">disabled</string>
+    <string name="kpm_spoof_uname_invalid">release must not be empty and neither field may contain a pipe |</string>
+    <string name="kpm_spoof_uname_apply_failed">Apply failed: %1$s</string>
+    <string name="kpm_spoof_uname_apply">Apply uname</string>
+    <string name="kpm_spoof_uname_restore">Disable &amp; restore</string>
+    <string name="kpm_spoof_uname_off_failed">Disable failed: %1$s</string>
+    <string name="kpm_spoof_hidebl">hide_bl property spoofing (bootloader lock / verifiedbootstate ...)</string>
+    <string name="kpm_spoof_hidebl_failed">Failed: %1$s</string>
+    <string name="kpm_spoof_hidebl_applied">Applied (original values saved to hidebl.prev; turn off to restore)</string>
+    <string name="kpm_spoof_hidebl_restored">Original values restored</string>
+    <string name="kpm_spoof_hidebl_desc">User-space only: needs resetprop on the device (KernelSU / APatch / Magisk). Original values are stored in /data/adb/qingcheng/hidebl.prev and restored by turning the switch off. When enabled, the boot service re-applies it 30s after boot.</string>
+    <string name="kpm_diag_boot_failed">boot.log contains failures: some boot policy steps (set_wl / set_all / set_uids / set_avc / set_uname) did not apply; check the boot log below.</string>
+    <string name="kpm_boot_removed">Boot policy removed (qcapd and backups kept). Note: dmesg_restrict / kptr_restrict are NOT reverted automatically; use "Restore system sysctl" separately.</string>
 </resources>

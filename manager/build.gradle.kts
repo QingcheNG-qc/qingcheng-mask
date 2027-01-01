@@ -17,9 +17,9 @@ extra["managerVersionCode"] = project.findProperty("KSU_VERSION_CODE")?.toString
     ?: (30000 + getGitCommitCount() + 700)
 extra["managerVersionName"] = project.findProperty("KSU_VERSION_NAME")?.toString() ?: getGitDescribe()
 extra["isPrBuild"] = project.findProperty("IS_PR_BUILD")?.toString()?.toBoolean() ?: false
-extra["defaultManagerPackageName"] = "com.resukisu.resukisu"
+extra["defaultManagerPackageName"] = "com.qingcheng.mask"
 extra["managerPackageName"] = project.findProperty("KSU_PACKAGE_NAME")?.toString() ?: extra["defaultManagerPackageName"]
-extra["defaultManagerAppName"] = if (extra["isPrBuild"] == true) "ReSukiSU PR" else "ReSukiSU"
+extra["defaultManagerAppName"] = if (extra["isPrBuild"] == true) "QingcheNG PR" else "QingcheNG"
 extra["managerName"] = project.findProperty("KSU_NAME")?.toString() ?: extra["defaultManagerAppName"]
 
 val isSpoofedBuild = project.findProperty("IS_SPOOFED_BUILD")?.toString()?.toBoolean() ?: false

@@ -6,7 +6,7 @@
     <string name="home_click_to_install">Nhấn để cài đặt</string>
     <string name="home_working">Đang hoạt động</string>
     <string name="home_unsupported">Không được hỗ trợ</string>
-    <string name="home_unsupported_reason">Không phát hiện được Trình điều khiển SukiSU Ultra trên Kernel của bạn, Kernel sai?</string>
+    <string name="home_unsupported_reason">Không phát hiện được Trình điều khiển QingcheNG Ultra trên Kernel của bạn, Kernel sai?</string>
     <string name="home_kernel">Phiên bản Kernel</string>
     <string name="home_susfs_version">Phiên bản SuSFS</string>
     <string name="home_manager_version">Phiên bản Trình quản lý</string>
@@ -35,9 +35,7 @@
     <string name="reboot_edl">Khởi động lại vào EDL</string>
     <string name="about">Thông tin</string>
     <string name="get_source_code">Kiểm tra mã nguồn</string>
-    <string name="get_source_code_detail">Kiểm tra mã nguồn trên GitHub</string>
-    <string name="join_telegram_group">Tham gia cộng đồng</string>
-    <string name="join_telegram_group_detail">Tham gia nhóm Telegram của chúng tôi</string>
+    <string name="get_source_code_detail">Kiểm tra mã nguồn trên Gitee</string>
     <string name="open_source_license">Giấy phép mã nguồn mở</string>
     <string name="open_source_license_settings_description">Xem các thư viện mã nguồn mở của bên thứ ba và giấy phép</string>
     <string name="visit_home_page">Truy cập trang chủ</string>
@@ -54,10 +52,8 @@
     <string name="safe_mode">Chế độ an toàn</string>
     <string name="reboot_to_apply">Khởi động lại để có hiệu lực</string>
     <string name="module_magisk_conflict">Các module không khả dụng do xung đột với Magisk!</string>
-    <string name="home_learn_kernelsu">Tìm hiểu về KernelSU</string>
-    <string name="home_click_to_learn_kernelsu">Tìm hiểu cách cài đặt KernelSU và sử dụng các module!</string>
-    <string name="home_support_title">Ủng hộ chúng tôi</string>
-    <string name="home_support_content">KernelSU sẽ luôn là miễn phí và mã nguồn mở. Tuy nhiên, bạn có thể cho chúng tôi thấy rằng bạn quan tâm bằng cách quyên góp!</string>
+    <string name="home_learn_more">Tìm hiểu về QingcheNG</string>
+    <string name="home_click_to_learn_more">Tìm hiểu cách cài đặt QingcheNG và sử dụng các module!</string>
     <string name="profile_default">Mặc định</string>
     <string name="profile_template">Bản mẫu</string>
     <string name="profile_custom">Tuỳ chỉnh</string>
@@ -67,7 +63,7 @@
     <string name="failed_to_update_app_profile">Cập nhật Hồ sơ ứng dụng cho %s thất bại</string>
     <string name="settings_umount_modules_default">Umount modules</string>
     <string name="settings_umount_modules_default_summary">Giá trị mặc định chung cho \"Umount modules\" trong Hồ sơ ứng dụng. Nếu được bật, mọi thay đổi hệ thống do các module gây ra sẽ bị gỡ bỏ khỏi hệ thống và các ứng dụng chưa thiết lập hồ sơ</string>
-    <string name="profile_umount_modules_summary">Bật tùy chọn này sẽ cho phép SukiSU Ultra khôi phục mọi file đã được các module sửa đổi trong ứng dụng này</string>
+    <string name="profile_umount_modules_summary">Bật tùy chọn này sẽ cho phép QingcheNG Ultra khôi phục mọi file đã được các module sửa đổi trong ứng dụng này</string>
     <string name="profile_selinux_domain">Tên miền</string>
     <string name="profile_selinux_rules">Quy tắc</string>
     <string name="module_update">Cập nhật</string>
@@ -115,9 +111,9 @@
     <string name="settings_uninstall_temporary">Gỡ cài đặt tạm thời</string>
     <string name="settings_uninstall_permanent">Gỡ cài đặt vĩnh viễn</string>
     <string name="settings_restore_stock_image">Khôi phục phân vùng khởi động về mặc định</string>
-    <string name="settings_uninstall_temporary_message">Gỡ cài đặt tạm thời SukiSU Ultra, khôi phục lại trạng thái ban đầu sau lần khởi động lại tiếp theo</string>
-    <string name="settings_uninstall_permanent_message">Gỡ cài đặt SukiSU Ultra (root và tất cả các module) sạch hoàn toàn, trả về trạng thái ban đầu</string>
-    <string name="settings_restore_stock_image_message">Khôi phục lại boot lúc đầu (nếu có bản sao lưu), thường được sử dụng trước OTA; nếu bạn cần gỡ hẳn SukiSU Ultra, sử dụng \"Gỡ cài đặt vĩnh viễn\"</string>
+    <string name="settings_uninstall_temporary_message">Gỡ cài đặt tạm thời QingcheNG Ultra, khôi phục lại trạng thái ban đầu sau lần khởi động lại tiếp theo</string>
+    <string name="settings_uninstall_permanent_message">Gỡ cài đặt QingcheNG Ultra (root và tất cả các module) sạch hoàn toàn, trả về trạng thái ban đầu</string>
+    <string name="settings_restore_stock_image_message">Khôi phục lại boot lúc đầu (nếu có bản sao lưu), thường được sử dụng trước OTA; nếu bạn cần gỡ hẳn QingcheNG Ultra, sử dụng \"Gỡ cài đặt vĩnh viễn\"</string>
     <string name="flashing">Đang Flash...</string>
     <string name="flash_success">Flash thành công</string>
     <string name="flash_failed">Flash thất bại</string>
@@ -183,7 +179,7 @@
     <string name="background_set_success">Đã cài đặt hình nền thành công</string>
     <string name="background_removed">Đã xóa hình nền tùy chỉnh</string>
     <string name="icon_switch_title">Thay thế icon</string>
-    <string name="icon_switch_summary">Thay đổi icon SukiSU thành icon của KernelSU</string>
+    <string name="icon_switch_summary">Thay đổi icon QingcheNG thành icon của QingcheNG</string>
     <string name="icon_switched">Đã thay đổi icon</string>
     <string name="app_dpi_title">Tuỳ chỉnh DPI</string>
     <string name="app_dpi_summary">Điều chỉnh DPI hiển thị</string>
@@ -304,7 +300,7 @@
     <string name="profile_namespace_inherited">Di truyền</string>
     <string name="profile_namespace_global">Toàn cầu</string>
     <string name="profile_namespace_individual">Cá nhân</string>
-    <string name="profile_flags_desc_no_new_privs">Ngăn chặn việc leo thang đặc quyền thêm nữa thông qua KernelSU từ trong bối cảnh của cấu hình root này.</string>
+    <string name="profile_flags_desc_no_new_privs">Ngăn chặn việc leo thang đặc quyền thêm nữa thông qua QingcheNG từ trong bối cảnh của cấu hình root này.</string>
     <string name="conflict_with_apatch">Phát hiện APatch, tất cả mọi thứ có thể dừng hoạt động.</string>
     <string name="unofficial_version_notice">Trình quản lý mà bạn đang sử dụng không phải là trình quản lý %s chính thức, và bạn có thể không thể xin được quyền.</string>
     <string name="debug_version_notice">Bạn đang sử dụng bản dựng DEBUG của trình quản lý; nếu bạn không biết phiên bản DEBUG là gì, hãy chuyển sang bản dựng RELEASE ngay lập tức</string>
@@ -330,7 +326,7 @@
     <string name="settings_mode_disable_until_reboot">Tắt cho đến khi khởi động lại</string>
     <string name="settings_mode_disable_always">Luôn tắt</string>
     <string name="settings_sulog">Nhật ký của SU</string>
-    <string name="settings_sulog_summary">Ghi lại nhật ký liên quan đến quyền root vào các tệp sulog của KernelSU.</string>
+    <string name="settings_sulog_summary">Ghi lại nhật ký liên quan đến quyền root vào các tệp sulog của QingcheNG.</string>
     <string name="theme_settings">Chủ đề</string>
     <string name="background_crop_apply">Áp dụng</string>
     <string name="background_crop_reset">Khôi phục</string>
@@ -342,7 +338,7 @@
     <string name="predictive_back_animation">Hoạt ảnh của dự đoán cử chỉ quay lại</string>
     <string name="predictive_back_animation_none">Không sử dụng</string>
     <string name="predictive_back_animation_aosp">Như AOSP</string>
-    <string name="predictive_back_animation_ksu_classic">Giống như KernelSU Classic</string>
+    <string name="predictive_back_animation_classic">Giống như QingcheNG Classic</string>
     <string name="no_such_module">Module %s không tồn tại</string>
     <string name="module_unavailable">Module %s đã tắt, hoặc đang chờ gỡ cài đặt</string>
     <string name="dpi_applied_success">DPI đã được thiết lập với mức %1$d</string>
@@ -396,5 +392,4 @@
     <string name="profile_flags">Cờ</string>
     <string name="background_crop_method_title">Chọn 1 phương thức crop</string>
     <string name="background_crop_failed">Cắt ảnh thất bại</string>
-    <string name="about_anime_character_sticker"><![CDATA[Hệ thống biểu tượng được cấp phép theo điều khoản thỏa thuận đặc biệt: tác phẩm do 怡子曰曰 vẽ minh họa, quyền tác giả thuộc về 明风 OuO, và các biểu tượng định dạng vector do dự án này cung cấp.]]></string>
 </resources>

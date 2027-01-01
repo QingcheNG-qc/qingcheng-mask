@@ -1,7 +1,3 @@
-//
-// Created by weishu on 2022/12/9.
-//
-
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
