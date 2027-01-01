@@ -81,7 +81,7 @@ def main(path, pin=None):
             meta[k.decode("ascii", "replace")] = v.decode("utf-8", "replace")
     expected = {
         "name": "qc-hide",
-        "version": "0.1.0",
+        "version": "0.5.1",
         "license": "GPL v2",
         "author": "qingcheng",
     }

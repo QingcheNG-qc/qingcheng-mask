@@ -117,9 +117,9 @@ $expectedAssetHashes = @{
     'patch/boot_patch.sh' = '550d42fa54c3c426e93c2126f51ba222f3d512c390340547f7c558e896fe5b52'
     'patch/boot_unpatch.sh' = 'b4933e6cafb768290c64ba528c858c1fa2680ca3dffc96137e52bae61b5f74be'
     'patch/util_functions.sh' = 'ae21852953498bd4da0367281a78cb3598a4e6c5370a8f6e411c405ec411ba55'
-    'patch/kpimg' = '7a7aa4b930d1a9d684cbb426a3999f75cb2e2cead26673dcbbc5f70871f01141'
+    'patch/kpimg' = 'da101e676662611d66a95274156f09b9793ab0718ae67b5e86a7caab5464a63d'
     'patch/kpimg.version' = '6f526d896102934f3e682b8f1f8713a8544dc2427b723981bdafcf524ed877d6'
-    'patch/qc-hide.kpm' = '43288e75595d10316dc950be9215271f24e89571448ce94a69618ba862e878af'
+    'patch/qc-hide.kpm' = '7bfd7f6981483ddf5809cb11af9c7557caf6316cbd16e8e2b9d8b4884de02046'
     'patch/qc_props.sh' = '67f72af158bbef1493fb85e41f971ce0ab757a1b328461e1232cdb039644f843'
     'fonts/OFL.txt' = '538078469839b4a2e7ad22bef4ebe41681a4e53749bb2a072144024f1d6d703d'
     'fonts/qc_cute.ttf' = '812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d'
@@ -146,7 +146,7 @@ if ($assetDiff.Count -gt 0) {
     throw ('unexpected asset set: ' + (($assetDiff | ForEach-Object { $_.InputObject }) -join ', '))
 }
 $hideSrc = Get-Content "$root\src\com\qingcheng\mask\HideManager.java" -Encoding UTF8 -Raw
-if ($hideSrc -notmatch '43288e75595d10316dc950be9215271f24e89571448ce94a69618ba862e878af') {
+if ($hideSrc -notmatch '7bfd7f6981483ddf5809cb11af9c7557caf6316cbd16e8e2b9d8b4884de02046') {
     throw 'HideManager.KPM_SHA256 must match the pinned qc-hide.kpm asset hash'
 }
 
@@ -171,9 +171,10 @@ if ($ctlSrc -notmatch 'detect_version' -or $ctlSrc -notmatch 'QC_KP_VERSION_FALL
 # Bind each native source revision to the exact binary shipped in this build. A changed source
 # with an unchanged asset (or vice versa) must fail here, not silently ship a stale KPM/.so.
 $hideSourceHash = (Get-FileHash -Algorithm SHA256 (Join-Path $root 'kpm\qc-hide\qc_hide.c')).Hash.ToLowerInvariant()
-if ($hideSourceHash -ne '29c57bb1e4835f2361762d933387903188472f0ff36e7bbd831f8e52ad3834f8' -or
+if ($hideSourceHash -ne '3ee9479ae2b8c9ecf2b8b6765ee8229e9ea0badf6ba7989660c29230764019fb' -or
     $expectedAssetHashes['patch/qc-hide.kpm'] -ne
-    '43288e75595d10316dc950be9215271f24e89571448ce94a69618ba862e878af') {
+    '7bfd7f6981483ddf5809cb11af9c7557caf6316cbd16e8e2b9d8b4884de02046') {
+
     throw 'qc_hide.c source hash / qc-hide.kpm binary hash pair is stale; rebuild both together'
 }
 $ctlSourceHash = (Get-FileHash -Algorithm SHA256 (Join-Path $root 'tools\qckpmctl\qc_kpmctl.c')).Hash.ToLowerInvariant()
@@ -191,17 +192,20 @@ if (-not (Test-Path $kptools)) { throw 'missing lib/arm64-v8a/libkptools.so' }
 $ksud = Join-Path $root 'lib\arm64-v8a\libksud.so'
 if (-not (Test-Path $ksud)) { throw 'missing lib/arm64-v8a/libksud.so' }
 if ((Get-FileHash -Algorithm SHA256 $kptools).Hash.ToLowerInvariant() -ne
-    'ea06a9a46dc1f210c71a61a9f07556fa9b739c327847c7ab16ccbb46fdb7631c') {
+    '0c9b4c8af7a61b8821eedb4db7c62edd3d3001f618adc749c54712e6df29f788') {
+
     throw 'libkptools.so must be the enhanced KernelPatch 0.13.9 tool'
 }
 if ((Get-FileHash -Algorithm SHA256 $ksud).Hash.ToLowerInvariant() -ne
-    '5114fd945752b6e22a74761053dc314173f85992d7694de68384186dc890f2e4') {
+    '0c9b4c8af7a61b8821eedb4db7c62edd3d3001f618adc749c54712e6df29f788') {
+
     throw 'libksud.so must be the KernelSU-Next ksud with Qingcheng KMI modules and the Qingcheng manager activity'
 }
 $qckpmctl = Join-Path $root 'lib\arm64-v8a\libqckpmctl.so'
 if (-not (Test-Path $qckpmctl)) { throw 'missing lib/arm64-v8a/libqckpmctl.so' }
 if ((Get-FileHash -Algorithm SHA256 $qckpmctl).Hash.ToLowerInvariant() -ne
-    '41e5800b7fae3695ed0f074b8a2c0b05a3f919f4dcdc111f005ae2fc5edc9c7f') {
+    '0c9b4c8af7a61b8821eedb4db7c62edd3d3001f618adc749c54712e6df29f788') {
+
     throw 'libqckpmctl.so must be the checked-in static PIE supercall client'
 }
 $expectedCert = 'fa2f94daf2243e435d9734311f454b59461eb70a720ac0f14303c8705cfa82d2'

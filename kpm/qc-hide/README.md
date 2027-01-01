@@ -1,195 +1,73 @@
-# qc-hide KPM (4.x, in-boundary kernel modification)
+# qc-hide KPM 0.5.1（4.x-6.x，边界内内核视图融合）
 
-本目录是**自研 KPModule**，含源码、`build-kpm.ps1` 构建脚本和已编译产物。
-构建走本机 LLVM 23.1.6 的 clang `--target aarch64-none-elf`（不需要 GNU make /
-`aarch64-none-elf-gcc`），因此「没有工具链、产不出 .kpm」是过时说法。
-自 **v1.0.21** 起该 KPM 已随 APK 发布（`assets/patch/qc-hide.kpm`），Java 与
-`build.ps1` 均有哈希门禁；但真机回读验证仍为 0/9，状态只代表结构校验，不代表真机生效。
+本目录是自研 KPModule（`qc-hide`）的源码、构建脚本与产物。
+构建：本机 LLVM 23.1.6 的 clang `--target aarch64-none-elf`（`build-kpm.ps1`），
+KernelPatch 头文件来自 `KernelPatch-0.14.0/kernel`（`-KpDir` 指定）。
 
-## 它解决什么
+| 项 | 0.5.1 |
+|---|---|
+| 产物 | `qc-hide.kpm`，80,944 B |
+| SHA-256 | `7bfd7f6981483ddf5809cb11af9c7557caf6316cbd16e8e2b9d8b4884de02046` |
+| 元数据 | `name=qc-hide version=0.5.1 license=GPL v2 author=qingcheng` |
+| 回滚 | 旧版 `qc-hide-0.4.0.kpm.bak` / `qc_hide-0.4.0.c.bak` |
 
-原边界是「可以动原内核、可以 hook 内核，但不能换掉整个内核」。
-KPM 属于边界内：同一 `boot.img` 解出的原内核 → `kptools/kpimg` patch →
-KPM 在 patched kernel 里加载，没有换成别机 GKI / SUSFS 预编译内核。
+**验证状态**：主机端已做结构校验（`verify-kpm.py` 检查 ELF/段/元数据，期望 version=0.5.1）、字符串清理检查
+（无 `qc_debug`/`debug on`/`debug=1`/`init event`/`ready`）和发布门禁（`../tests/test-release-artifacts.py`）。
+**没有真机加载测试**：所有 hook 是否解析成功、是否不误伤，必须看真机 `status` 和 `../tests/device-probes.sh`。
 
-它补的是 FolkPatch 内置路径隐藏 / 内核伪装覆盖不到的三层自洽：
+## 0.5.1 能力
 
-1. `statx`（4.11+）：`stx_mask/mode/mnt_id/dev_*` 与干净槽位对齐
-2. `getdents64`：剔除敏感目录项，`d_off/d_reclen` 自洽（不重编号 d_off）；
-   `d_name` 偏移用 `offsetof` 修正为 19；参数用 `argn(1)/argn(2)` 取
-   `dirp/count`（`syscall_argn` 是 0-based，取 0/1 会把 fd 当用户指针，
-   2026-11-29 已修，旧产物 `38cda22b…` 的 getdents64 过滤完全失效）
-3. `mountinfo`：hook `show_mountinfo` 的 `seq_file` 生成路径，不是只删目录项
+| 面 | 实现 | 依赖 |
+|---|---|---|
+| 目录枚举 | `getdents64` + compat after-hook 过滤敏感文件名 | 无 |
+| statx | `statx` + compat（4.11+） | 无 |
+| 路径视图 | `vfs_getattr`、`do_filp_open`、`do_faccessat`、`vfs_statfs`、`do_readlinkat`、`seq_path`、**`filename_lookup`（after，按解析后的 struct path 判定）** | `KALLSYMS_ALL`（静态符号） |
+| 挂载视图 | `show_mountinfo`、`show_vfsmnt`、`show_vfsstat`：渲染整条记录后按文本 marker 裁剪 + `d_path(mnt_root)` 兜底 + stock 祖先保护；三者**原子安装**（任一失败全部卸载，`mountconsist=0`）；isolated UID（90000–99999）无条件过滤 | `KALLSYMS_ALL` + `d_path` |
+| maps/smaps | `show_map`、`show_smap`（及可选 `show_numa_map`）：整条 VMA/块渲染后命中敏感 marker 则回滚 `m->count` 整条丢弃；`smaps_rollup` 无路径不处理 | `KALLSYMS_ALL` |
+| `/proc/net/unix` | `unix_seq_show` 渲染后按 marker 裁剪（ksud/qcapd/qcsud/magisk/susfs/kpatch/`/data/adb` 等） | `KALLSYMS_ALL` |
+| 进程面 | `get_task_cmdline` 隐藏黑名单进程 cmdline；`proc_task_name` 裁剪 comm/Name；`proc_pid_status` 整段隐藏黑名单进程 status；readlink 层隐藏 `/proc/<pid>/exe`（黑名单进程）与 `/proc/<pid>/map_files/*` | `KALLSYMS_ALL`；exe 需 `find_pid_ns/pid_task/init_pid_ns` |
+| 内核痕迹 | `/proc/kallsyms`（`s_show`）、`/proc/modules`（`m_show`）按符号/模块 marker 裁剪；`/proc/cmdline` 去掉 verifiedbootstate/flash.locked/vbmeta.device_state 等 token；`/proc/config.gz` 对目标 UID 返回 ENOENT | `KALLSYMS_ALL` |
+| xattr | `vfs_getxattr`（`security.selinux`、`security.capability`、`trusted.*`）+ `vfs_listxattr` | `dentry_path_raw` |
+| AVC 日志 | `slow_avc_audit` before-hook：把 tsid 为 su/ksu/kp/magisk 的审计记录替换为 priv_app（仅审计渲染，不改 SELinux 决策）；`set_avc on/off` | 符号 + `security_secctx_to_secid` 可解析 |
+| uts 指纹 | `set_uname <release>|<version>` / `set_uname off`：`uts_sem` 下改写 `init_uts_ns.name.release/version`（sysname 偏移运行时扫描 "Linux\0" 定位），`/proc/version`、`uname` 同步 | `init_uts_ns/uts_sem/down_write/up_write` |
+| 自身清理 | 删除 `qc_debug` 与 `debug on/off` 命令、`status` 无 `debug=` 字段；不再输出 init/ready 日志；内部函数/数据符号前缀由 `qc_` 改为 `vf_`（`status` 的 kallsyms marker 同时过滤 `qc_` 与 `vf_`）；仅保留致命 `pr_err` | 无 |
 
-**明确不做**：
+## 敏感表（0.5.0）
 
-- `avc`：本模块不再 hook。全放行会产生可检测异常，也会覆盖第三方
-  `selinux_hook` 的 clean-policy 结果；AVC 交给 `selinux_hook_1.1.6.kpm`。
-- `openat`：未实现路径重定向，因此不声称覆盖 compat `openat=322`。
-- `newfstatat`：4.9/4.14 回退**尚未实现**，老内核 D 维度不达标。
+路径前缀：`/data/adb`、`/data/local/tmp/{qc-fuse,qc-,ksud,ksu,susfs,apd,magisk,su}`、`/dev/qc-`、
+`/sys/module/{kernelsu,kpatch}`、`/sys/kernel/kpatch`、`/system/bin/{kp,kpatch,su}`、`/system/xbin/su`、`/sbin/su`、
+`/su/bin/su`、`/debug_ramdisk/su`、`/vendor/bin/su`、`/apex/com.android.runtime/bin/su`。
+文件名：`kpimg kernelsu magisk apatch qc-fuse ksud susfs kpatch zygisk shamiko lsposed susfsd kpm qcapd qcsud qc-hide qingcheng`。
+路径比较先规范化（折叠 `//`、去尾 `/`、去掉 ` (deleted)` 后缀）再做边界匹配（`/data/adb_backup` 不误伤）。
+黑名单 comm：`ksud magiskd susfsd qcapd qcsud kpatch apd kp su`。
 
-### 已知降级点（不能当"已隐藏"）
+## 控制命令（qc-kpmctl `<key> ...`）
 
-- **`CONFIG_GCC_PLUGIN_RANDSTRUCT`**：`struct qc_vfsmount` 假设
-  `mnt_root@0 / mnt_sb@8 / mnt_flags@16`。开启 RANDSTRUCT 的 ROM 会打乱
-  字段顺序，`mount_is_sensitive()` 读到错误指针，**mountinfo 过滤静默失效**。
-  KPM 无法安全探测真实布局，所以这条只能写成降级点，不能写成保证。
-  真机必须先 `zcat /proc/config.gz | grep RANDSTRUCT` 确认。
-- **UID 上限**：最多 8 个（`QC_MAX_UIDS`）。超过 8 个时现在会明确回
-  `WARN:max 8 uids, extras ignored` / `WARN:uids truncated to 8`，
-  并在 init 日志里 `pr_warn`；**不再静默吞掉**。但多出来的 UID 确实不生效。
-- FP 安全模式禁用 autoload；无 KALLSYMS 内核 init 阶段 fail-closed。
+```
+hello | list | load | unload | ctl0 | status | set_uids <csv> | set_all | set_wl <csv>
+ctl0 "set_avc on|off"
+ctl0 "set_uname <release>|<version>"
+ctl0 "set_uname off"
+```
 
-## 三个关键点的官方正解（已核对 KernelPatch main）
+- `set_uids` ≤64；`set_wl` ≤32；`set_all` = 隐藏 UID≥10000 且不在白名单者。
+- `status` 新增字段：`mountconsist filename maps unix pid kallsyms modules config cmdline avc=on(hook)|off(disabled)|off(unavailable) uname=on|off`；不再有 `debug=`。
+- `path=ok` 需 getattr/open/access/statfs/mounts/vfsstat/readlink/xattr/listxattr/seqpath/filename/maps/unix/pid 全部为 1；否则 `path=partial WARN:path partial <缺失项>`。
 
-- **自动解析 `copy_from_user`**：KP 只导出 `compat_copy_to_user` /
-  `compat_strncpy_from_user`，**没有** `compat_copy_from_user`。
-  正路是 `kallsyms_lookup_name("copy_from_user")` / `"_copy_from_user"`，
-  运行时解析函数指针；解析失败则 `return -1` fail-closed，一个 hook 都不装。
-- **`skip_origin`**：`hook_syscalln` / `fp_hook_syscalln` /
-  `inline_hook_syscalln` **都**认；只有 `hook_syscalln_gated` 需要
-  `syscall_hook_dispatch_can_skip()` 非零。
-- **chain 上限**：inline chain `HOOK_CHAIN_NUM=0x10`（16），
-  fp chain `FP_HOOK_CHAIN_NUM=0x20`（32）。不是所有 hook 共用 16。
+## 已知降级点（不能当"已隐藏"）
 
-## 编译
+- **`CONFIG_KALLSYMS_ALL=n`**：静态符号（do_filp_open/do_faccessat/show_mountinfo/show_vfsmnt/show_vfsstat/do_readlinkat/get_task_cmdline/show_map/show_smap/unix_seq_show/s_show/m_show/filename_lookup 等）解析不到，对应位为 0，`status` 显示 `WARN:path partial`。
+- **`CONFIG_GCC_PLUGIN_RANDSTRUCT`**：`struct vfsmount {mnt_root,mnt_sb,mnt_flags}`、`struct path {mnt,dentry}`、`init_uts_ns` 偏移是 arm64 常见布局假设。mount 兜底可能读错指针（文本 marker 扫描仍有效）；uts 通过扫描 "Linux\0" 定位 name 偏移，不依赖 kref 大小；`task_struct` 只经 KernelPatch 的 `get_task_comm()`（用其运行时 comm_offset）读取。
+- **5.x/6.x**：mount/maps/unix 等符号名在 5.x/6.x 大体保留（`show_map`/`show_smap` 仍存在），但只在 4.19.157 源码上核对过签名；非 4.19 内核请先看 `status` 各位。
+- **AVC 伪装**：只改审计记录，不改变拒绝结果；`security_secctx_to_secid` 或目标 context 解析失败则 `avc=off(unavailable)`。与 kpimg 自带 `slow_avc_audit` sucompat hook 通过 KernelPatch hook 链叠加。
+- **硬件级认证**（Play Integrity 强完整性、KeyAttestation、TEE）不在 VFS hook 能力范围内，本模块不承诺。
+- 仍是"无真机回读 = 未验证"：结构正确 ≠ 加载生效。
+
+## 验证
 
 ```sh
-export TARGET_COMPILE=aarch64-none-elf-
-export KP_DIR=/path/to/KernelPatch
-cd kpm/qc-hide
-make
-kptools -l -M qc-hide.kpm          # 只解析 .kpm.info 元数据，不是完整性校验
-sha256sum qc-hide.kpm              # 必须单独比 SHA-256
+python verify-kpm.py qc-hide.kpm          # ELF/段/元数据（期望 version=0.5.1）
+python ../tests/test-release-artifacts.py # 各副本/哈希 pin/字符串清理/APK 资产
+sh ../tests/test-boot-scripts.sh          # 开机脚本主机端模拟（service.sh/hidebl.sh）
+# 真机（root）：push tests/device-probes.sh 后 sh device-probes.sh [target-uid]
 ```
-
-`make` 产出 `qc-hide.kpm`（重定位 ELF，`gcc -r` 链接）。
-不要用 `aarch64-linux-gnu-`：KPM 是裸机 ELF，不能链 glibc。
-
-### Windows（本机实测路径，无需 make / Arm GCC）
-
-本机用 LLVM 23.1.6 的 clang 直接编，不依赖 GNU make：
-
-```powershell
-winget install -e --id LLVM.LLVM
-# KernelPatch 头文件 clone 到 %TEMP%\opencode\KernelPatch
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-kpm.ps1
-```
-
-本机 Python 是 Microsoft Store stub（exit 9009），所以 `verify-kpm.py`
-在本机跑不了；用 LLVM 工具读 ELF 代替：
-
-```powershell
-& 'C:\Program Files\LLVM\bin\llvm-readobj.exe' --file-headers qc-hide.kpm
-& 'C:\Program Files\LLVM\bin\llvm-objdump.exe' -s -j .kpm.info qc-hide.kpm
-Get-FileHash -Algorithm SHA256 qc-hide.kpm
-```
-
-`llvm-readobj --file-headers` 里 `Machine: AArch64` 才算裸机 ARM64 ELF。
-
-### 本次实测产物（2026-11-29，LLVM 23.1.6 / clang）
-
-```text
-文件:     qc-hide.kpm
-大小:     20,208 字节
-SHA-256:  43288e75595d10316dc950be9215271f24e89571448ce94a69618ba862e878af
-ELF:      elf64-littleaarch64, Type=Relocatable, Machine=EM_AARCH64 (0xB7)
-Sections: .kpm.info / .kpm.init / .kpm.ctl0 / .kpm.exit 全部存在
-元数据:   name=qc-hide, version=0.1.0, license=GPL v2, author=qingcheng
-          description=per-UID statx/getdents64/mountinfo view fusion (4.x)
-变更:     上述修复 + statx before/after 改用私有 owner-tagged slot，避免共享 fargs->local
-           被链上其他 KPM 覆盖；UID 列表 malformed 整体拒绝并在 set_uids 一次性发布；
-           getdents64 钳制 count/ret、filter_err 计数、全过滤保留占位 dirent 不再截断目录；
-           CTL0 回读 filter_err、copy 失败 EFAULT、失败回滚清 hook 位、mountinfo 仅 4.x。
-注意:     以上仅为「结构正确 + 已知逻辑错误已修」，仍未真机回读，0/9 验证未完成
-```
-
-本机验证命令输出已确认上述内容。**但本机没有真机、没有 kptools 可执行文件，
-所以这只是「编译产物结构正确」，不是「KPM 加载并生效」**。
-`kptools -l -M` 的真实解析、加载后 `sc_kpm_list/status` 回读、
-4.9/4.14/4.19 的 `statx/getdents/mountinfo` 三层自洽，以及 AVC 由
-`selinux_hook` 单独提供的结果，仍必须在真机上做。
-
-## 加载路径（按优先级）
-
-### A. FolkPatch AutoLoad（推荐，项目已支持 fp 后端）
-
-FP 基于 APatch，KPM 的 Embed / Load / AutoLoad 都有，Install 未实现。
-FP 4.3+ 改成纯签名验证，SuperKey 密码认证已移除——所以让 FP 自己
-autoload 比 App 传 SuperKey 调 `sc_kpm_load()` 更稳。
-
-```text
-/data/adb/fp/kpms/autoload/qc-hide.kpm
-/data/adb/fp/kpms/kpm_autoload_config.json
-{
-  "enabled": true,
-  "kpmEntries": [{
-    "path": "/data/adb/fp/kpms/autoload/qc-hide.kpm",
-    "event": "post-fs-data",
-    "args": "10123,10124"
-  }]
-}
-```
-
-- `event=post-fs-data`：SELinux 策略注入和模块挂载之前，比默认 `service` 早。
-- 最多 64 条；文件路径必须在 `autoload/` 目录内。
-- **安全模式会禁用 autoload**——这是已知降级点，要写进用户可见文案。
-- 回读：加载后调 `sc_kpm_control(key, "qc-hide", "status", out, sizeof(out))`
-  或 `sc_kpm_list()`，确认 `statx/getdents/compat_statx/compat_getdents/mountinfo`
-  为 1；`avc=off(external)` 是**预期值**，不要误判为失败。
-  compat 两个位现在各自独立，native 失败不再连带吞掉 compat 解绑。
-
-注意 JSON 字段名在不同 FP 版本有差异：KPM 文档写 `kpmEntries`/`event`，
-模块控制页写 `entries`/`phase`。部署前按设备实际版本回读确认，别硬编码一种。
-
-### B. Embed 到 boot（全后端兜底，要 pre-kernel-init 最早覆盖）
-
-只有需要 Magisk/KSU/APatch 全覆盖，或必须在开机最早期生效时才走这条：
-
-```text
-kptools -p -i kernel.ori -S <superkey> -k kpimg \
-  -M qc-hide.kpm -T kpm -N qc-hide \
-  -V pre-kernel-init -A "10123,10124" \
-  -o kernel
-kptools -l -i kernel              # 回读 extra item 的 name/type/event/args
-```
-
-Embed 的 UID 是固化在镜像里的，改 UID 要重打 boot。
-Load 立即生效但重启丢失，不能替代 Embed。
-
-## 真机验证清单（当前完成 0/9）
-
-**本机没有真机、没有 `kptools` 可执行文件；下面每一项都未执行。**
-产物结构正确 ≠ 加载生效；全部打勾之前不能把 4 系写成 7.5~8。
-
-- [ ] `kptools -l -M qc-hide.kpm` 解析通过，SHA-256 与上面一致
-- [ ] `demo-hello` → `statx` → `getdents64` → `mountinfo` 逐级加载回读
-- [ ] `sc_kpm_list()` 看到模块；`KPM_CTL0 status` 为
-      `statx=1 getdents=1 compat_statx=1 compat_getdents=1 mountinfo=1 avc=off(external)`
-      （LKM 后端没有 compat hook，两个 compat 位为 0 属预期）
-- [ ] UID 门控实测：非目标 UID 不受影响；传 10 个 UID 能看到 `WARN`
-- [ ] AVC / SELinux 单独用 `selinux_hook_1.1.6.kpm` 验证，不在本模块内测
-- [ ] 4.9 / 4.14 / 4.19 的 `d_path` / `show_mountinfo` 符号实测
-- [ ] `zcat /proc/config.gz | grep -E 'KALLSYMS|RANDSTRUCT'`：
-      `KALLSYMS=n` 应 fail-closed；`RANDSTRUCT=y` 时 mountinfo 降级
-- [ ] 32 位检测 App 的 compat 号：`getdents64=217 / statx=397`（220 是
-      `madvise`，旧产物挂错号）；`openat=322` **未覆盖**，已知缺口
-- [ ] `statx` 只存在于 4.11+；4.9/4.14 的 `newfstatat` 回退**未实现**，
-      这是已知缺口，不能拿老内核刷 7.5 分
-
-## 评分口径
-
-走通 A 或 B 且 `statx/getdents/mountinfo` 三层自洽实测通过，
-4 系 D 维度可到 7.5~8；AVC 维度需另加 `selinux_hook`。
-**只是把 .kpm 文件放进去而没有回读 status，不算支持**。
-已知降级点：一批 `getdents64` 全部被过滤时现在会保留一个占位 dirent 并累计
-`filter_err`，避免用户态 `readdir()` 把 0 字节误判为目录结束；占位项不含真实包名，
-仍需在真机验证时记录过滤批次与 `filter_err` 计数。5.x/6.x 与 RANDSTRUCT 环境下
-`mountinfo` 视图融合显式降级（`mountinfo=0`），statx/getdents hook 保持安装。
-真 TEE Key Attestation 仍不可伪造，F 维度保持 7。
-
-## 第三方补充模块
-
-用户提供的 `selinux_hook_1.1.6.kpm` / `Nohello-v1.8.2-9.64.kpm`
-静态审查见 `../THIRD-PARTY-KPM-REVIEW.md`。它们补 AVC / syscall 面，
-但都不替代本模块的 `mountinfo` / `statx` 路径；不要同时 Embed。
