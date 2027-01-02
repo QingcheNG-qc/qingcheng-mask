@@ -1,16 +1,20 @@
 /*
  * qcapd - QingcheNG su daemon (userspace, GPL-2.0-or-later).
  *
- * The KernelPatch kernel redirects an authorized su exec here. Two roles:
- *   qcapd -s <stage> <event>   boot lifecycle. When the marker
- *                             /data/adb/qingcheng/own_lifecycle exists it runs
- *                             the module scripts itself; otherwise it delegates
- *                             to /data/adb/apd so module handling keeps working.
+ * The KernelPatch kernel redirects an authorized su exec here. Three roles:
+ *   qcapd -V                  version probe for the manager's apd detection;
+ *                             must never fall through to an interactive shell.
+ *   qcapd -s <key> <event>    boot lifecycle. When the marker
+ *                             /data/adb/qingcheng/own_lifecycle exists, or when
+ *                             qcapd itself is installed at FP_APD, it runs the
+ *                             module scripts itself; otherwise it delegates to
+ *                             /data/adb/apd so module handling keeps working.
  *   qcapd [su options]        su request: the kernel already committed the
  *                             su credentials, so make sure we are root and exec
  *                             the requested shell/command.
  *
- * Shipped as assets and installed to /data/adb/qingcheng/qcapd.
+ * Shipped as assets and installed to /data/adb/apd (the FP-derived kpimg's
+ * default su redirect target) by KpmControlRepository.installBootPolicy().
  */
 #include <dirent.h>
 #include <errno.h>
@@ -108,11 +112,28 @@ static void run_shell(int argc, char **argv)
     die("exec sh");
 }
 
+/* True when this executable already lives at FP_APD. Delegating to FP_APD in
+ * that case would execv() ourselves forever and hang the boot init.rc hook. */
+static int is_fp_apd_self(void)
+{
+    struct stat self_st, fp_st;
+    if (stat("/proc/self/exe", &self_st) != 0) return 0;
+    if (stat(FP_APD, &fp_st) != 0) return 0;
+    return self_st.st_dev == fp_st.st_dev && self_st.st_ino == fp_st.st_ino;
+}
+
 int main(int argc, char **argv)
 {
+    /* Version probe: KsuCli.isLegacyKernelPatchActive() runs `apd -V`. Without
+     * this branch qcapd would fall through to run_shell() and exec an
+     * interactive sh, hanging the root shell job. */
+    if (argc >= 2 && (strcmp(argv[1], "-V") == 0 || strcmp(argv[1], "--version") == 0)) {
+        fprintf(stdout, "qcapd (apd-compatible) 1.0, KernelPatch su daemon\n");
+        return 0;
+    }
     if (argc >= 2 && strcmp(argv[1], "-s") == 0) {
         const char *event = argc >= 4 ? argv[3] : "";
-        if (access(OWN_LIFECYCLE, F_OK) == 0) {
+        if (access(OWN_LIFECYCLE, F_OK) == 0 || is_fp_apd_self()) {
             ensure_root();
             if (strcmp(event, "post-fs-data") == 0) {
                 run_modules("post-fs-data");
