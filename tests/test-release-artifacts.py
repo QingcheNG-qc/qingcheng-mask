@@ -3,7 +3,7 @@
 
 Checks that every qc-hide.kpm / qcapd / libqcsud.so / kpimg copy and every pinned
 hash in the manager, the standalone repo and build.ps1 agree, and that the KPM
-artifact carries the 0.5.0 metadata without the old debug strings.
+artifact carries the 0.5.1 metadata without the old debug strings.
 
 Usage: python test-release-artifacts.py [path/to/universal-release.apk]
 """
@@ -49,12 +49,20 @@ legacy = read(MG / "java" / "com" / "qingcheng" / "mask" / "data" / "legacy" / "
 m = re.search(r'KPM_SHA256\s*=\s*"([0-9a-f]{64})"', legacy)
 check("LegacyPatchRepository.KPM_SHA256 matches kpm", bool(m) and m.group(1) == kpm_sha, m.group(1) if m else "missing")
 
-m = re.search(r'QCAPD_SHA256\s*=\s*"([0-9a-f]{64})"', legacy)
+# v1.0.51: the patch stage no longer copies qcapd; qcapd/resetprop are installed by
+# KpmControlRepository.installBootPolicy() to the FP-derived kpimg paths.
 qcapd_mgr = MG / "assets" / "patch" / "qcapd"
 qcapd_mask = MASK / "tools" / "qcapd" / "qcapd"
 qcapd_sha = sha(qcapd_mgr)
 check("qcapd copies identical", sha(qcapd_mask) == qcapd_sha, qcapd_sha)
-check("LegacyPatchRepository.QCAPD_SHA256 matches qcapd", bool(m) and m.group(1) == qcapd_sha)
+check("LegacyPatchRepository no longer copies qcapd", "patch/qcapd" not in legacy)
+kpm_repo = read(MG / "java" / "com" / "qingcheng" / "mask" / "data" / "kpm" / "KpmControlRepository.kt")
+check("installBootPolicy installs qcapd to /data/adb/apd", 'cp -f ${shellQuote(qcapdWork.absolutePath)} /data/adb/apd' in kpm_repo)
+check("installBootPolicy installs resetprop to /data/adb/ap/bin/resetprop",
+      'cp -f ${shellQuote(resetpropSrc.absolutePath)} /data/adb/ap/bin/resetprop' in kpm_repo)
+check("diagnostics checks qcapd at /data/adb/apd", "elif cmp -s ${shellQuote(check.absolutePath)} /data/adb/apd" in kpm_repo)
+check("diagnostics no longer checks /data/adb/qingcheng/qcapd", "/data/adb/qingcheng/qcapd" not in kpm_repo)
+check("libresetprop.so bundled", (MG / "jniLibs" / "arm64-v8a" / "libresetprop.so").is_file())
 
 # standalone build.ps1 pins (kpimg, kpimg.version, qc-hide.kpm, source pair, HideManager)
 bps = read(MASK / "build.ps1")
@@ -87,7 +95,15 @@ if qcsud_built.is_file():
 else:
     print("SKIP: tools/qcsud/libqcsud.so not built (optional)")
 check("libqcsud.so imports umask", b"umask" in qcsud_jni.read_bytes())
-check("kpimg has qcapd redirect string", b"/data/adb/qingcheng/qcapd" in kpimg_mgr.read_bytes())
+# v1.0.51: FP-derived e00 kpimg redirects su to /data/adb/apd (not the old qingcheng path).
+kpimg_bytes = kpimg_mgr.read_bytes()
+check("kpimg is the FP e00 build", sha(kpimg_mgr) == "b3d6fc1db2e2b406a36877c90e8ee15306dab15ccf621b2ad72a7403d560a5d1", sha(kpimg_mgr))
+check("kpimg redirects su to /data/adb/apd", b"/data/adb/apd" in kpimg_bytes)
+check("kpimg no longer hardcodes /data/adb/qingcheng/qcapd", b"/data/adb/qingcheng/qcapd" not in kpimg_bytes)
+wjxn = MG / "jniLibs" / "arm64-v8a" / "libwjxn.so"
+check("libwjxn.so is the FP libkptools build", sha(wjxn) == "d6c5a439a4c22a653bd4aac515c1f2bbfdc1ce601a52fae526de7cf46d5661ff", sha(wjxn))
+resetprop = MG / "jniLibs" / "arm64-v8a" / "libresetprop.so"
+check("libresetprop.so is the FP resetprop PIE", sha(resetprop) == "ee641d918ca78657c3d0cfde996101aede8a78b07dbd9fdaff37ea0a7d7ff684", sha(resetprop))
 
 # --- 4. optional APK check ---
 if len(sys.argv) > 1:

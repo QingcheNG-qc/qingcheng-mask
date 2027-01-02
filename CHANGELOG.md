@@ -17,6 +17,15 @@
 - `qcapd` 与 `qc-hide.kpm` 仅随 ARM64 二进制打包，Universal APK 在 x86_64/ARM32 设备上 KPM 功能受限（已确认，非回归）。
 - `hide_bl` 仍依赖设备上存在 resetprop（KernelSU/APatch/Magisk）；缺失时 `hidebl.sh apply` 返回 `err=no_resetprop`，开关置灰。
 
+### 构建产物（v1.0.51 / 10051，debug 签名回退测试构建）
+
+- arm64-v8a：`8ba8d01f994dd307b8f3a88aa2eb44dbd70d85bfa67f0b1d3221a6161227d830`
+- armeabi-v7a：`8a24a6a794e07aa910e561629da154c3d5ff8e80692ee5bf3699b90003f041bd`
+- universal：`0443854c08f8f5f92eb5afce6f9972420a7117ecbd242d6743721a3a1427261c`
+- x86_64：`620efd9513e841bbedbad6c022ea4f8ea4d86919e474a9f06766453f655ddee8`
+- SHA256SUMS.txt：`release-v1.0.51/SHA256SUMS.txt`；APK 签名证书 SHA-256 `4d6e3431…`（与 v1.0.50 相同，v2 only）
+- 校验：`assets/patch/kpimg` = b3d6fc1d、`libwjxn.so` = d6c5a439、`libresetprop.so` = ee641d91、`qc-hide.kpm` = 7bfd7f69、`qcapd` = f6fca202 均已核对进包
+
 ## v1.0.50 (10050) — 2027-01-01（已发布）
 
 ### 修复（针对 v1.0.49 评审问题）

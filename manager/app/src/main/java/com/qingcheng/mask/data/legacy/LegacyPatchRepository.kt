@@ -192,8 +192,6 @@ class LegacyPatchRepository(
             val kp = shellQuote(kptoolsWork.absolutePath)
             val w = shellQuote(workDir.absolutePath)
 
-            log.append("[qcapd] 已就绪，待刷入修补 boot 并取得 root 后由管理器/首次启动脚本安装\n")
-
             log.append("$ kptools unpack boot.img\n")
             var result = exec("cd $w && $kp unpack boot.img")
             log.append(result.output).append('\n')
@@ -640,10 +638,6 @@ class LegacyPatchRepository(
         /** Pinned SHA-256 of assets/patch/qc-hide.kpm (same artifact as the standalone build). */
         private const val KPM_SHA256 =
             "7bfd7f6981483ddf5809cb11af9c7557caf6316cbd16e8e2b9d8b4884de02046"
-
-        /** Pinned SHA-256 of assets/patch/qcapd (su daemon installed to /data/adb/qingcheng/qcapd). */
-        private const val QCAPD_SHA256 =
-            "f6fca202c21b5c2b6d365c747d1f3a02145f4de5925f983212439162f68f5b07"
 
         /** qc-hide accepts at most 64 UID-scoped targets; extra entries are ignored. */
         private const val KPM_MAX_UIDS = 64
