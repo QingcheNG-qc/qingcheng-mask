@@ -69,6 +69,8 @@ check("LegacyPatchRepository binds -A uids to qc-hide",
       'append(" -M qc-hide.kpm -T kpm -V pre-kernel-init")\n'
       '                if (uidCsv.isNotEmpty()) append(" -A ").append(shellQuote(uidCsv))\n'
       '                if (hasExtraKpm)' in legacy)
+check("LegacyPatchRepository runs kptools from nativeLibraryDir (no /data/local/tmp)",
+      'val kp = shellQuote(kptools.absolutePath)' in legacy and '/data/local/tmp/qingcheng_kptools' not in legacy)
 
 # standalone build.ps1 pins (kpimg, kpimg.version, qc-hide.kpm, source pair, HideManager)
 bps = read(MASK / "build.ps1")

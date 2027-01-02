@@ -180,16 +180,11 @@ class LegacyPatchRepository(
                 log.append("）\n")
             }
 
-            // kptools must run without root. Copy it to a writable/executable tmp path and
-            // chmod only the app-owned copy; never chmod /data/app or touch /data/adb.
-            val kptoolsWork = File("/data/local/tmp/qingcheng_kptools").apply {
-                delete()
-                parentFile?.mkdirs()
-            }
-            kptools.copyTo(kptoolsWork, overwrite = true)
-            kptoolsWork.setReadable(true, false)
-            kptoolsWork.setExecutable(true, false)
-            val kp = shellQuote(kptoolsWork.absolutePath)
+            // kptools runs without root directly from nativeLibraryDir: PackageManager
+            // extracts libwjxn.so with 0755 and apk_data_file is executable by the app.
+            // Never copy into /data/local/tmp: on devices where that directory is 0771
+            // shell:shell instead of 1777, the app cannot write there (EACCES).
+            val kp = shellQuote(kptools.absolutePath)
             val w = shellQuote(workDir.absolutePath)
 
             log.append("$ kptools unpack boot.img\n")
@@ -592,7 +587,7 @@ class LegacyPatchRepository(
 
     private fun kptoolsFile(): File? {
         val file = File(application.applicationInfo.nativeLibraryDir, "libwjxn.so")
-        return if (file.isFile) file else null
+        return if (file.isFile && file.canExecute()) file else null
     }
 
     private fun exec(command: String): ExecResult {

@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.52 (10052) — 2027-01-02
+
+### 修复（4 系修补 EACCES）
+
+- **kptools 执行路径**：`LegacyPatchRepository.patch()` 不再把 `libwjxn.so` 拷到 `/data/local/tmp/qingcheng_kptools`。该目录在部分设备上为 `0771 shell:shell`（非标准 `1777`），应用进程无法写入，导致 `open failed: EACCES (Permission denied)`。现直接执行 `nativeLibraryDir/libwjxn.so`（PackageManager 解压即为 `0755` 可执行，已在真机以应用 UID 10308 验证返回 `e00`）；彻底去掉对 `/data/local/tmp` 写权限的依赖。
+- `kptoolsFile()` 增加 `canExecute()` 校验；发布门禁新增断言防止回归。
+
+### 验证与说明
+
+- 真机以应用 UID 10308 直接执行 `nativeLibraryDir/libwjxn.so -v` 返回 `e00`，确认 nativeLibraryDir 可执行、无需写 `/data/local/tmp`。
+- 设备上当前 root 来自其他面具，QingcheNG v1.0.51 修补尚未跑通（EACCES），故 v1.0.51 的 trusted manager 修复仍未真机验证；需用本版本重新修补刷入后验证。
+
 ## v1.0.51 (10051) — 2027-01-01
 
 ### 修复（Root 失效与启动脚本审查问题）
