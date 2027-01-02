@@ -67,6 +67,7 @@ data class KpmDiagnostics(
 class KpmControlRepository(
     private val application: Application,
     private val ksuCliRepository: KsuCliRepository,
+    private val legacyPatchRepository: com.qingcheng.mask.data.legacy.LegacyPatchRepository,
 ) {
     companion object {
         const val BINARY = "libfqhd.so"
@@ -80,6 +81,33 @@ class KpmControlRepository(
 
     /** True when the extracted helper exists (arm64-only builds ship it). */
     fun binaryAvailable(): Boolean = binaryFile()?.isFile == true
+
+    /**
+     * One-shot deployment of the QingcheNG runtime on a freshly patched 4.x boot:
+     * qcapd at /data/adb/apd (the kpimg's su redirect target), own_lifecycle marker,
+     * superkey, qc-kpmctl, boot-policy module and resetprop. Idempotent: skipped when
+     * /data/adb/qingcheng/superkey already exists. Runs automatically once the manager
+     * first sees root, so granted apps survive KernelPatch config reloads and module
+     * lifecycle works without FolkPatch's apd.
+     */
+    suspend fun ensureBootPolicyDeployed(managerUid: Int): KpmCommandResult =
+        withContext(Dispatchers.IO) {
+            val check = runRoot(
+                "if [ -f /data/adb/qingcheng/superkey ] && [ -f /data/adb/qingcheng/own_lifecycle ] && " +
+                    "[ -f /data/adb/apd ]; then echo deployed; else echo missing; fi",
+                "boot-policy-check",
+            )
+            if (check.output.trim() == "deployed") {
+                return@withContext KpmCommandResult(true, "boot-policy", "already deployed")
+            }
+            val key = legacyPatchRepository.superkey()
+            installBootPolicy(
+                key = key,
+                mode = "list",
+                uids = managerUid.toString(),
+                wl = managerUid.toString(),
+            )
+        }
 
     private fun binaryFile(): File? =
         runCatching { File(application.applicationInfo.nativeLibraryDir, BINARY) }.getOrNull()

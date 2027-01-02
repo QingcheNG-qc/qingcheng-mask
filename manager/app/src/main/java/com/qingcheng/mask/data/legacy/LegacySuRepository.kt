@@ -59,9 +59,11 @@ class LegacySuRepository(
     fun isAllowed(uid: Int): Boolean = readAllowedUids()[uid] == true
 
     /**
-     * Grants through the KernelPatch supercall first; when that is unavailable
-     * (older kernels) it falls back to rewriting apd's package_config.
-     * A backup of package_config is kept in /data/adb/qingcheng.
+     * Grants through the KernelPatch supercall first, then syncs /data/adb/ap/package_config.
+     * The package_config row is what survives KernelPatch config reloads (reload-cfg rebuilds
+     * the kernel-side allowlist from that file), so both steps must succeed; a grant that
+     * only lives in kernel kstorage is silently dropped on the next reload and the app
+     * loses root.
      */
     fun setAllowed(packageName: String, uid: Int, allowed: Boolean): Boolean {
         if (uid <= 0) return false
@@ -69,12 +71,18 @@ class LegacySuRepository(
         if (!shell.isRoot) return false
         val managerUid = android.os.Process.myUid()
         if (uid == managerUid && !allowed) return false
-        if (kernelGrant(shell, uid, allowed)) {
-            // Keep apd's config in sync for the UI and for modules that ask apd.
-            apdSetAllowed(shell, packageName, uid, allowed)
-            return true
-        }
-        return apdSetAllowed(shell, packageName, uid, allowed)
+        val configSynced = apdSetAllowed(shell, packageName, uid, allowed)
+        kernelGrant(shell, uid, allowed)
+        if (allowed && !verifyGrant(shell, uid)) return false
+        return configSynced
+    }
+
+    /** Confirms the kernel-side profile exists after grant (guards against reload drops). */
+    private fun verifyGrant(shell: Shell, uid: Int): Boolean {
+        val helper = runCatching { ksuCliRepository.getQcsutestPath() }.getOrNull() ?: return false
+        val key = legacyPatchRepository.superkey()
+        val out = ShellUtils.fastCmd(shell, "${shellQuote(helper)} ${shellQuote(key)} profile $uid").trim()
+        return out.contains("uid=$uid")
     }
 
     /**

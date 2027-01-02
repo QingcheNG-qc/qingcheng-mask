@@ -2,15 +2,18 @@
 
 ## v1.0.52 (10052) — 2027-01-02
 
-### 修复（4 系修补 EACCES）
+### 修复（4 系修补 EACCES + 授权掉 root + 模块刷写）
 
-- **kptools 执行路径**：`LegacyPatchRepository.patch()` 不再把 `libwjxn.so` 拷到 `/data/local/tmp/qingcheng_kptools`。该目录在部分设备上为 `0771 shell:shell`（非标准 `1777`），应用进程无法写入，导致 `open failed: EACCES (Permission denied)`。现直接执行 `nativeLibraryDir/libwjxn.so`（PackageManager 解压即为 `0755` 可执行，已在真机以应用 UID 10308 验证返回 `e00`）；彻底去掉对 `/data/local/tmp` 写权限的依赖。
-- `kptoolsFile()` 增加 `canExecute()` 校验；发布门禁新增断言防止回归。
+- **kptools 执行路径（EACCES）**：`LegacyPatchRepository.patch()` 不再把 `libwjxn.so` 拷到 `/data/local/tmp/qingcheng_kptools`。该目录在部分设备上为 `0771 shell:shell`（非标准 `1777`），应用进程无法写入，导致 `open failed: EACCES (Permission denied)`。现直接执行 `nativeLibraryDir/libwjxn.so`（PackageManager 解压即为 `0755`，已在真机以应用 UID 10308 验证返回 `e00`）；彻底去掉对 `/data/local/tmp` 写权限的依赖。`kptoolsFile()` 增加 `canExecute()` 校验。
+- **授权后刷新掉 root**：真机复现确认 KernelPatch 0.14.0 的 `reload-cfg` 会按 `/data/adb/ap/package_config` **重建内核 su_allow 列表**，仅靠 `qcsutest grant` 写入内核 kstorage 的授权会在 reload（常驻 apd 会触发）后被清掉。现 `setAllowed` 先同步 `package_config`（reload 后存活的唯一来源），再做内核 grant 并用 `profile <uid>` 自验，两者任一失败返回失败。另：`Natives.setAppProfile` 在 KernelPatch 内核上无效（非 KernelSU 内核），legacy 分支不再走它。
+- **qcapd 链路自动部署**：主页状态刷新检测到 legacy + root 且 `/data/adb/qingcheng/superkey`/`own_lifecycle` 缺失时，自动执行 `installBootPolicy`（部署 qcapd 到 `/data/adb/apd`、own_lifecycle、superkey、qc-kpmctl、boot-policy 模块与 resetprop），不再依赖 FolkPatch 的 apd 提供生命周期。
+- **4.x 模块刷写**：KernelPatch 内核不响应 ksud 的内核接口，`ksud module install` 无法工作。新增 4.x 专用安装器：应用侧解压 zip（含 zip-slip 防护）→ 校验 `module.prop` id → root 拷贝到 `/data/adb/modules/<id>` → 存在 `customize.sh` 时提供 Magisk 兼容环境桩（`ui_print`/`abort`/`set_perm`/`set_perm_recursive`/`unzip`）执行 → 重启后由 qcapd 生命周期执行模块脚本。
 
 ### 验证与说明
 
 - 真机以应用 UID 10308 直接执行 `nativeLibraryDir/libwjxn.so -v` 返回 `e00`，确认 nativeLibraryDir 可执行、无需写 `/data/local/tmp`。
-- 设备上当前 root 来自其他面具，QingcheNG v1.0.51 修补尚未跑通（EACCES），故 v1.0.51 的 trusted manager 修复仍未真机验证；需用本版本重新修补刷入后验证。
+- 真机实测：`qcsutest grant 10309` 后 `reload-cfg` 会清掉内核授权（`su 10309` 退回非 root）；同步 `package_config` 行后 reload 授权保留——与上述修复一致。
+- 设备上当前 root 来自其他面具（FolkPatch apd 常驻），QingcheNG 修补刷入后的完整链路（trusted manager / qcapd / 模块生命周期）仍待用本版本修补刷入后验证。
 
 ## v1.0.51 (10051) — 2027-01-01
 

@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 class KernelRepository(
     private val application: Application,
     private val ksuCliRepository: KsuCliRepository,
+    private val kpmControlRepository: com.qingcheng.mask.data.kpm.KpmControlRepository,
 ) {
     suspend fun getStatus(): KernelStatus = withContext(Dispatchers.IO) {
         val kernelVersion = getKernelVersion()
@@ -31,6 +32,13 @@ class KernelRepository(
         // and KernelSU ioctl/prctl probes stay silent on a KernelPatch kernel; apd is the runtime
         // proof that our KernelPatch/kpimg image is actually booted.
         val legacyKernelPatchActive = isLegacyDevice && isRootAvailable && runCatching {
+            kpmControlRepository.ensureBootPolicyDeployed(android.os.Process.myUid())
+                .also { res ->
+                    if (!res.ok) android.util.Log.w(
+                        "KernelRepository",
+                        "boot policy deploy failed: ${res.command} ${res.output}",
+                    )
+                }
             ksuCliRepository.isLegacyKernelPatchActive()
         }.getOrDefault(false)
         val legacyPatched = isLegacyDevice &&

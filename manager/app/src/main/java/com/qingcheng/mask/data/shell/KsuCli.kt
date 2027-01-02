@@ -386,6 +386,11 @@ class KsuCliRepository(context: Context) {
         onStdout: (String) -> Unit,
         onStderr: (String) -> Unit
     ): Boolean {
+        // 3.x/4.x KernelPatch kernels do not answer the KernelSU daemon interface, so
+        // ksud `module install` cannot work there; install the module files directly.
+        if (LegacyKernelCompat.isLegacyDevice()) {
+            return flashModuleLegacy(context, uri, onFinish, onStdout, onStderr)
+        }
         val resolver = context.contentResolver
         with(resolver.openInputStream(uri)) {
             val file = File(context.cacheDir, "module.zip")
@@ -401,6 +406,95 @@ class KsuCliRepository(context: Context) {
             onFinish(result.isSuccess, result.code)
             return result.isSuccess
         }
+    }
+
+    /**
+     * 4.x module installer without ksud: extract the zip app-side, then copy the tree
+     * into /data/adb/modules/<id> and run customize.sh with the standard Magisk
+     * environment stubs. Lifecycle scripts (post-fs-data.sh / service.sh) are executed
+     * by qcapd's own_lifecycle boot handler.
+     */
+    private fun flashModuleLegacy(
+        context: Context,
+        uri: Uri,
+        onFinish: (Boolean, Int) -> Unit,
+        onStdout: (String) -> Unit,
+        onStderr: (String) -> Unit
+    ): Boolean {
+        val zipFile = File(context.cacheDir, "module.zip")
+        val extractDir = File(context.cacheDir, "legacy_module_extract")
+        runCatching {
+            extractDir.deleteRecursively()
+            extractDir.mkdirs()
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                zipFile.outputStream().use { input.copyTo(it) }
+            }
+            java.util.zip.ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
+                val canonical = extractDir.canonicalPath + File.separator
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    if (entry.isDirectory) {
+                        File(extractDir, entry.name).mkdirs()
+                        continue
+                    }
+                    val target = File(extractDir, entry.name)
+                    if (!target.canonicalPath.startsWith(canonical)) {
+                        throw SecurityException("zip entry escapes target dir: ${entry.name}")
+                    }
+                    target.parentFile?.mkdirs()
+                    target.outputStream().use { zis.copyTo(it) }
+                    zis.closeEntry()
+                }
+            }
+        }.onFailure { e ->
+            Log.e("QcShell", "legacy module extract failed", e)
+            onStderr(e.message ?: "extract failed")
+            onFinish(false, 1)
+            return false
+        }
+
+        val id = File(extractDir, "module.prop").takeIf { it.isFile }?.let { prop ->
+            prop.readLines().firstOrNull { it.startsWith("id=") }?.substringAfter('=')?.trim()
+        }
+        if (id.isNullOrBlank() || !id.matches(Regex("[A-Za-z0-9._-]+"))) {
+            onStderr("module.prop 缺少合法 id，无法安装")
+            onFinish(false, 1)
+            return false
+        }
+        val modPath = "/data/adb/modules/$id"
+        val zipRemote = "/data/adb/qingcheng/$id.zip"
+        val src = extractDir.absolutePath
+        val customize = if (File(extractDir, "customize.sh").isFile) "1" else "0"
+
+        val script = """
+            MODPATH='$modPath'
+            rm -rf "$modPath"
+            mkdir -p "$modPath" /data/adb/qingcheng || exit 1
+            cp -a '$src'/. "$modPath"/ || exit 1
+            cp -f '${zipFile.absolutePath}' '$zipRemote' 2>/dev/null || true
+            chown -R 0:0 "$modPath"
+            chmod -R 0644 "$modPath" 2>/dev/null
+            find "$modPath" -type d -exec chmod 0755 {} \; 2>/dev/null
+            find "$modPath" -name "*.sh" -exec chmod 0755 {} \; 2>/dev/null
+            if [ "$customize" = "1" ]; then
+                ui_print() { echo "${'$'}1"; }
+                abort() { echo "! ${'$'}1"; exit 1; }
+                set_perm() { chown "${'$'}1:${'$'}2" "${'$'}4" 2>/dev/null; chmod "${'$'}3" "${'$'}4" 2>/dev/null; }
+                set_perm_recursive() { chown -R "${'$'}1:${'$'}2" "${'$'}5" 2>/dev/null; chmod -R "${'$'}3" "${'$'}5" 2>/dev/null; find "${'$'}5" -type d -exec chmod "${'$'}4" {} \; 2>/dev/null; }
+                unzip() { /system/bin/unzip -o "${'$'}1" -d "${'$'}2" 2>/dev/null || busybox unzip -o "${'$'}1" -d "${'$'}2"; }
+                export MODPATH ZIPFILE='$zipRemote' UNZIP='unzip -o'
+                cd "$modPath" && sh customize.sh
+            fi
+            echo "- 模块已安装到 $modPath"
+            echo "- 重启后由 qcapd 生命周期执行模块脚本"
+        """.trimIndent()
+
+        val result = flashWithIO(script, onStdout, onStderr)
+        Log.i("QcShell", "legacy module install $id result: ${result.isSuccess}")
+        extractDir.deleteRecursively()
+        zipFile.delete()
+        onFinish(result.isSuccess, result.code)
+        return result.isSuccess
     }
 
     fun flashAnyKernel(
