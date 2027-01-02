@@ -473,9 +473,10 @@ class KsuCliRepository(context: Context) {
             cp -a '$src'/. "$modPath"/ || exit 1
             cp -f '${zipFile.absolutePath}' '$zipRemote' 2>/dev/null || true
             chown -R 0:0 "$modPath"
-            chmod -R 0644 "$modPath" 2>/dev/null
+            # Default perms: dirs 0755, files 0644. Executables are restored below
+            # (a blanket 0644 broke binaries like bin/zygiskd -> Permission denied).
             find "$modPath" -type d -exec chmod 0755 {} \; 2>/dev/null
-            find "$modPath" -name "*.sh" -exec chmod 0755 {} \; 2>/dev/null
+            find "$modPath" -type f -exec chmod 0644 {} \; 2>/dev/null
             if [ "$customize" = "1" ]; then
                 ui_print() { echo "${'$'}1"; }
                 abort() { echo "! ${'$'}1"; exit 1; }
@@ -485,6 +486,12 @@ class KsuCliRepository(context: Context) {
                 export MODPATH ZIPFILE='$zipRemote' UNZIP='unzip -o'
                 cd "$modPath" && sh customize.sh
             fi
+            # Restore exec bits the module may rely on: ELF binaries commonly live in
+            # bin/, lib/ or as *.so; scripts as *.sh. Modules without customize.sh
+            # would otherwise end up non-executable.
+            find "$modPath" -type f -path "*/bin/*" -exec chmod 0755 {} \; 2>/dev/null
+            find "$modPath" -type f -name "*.so" -exec chmod 0755 {} \; 2>/dev/null
+            find "$modPath" -type f -name "*.sh" -exec chmod 0755 {} \; 2>/dev/null
             echo "- 模块已安装到 $modPath"
             echo "- 重启后由 qcapd 生命周期执行模块脚本"
         """.trimIndent()
