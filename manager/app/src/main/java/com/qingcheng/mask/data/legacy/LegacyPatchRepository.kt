@@ -192,8 +192,6 @@ class LegacyPatchRepository(
             val kp = shellQuote(kptoolsWork.absolutePath)
             val w = shellQuote(workDir.absolutePath)
 
-            log.append("[qcapd] 已就绪，待刷入修补 boot 并取得 root 后由管理器/首次启动脚本安装\n")
-
             log.append("$ kptools unpack boot.img\n")
             var result = exec("cd $w && $kp unpack boot.img")
             log.append(result.output).append('\n')
@@ -280,15 +278,17 @@ class LegacyPatchRepository(
                 log.append("[KPM] 额外嵌入：").append(extraKpmDisplayName ?: extraKpm.name)
                     .append("（").append(extraKpm.length()).append(" 字节）\n")
             }
+            // -A sets the arguments of the *previous* extra item, so attach the
+            // target UID CSV right after qc-hide.kpm and before any extra KPM.
             val embedArgs = buildString {
                 append(" -M qc-hide.kpm -T kpm -V pre-kernel-init")
-                if (hasExtraKpm) append(" -M extra.kpm -T kpm -V pre-kernel-init")
                 if (uidCsv.isNotEmpty()) append(" -A ").append(shellQuote(uidCsv))
+                if (hasExtraKpm) append(" -M extra.kpm -T kpm -V pre-kernel-init")
             }
             log.append("$ kptools -p -i kernel.ori -s <superkey> -k kpimg")
                 .append(" -M qc-hide.kpm -T kpm -V pre-kernel-init")
-            if (hasExtraKpm) log.append(" -M extra.kpm -T kpm -V pre-kernel-init")
             if (uidCsv.isNotEmpty()) log.append(" -A ").append(uidCsv)
+            if (hasExtraKpm) log.append(" -M extra.kpm -T kpm -V pre-kernel-init")
             log.append(" -o kernel\n")
             result = exec(
                 "cd $w && $kp -p -i kernel.ori -s ${shellQuote(trimmedKey)} -k kpimg" +
@@ -640,10 +640,6 @@ class LegacyPatchRepository(
         /** Pinned SHA-256 of assets/patch/qc-hide.kpm (same artifact as the standalone build). */
         private const val KPM_SHA256 =
             "7bfd7f6981483ddf5809cb11af9c7557caf6316cbd16e8e2b9d8b4884de02046"
-
-        /** Pinned SHA-256 of assets/patch/qcapd (su daemon installed to /data/adb/qingcheng/qcapd). */
-        private const val QCAPD_SHA256 =
-            "f6fca202c21b5c2b6d365c747d1f3a02145f4de5925f983212439162f68f5b07"
 
         /** qc-hide accepts at most 64 UID-scoped targets; extra entries are ignored. */
         private const val KPM_MAX_UIDS = 64

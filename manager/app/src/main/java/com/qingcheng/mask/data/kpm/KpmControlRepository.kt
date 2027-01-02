@@ -247,6 +247,11 @@ class KpmControlRepository(
                 append("chmod 0755 /data/adb/qingcheng/qc-kpmctl\n")
                 append("cp -f ${shellQuote(qcapdWork.absolutePath)} /data/adb/apd\n")
                 append("chmod 0755 /data/adb/apd\n")
+                // qcapd is now the apd at the kpimg's su redirect target. Own the
+                // boot lifecycle so it runs module scripts itself instead of
+                // delegating to /data/adb/apd (which would be itself).
+                append(": > /data/adb/qingcheng/own_lifecycle\n")
+                append("chmod 0600 /data/adb/qingcheng/own_lifecycle\n")
                 append("cp -f ${shellQuote(resetpropSrc.absolutePath)} /data/adb/ap/bin/resetprop\n")
                 append("chmod 0755 /data/adb/ap/bin/resetprop\n")
                 append("printf '%s' ${shellQuote(key)} > /data/adb/qingcheng/superkey\n")

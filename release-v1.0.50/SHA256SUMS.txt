@@ -1,0 +1,4 @@
+ad80aa081a2bc450f2bf5710f1a52d0713bbd63459ea5c4a11ce0f24f57b0de4  QingcheNG_v1.0.50_10050-arm64-v8a-release.apk
+3a80ce1db6bdd5427136af2adccb391c41ee6a563d3e6aa80164cb0e945e5abd  QingcheNG_v1.0.50_10050-armeabi-v7a-release.apk
+3695a4e1f58eb00776572d4b6e09c170a439e357f7a2bed3824aba628f5949b0  QingcheNG_v1.0.50_10050-universal-release.apk
+611868771a260e3f3e8eddf37cf2db014ecf30417916d2296e7bc4e7f4ca2680  QingcheNG_v1.0.50_10050-x86_64-release.apk

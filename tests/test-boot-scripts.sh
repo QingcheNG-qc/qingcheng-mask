@@ -114,6 +114,7 @@ S="$RP_STATE"
 if [ "$1" = "-w" ]; then exit 0; fi
 if [ "$1" = "-d" ]; then echo "-d $2" >> "$RP_LOG"; rm -f "$S.$2"; exit 0; fi
 if [ $# -eq 1 ]; then
+    if [ -n "$FAIL_READ_PROP" ] && [ "$1" = "$FAIL_READ_PROP" ]; then exit 1; fi
     if [ -f "$S.$1" ]; then cat "$S.$1"; exit 0; fi
     case "$1" in
         ro.boot.verifiedbootstate) echo orange ;;
@@ -146,6 +147,7 @@ PATH="$TMPBIN:$PATH" RP_LOG="$TMP/rp.log" RP_STATE="$TMP/rpstate" sh "$TMP/hideb
 [ ! -f "$TMP/qc/hide_bl.enabled" ] && ok "G: marker removed on restore" || bad "G: marker still there"
 grep -q "^ro.boot.verifiedbootstate orange$" "$TMP/rp.log" && ok "G: original value restored" || bad "G: restore missing"
 grep -q "^-d sys.usb.adb.disabled$" "$TMP/rp.log" && ok "G: unset extra property deleted on restore" || bad "G: sys.usb.adb.disabled not deleted ($(grep usb "$TMP/rp.log" | head -2))"
+[ ! -f "$TMP/qc/hidebl.prev" ] && ok "G: hidebl.prev removed after successful restore" || bad "G: stale hidebl.prev kept after restore"
 
 # --- post-fs-data.sh delegates to service.sh early ---
 grep -q 'exec sh "$DIR/service.sh" early' "$BOOT/post-fs-data.sh" && ok "H: post-fs-data delegates to early" || bad "H: post-fs-data content"
@@ -164,7 +166,8 @@ grep -q "^ro.boot.verifiedbootstate orange$" "$TMP/rp.log" && ok "I: hide_bl pro
 [ ! -f "$TMP/qc/hide_bl.enabled" ] && ok "I: hide_bl marker removed" || bad "I: marker left"
 [ ! -f "$TMP/qc/policy.conf" ] && [ ! -f "$TMP/qc/qc-kpmctl" ] && [ ! -f "$TMP/qc/superkey" ] && ok "I: policy files removed" || bad "I: policy files left"
 [ ! -d "$TMP/modules/qingcheng-kpm" ] && ok "I: module dir removed" || bad "I: module dir left"
-[ -f "$TMP/qc/qcapd" ] && [ -f "$TMP/qc/backup/boot.img" ] && [ -f "$TMP/qc/hidebl.prev" ] && ok "I: qcapd/backup/hidebl.prev preserved" || bad "I: preserved files missing"
+[ -f "$TMP/qc/qcapd" ] && [ -f "$TMP/qc/backup/boot.img" ] && ok "I: qcapd/backup preserved" || bad "I: preserved files missing"
+[ ! -f "$TMP/qc/hidebl.prev" ] && ok "I: hidebl.prev cleared after successful restore" || bad "I: stale hidebl.prev kept"
 
 # --- G2: resetprop exists but a write is refused -> apply must fail, no marker ---
 rm -f "$TMP/qc/hide_bl.enabled"
@@ -173,15 +176,49 @@ FAIL_WRITE_PROP="ro.boot.verifiedbootstate" PATH="$TMPBIN:$PATH" RP_LOG="$TMP/rp
 grep -q "err=apply_failed" "$TMP/hidebl.out" && ok "G2: apply_failed reported" || bad "G2: apply_failed not reported ($(cat "$TMP/hidebl.out"))"
 [ ! -f "$TMP/qc/hide_bl.enabled" ] && ok "G2: no marker on failed apply" || bad "G2: marker created despite failure"
 
-# --- I2: remove-policy when hide_bl restore fails -> warning logged, marker still removed ---
+# --- I2: remove-policy when hide_bl restore fails -> marker kept, exit 1, nothing removed ---
 printf 'ro.boot.verifiedbootstate=orange\n' > "$TMP/qc/hidebl.prev"
-touch "$TMP/qc/hide_bl.enabled"
+touch "$TMP/qc/hide_bl.enabled" "$TMP/qc/qc-kpmctl" "$TMP/qc/superkey" "$TMP/qc/policy.conf"
+mkdir -p "$TMP/modules/qingcheng-kpm"
 : > "$TMP/qc/boot.log"
 FAIL_WRITE_PROP="ro.boot.verifiedbootstate" PATH="$TMPBIN:$PATH" RP_LOG="$TMP/rp.log" RP_STATE="$TMP/rpstate" sh "$TMP/remove-policy.sh" > "$TMP/remove2.out" 2>&1; RC=$?
-[ "$RC" = "0" ] && ok "I2: remove-policy exit 0 even when restore fails" || bad "I2: exit=$RC"
+[ "$RC" = "1" ] && ok "I2: restore failure -> remove-policy exits 1" || bad "I2: exit=$RC (expected 1)"
 grep -q "hide_bl restore failed" "$TMP/remove2.out" && ok "I2: restore failure reported on stdout" || bad "I2: restore failure not reported"
 grep -q "hide_bl restore failed" "$TMP/qc/boot.log" && ok "I2: restore failure recorded in boot.log" || bad "I2: boot.log missing restore failure"
-[ ! -f "$TMP/qc/hide_bl.enabled" ] && ok "I2: marker removed" || bad "I2: marker left"
+[ -f "$TMP/qc/hide_bl.enabled" ] && ok "I2: marker kept on failed restore" || bad "I2: marker removed despite failed restore"
+[ -f "$TMP/qc/policy.conf" ] && [ -f "$TMP/qc/qc-kpmctl" ] && [ -d "$TMP/modules/qingcheng-kpm" ] && ok "I2: policy files/module kept for retry" || bad "I2: files removed despite failed restore"
+grep -q "err=hide_bl_restore_failed" "$TMP/remove2.out" && ok "I2: err= reported" || bad "I2: err= not reported"
+
+# --- G4: resetprop read failure -> save_prev aborts, no writes, no marker ---
+rm -f "$TMP/qc/hide_bl.enabled" "$TMP/qc/hidebl.prev"
+: > "$TMP/rp.log"
+FAIL_READ_PROP="ro.boot.verifiedbootstate" PATH="$TMPBIN:$PATH" RP_LOG="$TMP/rp.log" RP_STATE="$TMP/rpstate" sh "$TMP/hidebl.sh" apply > "$TMP/hidebl.out" 2>&1; RC=$?
+[ "$RC" = "1" ] && ok "G4: read failure -> exit 1" || bad "G4: exit=$RC (expected 1)"
+grep -q "err=save_prev_failed" "$TMP/hidebl.out" && ok "G4: save_prev_failed reported" || bad "G4: save_prev_failed not reported ($(cat "$TMP/hidebl.out"))"
+[ ! -f "$TMP/qc/hide_bl.enabled" ] && ok "G4: no marker after read failure" || bad "G4: marker created after read failure"
+grep -q "^ro.boot.verifiedbootstate green$" "$TMP/rp.log" && bad "G4: wrote spoofed value despite read failure" || ok "G4: no spoof write after read failure"
+
+# --- G5: mid-apply write failure -> rollback of earlier changes, no marker ---
+rm -f "$TMP/qc/hide_bl.enabled" "$TMP/qc/hidebl.prev"
+rm -rf "$TMP/rpstate"; mkdir -p "$TMP/rpstate"
+: > "$TMP/rp.log"
+FAIL_WRITE_PROP="ro.boot.flash.locked" PATH="$TMPBIN:$PATH" RP_LOG="$TMP/rp.log" RP_STATE="$TMP/rpstate" sh "$TMP/hidebl.sh" apply > "$TMP/hidebl.out" 2>&1; RC=$?
+[ "$RC" = "1" ] && ok "G5: mid-apply failure -> exit 1" || bad "G5: exit=$RC (expected 1)"
+grep -q "err=apply_failed" "$TMP/hidebl.out" && ok "G5: apply_failed reported" || bad "G5: apply_failed not reported ($(cat "$TMP/hidebl.out"))"
+[ ! -f "$TMP/qc/hide_bl.enabled" ] && ok "G5: no marker after rolled-back apply" || bad "G5: marker created despite rollback"
+grep -q "^ro.boot.verifiedbootstate orange$" "$TMP/rp.log" && ok "G5: earlier spoof rolled back to original" || bad "G5: no rollback write for verifiedbootstate ($(grep verified "$TMP/rp.log" | tail -2))"
+[ "$(cat "$TMP/rpstate.ro.boot.verifiedbootstate" 2>/dev/null)" = "orange" ] && ok "G5: state restored to orange" || bad "G5: state not restored ($(cat "$TMP/rpstate.ro.boot.verifiedbootstate" 2>/dev/null))"
+
+# --- G6: second apply refreshes backup (no stale hidebl.prev reuse) ---
+rm -f "$TMP/qc/hide_bl.enabled" "$TMP/qc/hidebl.prev"
+rm -rf "$TMP/rpstate"; mkdir -p "$TMP/rpstate"
+printf 'orange' > "$TMP/rpstate.ro.boot.verifiedbootstate"
+: > "$TMP/rp.log"
+PATH="$TMPBIN:$PATH" RP_LOG="$TMP/rp.log" RP_STATE="$TMP/rpstate" sh "$TMP/hidebl.sh" apply > "$TMP/hidebl.out" 2>&1
+PATH="$TMPBIN:$PATH" RP_LOG="$TMP/rp.log" RP_STATE="$TMP/rpstate" sh "$TMP/hidebl.sh" restore > "$TMP/hidebl.out" 2>&1
+printf 'yellow' > "$TMP/rpstate.ro.boot.verifiedbootstate"
+PATH="$TMPBIN:$PATH" RP_LOG="$TMP/rp.log" RP_STATE="$TMP/rpstate" sh "$TMP/hidebl.sh" apply > "$TMP/hidebl.out" 2>&1
+grep -q "^ro.boot.verifiedbootstate=yellow$" "$TMP/qc/hidebl.prev" && ok "G6: second apply records fresh original (yellow)" || bad "G6: stale backup reused ($(grep verified "$TMP/qc/hidebl.prev" | head -1))"
 
 if [ "$FAIL" = "0" ]; then echo "ALL BOOT-SCRIPT TESTS PASSED"; else echo "SOME TESTS FAILED"; fi
 exit $FAIL
