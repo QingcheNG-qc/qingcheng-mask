@@ -278,15 +278,17 @@ class LegacyPatchRepository(
                 log.append("[KPM] 额外嵌入：").append(extraKpmDisplayName ?: extraKpm.name)
                     .append("（").append(extraKpm.length()).append(" 字节）\n")
             }
+            // -A sets the arguments of the *previous* extra item, so attach the
+            // target UID CSV right after qc-hide.kpm and before any extra KPM.
             val embedArgs = buildString {
                 append(" -M qc-hide.kpm -T kpm -V pre-kernel-init")
-                if (hasExtraKpm) append(" -M extra.kpm -T kpm -V pre-kernel-init")
                 if (uidCsv.isNotEmpty()) append(" -A ").append(shellQuote(uidCsv))
+                if (hasExtraKpm) append(" -M extra.kpm -T kpm -V pre-kernel-init")
             }
             log.append("$ kptools -p -i kernel.ori -s <superkey> -k kpimg")
                 .append(" -M qc-hide.kpm -T kpm -V pre-kernel-init")
-            if (hasExtraKpm) log.append(" -M extra.kpm -T kpm -V pre-kernel-init")
             if (uidCsv.isNotEmpty()) log.append(" -A ").append(uidCsv)
+            if (hasExtraKpm) log.append(" -M extra.kpm -T kpm -V pre-kernel-init")
             log.append(" -o kernel\n")
             result = exec(
                 "cd $w && $kp -p -i kernel.ori -s ${shellQuote(trimmedKey)} -k kpimg" +

@@ -62,7 +62,13 @@ check("installBootPolicy installs resetprop to /data/adb/ap/bin/resetprop",
       'cp -f ${shellQuote(resetpropSrc.absolutePath)} /data/adb/ap/bin/resetprop' in kpm_repo)
 check("diagnostics checks qcapd at /data/adb/apd", "elif cmp -s ${shellQuote(check.absolutePath)} /data/adb/apd" in kpm_repo)
 check("diagnostics no longer checks /data/adb/qingcheng/qcapd", "/data/adb/qingcheng/qcapd" not in kpm_repo)
+check("installBootPolicy creates own_lifecycle marker", ": > /data/adb/qingcheng/own_lifecycle" in kpm_repo)
 check("libresetprop.so bundled", (MG / "jniLibs" / "arm64-v8a" / "libresetprop.so").is_file())
+# -A must come immediately after qc-hide.kpm -M (before any extra -M)
+check("LegacyPatchRepository binds -A uids to qc-hide",
+      'append(" -M qc-hide.kpm -T kpm -V pre-kernel-init")\n'
+      '                if (uidCsv.isNotEmpty()) append(" -A ").append(shellQuote(uidCsv))\n'
+      '                if (hasExtraKpm)' in legacy)
 
 # standalone build.ps1 pins (kpimg, kpimg.version, qc-hide.kpm, source pair, HideManager)
 bps = read(MASK / "build.ps1")
@@ -97,13 +103,21 @@ else:
 check("libqcsud.so imports umask", b"umask" in qcsud_jni.read_bytes())
 # v1.0.51: FP-derived e00 kpimg redirects su to /data/adb/apd (not the old qingcheng path).
 kpimg_bytes = kpimg_mgr.read_bytes()
-check("kpimg is the FP e00 build", sha(kpimg_mgr) == "b3d6fc1db2e2b406a36877c90e8ee15306dab15ccf621b2ad72a7403d560a5d1", sha(kpimg_mgr))
+check("kpimg is the FP e00 build with QingcheNG trusted manager",
+      sha(kpimg_mgr) == "c7ea25cd5b2251af85abcb4dc3e28bc87c210387916bc829f6e7fe2dd4fea1c1", sha(kpimg_mgr))
+check("kpimg trusts com.qingcheng.mask", b"com.qingcheng.mask" in kpimg_bytes)
+check("kpimg no longer trusts me.yuki.folk", b"me.yuki.folk" not in kpimg_bytes)
+check("kpimg trusted digest matches debug signing cert",
+      bytes.fromhex("4d6e343179a5ca2fabd444e8d3479b9d1c4e2cc842226302a4901b92d2030f58") in kpimg_bytes)
 check("kpimg redirects su to /data/adb/apd", b"/data/adb/apd" in kpimg_bytes)
 check("kpimg no longer hardcodes /data/adb/qingcheng/qcapd", b"/data/adb/qingcheng/qcapd" not in kpimg_bytes)
 wjxn = MG / "jniLibs" / "arm64-v8a" / "libwjxn.so"
 check("libwjxn.so is the FP libkptools build", sha(wjxn) == "d6c5a439a4c22a653bd4aac515c1f2bbfdc1ce601a52fae526de7cf46d5661ff", sha(wjxn))
 resetprop = MG / "jniLibs" / "arm64-v8a" / "libresetprop.so"
 check("libresetprop.so is the FP resetprop PIE", sha(resetprop) == "ee641d918ca78657c3d0cfde996101aede8a78b07dbd9fdaff37ea0a7d7ff684", sha(resetprop))
+qcapd_bytes = qcapd_mgr.read_bytes()
+check("qcapd answers -V without interactive shell", b"qcapd (apd-compatible)" in qcapd_bytes and b"--version" in qcapd_bytes)
+check("qcapd guards against self-exec at /data/adb/apd", b"/proc/self/exe" in qcapd_bytes)
 
 # --- 4. optional APK check ---
 if len(sys.argv) > 1:

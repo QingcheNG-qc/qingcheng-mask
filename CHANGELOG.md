@@ -12,19 +12,27 @@
 - **hidebl.sh 读取校验（Bug 4）**：`save_prev` 读取每个属性时检查 resetprop 返回码，读取失败即中止 apply，避免把空值误当原值备份，进而错误删除本应存在的属性。
 - **remove-policy.sh 恢复失败保留标记（Bug 1）**：hide_bl 恢复失败时不再删除 `hide_bl.enabled`，退出非零码，保留标记以便 UI 显示开启并重试。
 
+### 第二轮全面审查修复（针对 v1.0.51 修补链与 FP e00 冲突）
+
+- **kpimg trusted manager 对齐（关键）**：FP e00 kpimg 是 KernelPatch 0.14.0，其 `supercall before()` 与 `sucompat` 在校验 superkey 之前按 uid 门禁（仅 uid 0 / trusted manager / su_allow 放行）。FP 原版 trusted manager 只有 `me.yuki.folk`（digest `a9eba5b7…`），QingcheNG 管理器 `com.qingcheng.mask` 会被直接丢弃，刷入后仍拿不到 root。现将 kpimg 内 trusted manager 表替换为 `com.qingcheng.mask` + 本构建 debug 签名证书 SHA-256 `4d6e3431…`（新 kpimg `c7ea25cd…`，567,248 B，仍为 0.14.0 + `/data/adb/apd` 重定向）。仅接受 v2-only 签名，与当前 APK 一致。
+- **`-A` UID 参数归属修复**：kptools `-A` 作用于"上一个 extra 项"；原代码把 `-A <uidCsv>` 放在所有 `-M` 之后，选了额外 KPM 时会把 UID 绑到 extra.kpm 而非 qc-hide。现紧跟 qc-hide 的 `-M`。
+- **qcapd 自 exec 与 `-V` 探测修复**：qcapd 装到 `/data/adb/apd` 后，`-s` 生命周期若 `own_lifecycle` 不存在会 `execv("/data/adb/apd")` 自我死循环；`apd -V` 探测会落入交互 sh 卡住 root shell。现 qcapd 新增 `is_fp_apd_self()` 与 `-V` 版本响应（10,568 B，`1b4734cf…`），`installBootPolicy()` 同时创建 `own_lifecycle` 标记。
+
 ### 架构与兼容性说明
 
 - `qcapd` 与 `qc-hide.kpm` 仅随 ARM64 二进制打包，Universal APK 在 x86_64/ARM32 设备上 KPM 功能受限（已确认，非回归）。
+- kpimg 的 trusted manager 绑定本构建 debug 证书 `4d6e3431…`；更换签名证书后需同步更新 kpimg 内 digest，否则 0.14.0 门禁不会放行管理器 supercall。
 - `hide_bl` 仍依赖设备上存在 resetprop（KernelSU/APatch/Magisk）；缺失时 `hidebl.sh apply` 返回 `err=no_resetprop`，开关置灰。
 
-### 构建产物（v1.0.51 / 10051，debug 签名回退测试构建）
+### 构建产物（v1.0.51 / 10051，第二轮审查修复后重建，debug 签名回退测试构建）
 
-- arm64-v8a：`8ba8d01f994dd307b8f3a88aa2eb44dbd70d85bfa67f0b1d3221a6161227d830`
-- armeabi-v7a：`8a24a6a794e07aa910e561629da154c3d5ff8e80692ee5bf3699b90003f041bd`
-- universal：`0443854c08f8f5f92eb5afce6f9972420a7117ecbd242d6743721a3a1427261c`
-- x86_64：`620efd9513e841bbedbad6c022ea4f8ea4d86919e474a9f06766453f655ddee8`
+- arm64-v8a：`09d737030165b8200ac5c7a5745bf0921d9118bf53417a2b04e4c5aa6156b622`
+- armeabi-v7a：`9e8e58a662b832eacddb07f27d9c87bfd3908d367e15851cb1289a149915bcab`
+- universal：`fb01a0416281b88ac640cc54c3682fe87248f455412c246c56e8917f93405b0d`
+- x86_64：`cb1bd115bfce74c0b8ead09225bbcfbb4970e94156afc77b81b424854bc5e820`
 - SHA256SUMS.txt：`release-v1.0.51/SHA256SUMS.txt`；APK 签名证书 SHA-256 `4d6e3431…`（与 v1.0.50 相同，v2 only）
-- 校验：`assets/patch/kpimg` = b3d6fc1d、`libwjxn.so` = d6c5a439、`libresetprop.so` = ee641d91、`qc-hide.kpm` = 7bfd7f69、`qcapd` = f6fca202 均已核对进包
+- 校验：`assets/patch/kpimg` = c7ea25cd、`libwjxn.so` = d6c5a439、`libresetprop.so` = ee641d91、`qc-hide.kpm` = 7bfd7f69、`assets/patch/qcapd` = 1b4734cf 均已核对进包
+- 测试：`tests/test-boot-scripts.sh`（59 项）与 `tests/test-release-artifacts.py` 全 PASS；未做真机验证
 
 ## v1.0.50 (10050) — 2027-01-01（已发布）
 
