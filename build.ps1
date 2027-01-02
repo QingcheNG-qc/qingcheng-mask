@@ -117,7 +117,7 @@ $expectedAssetHashes = @{
     'patch/boot_patch.sh' = '550d42fa54c3c426e93c2126f51ba222f3d512c390340547f7c558e896fe5b52'
     'patch/boot_unpatch.sh' = 'b4933e6cafb768290c64ba528c858c1fa2680ca3dffc96137e52bae61b5f74be'
     'patch/util_functions.sh' = 'ae21852953498bd4da0367281a78cb3598a4e6c5370a8f6e411c405ec411ba55'
-    'patch/kpimg' = 'da101e676662611d66a95274156f09b9793ab0718ae67b5e86a7caab5464a63d'
+    'patch/kpimg' = 'c7ea25cd5b2251af85abcb4dc3e28bc87c210387916bc829f6e7fe2dd4fea1c1'
     'patch/kpimg.version' = '6f526d896102934f3e682b8f1f8713a8544dc2427b723981bdafcf524ed877d6'
     'patch/qc-hide.kpm' = '7bfd7f6981483ddf5809cb11af9c7557caf6316cbd16e8e2b9d8b4884de02046'
     'patch/qc_props.sh' = '67f72af158bbef1493fb85e41f971ce0ab757a1b328461e1232cdb039644f843'
@@ -171,7 +171,7 @@ if ($ctlSrc -notmatch 'detect_version' -or $ctlSrc -notmatch 'QC_KP_VERSION_FALL
 # Bind each native source revision to the exact binary shipped in this build. A changed source
 # with an unchanged asset (or vice versa) must fail here, not silently ship a stale KPM/.so.
 $hideSourceHash = (Get-FileHash -Algorithm SHA256 (Join-Path $root 'kpm\qc-hide\qc_hide.c')).Hash.ToLowerInvariant()
-if ($hideSourceHash -ne '3ee9479ae2b8c9ecf2b8b6765ee8229e9ea0badf6ba7989660c29230764019fb' -or
+if ($hideSourceHash -ne '61f74367ecaec2c79ef8916926b55d05d5b9918f5c5e793a6c2d4fbf118996ab' -or
     $expectedAssetHashes['patch/qc-hide.kpm'] -ne
     '7bfd7f6981483ddf5809cb11af9c7557caf6316cbd16e8e2b9d8b4884de02046') {
 
