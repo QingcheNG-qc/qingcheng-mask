@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.53 (10053) — 2027-01-02
+
+### 修复（真机联调：apd 替换失败链）
+
+- **qcapd 安装踩坑修复（真机复现）**：`installBootPolicy` 部署时 `/data/adb/apd` 被 FolkPatch apd 占用，`cp qcapd` 报 `Text file busy` 失败；随后 `cp resetprop /data/adb/ap/bin/resetprop` **跟随软链**把 resetprop 写进了 `/data/adb/apd`（真机上 apd 变成 94,728 B 的 resetprop，`su` 被它的 usage 吃掉）。现脚本：qcapd 先落 `/data/adb/qingcheng/qcapd` → `kill $(pidof apd)` → 再装到 `/data/adb/apd` → `rm -f` 软链后写 resetprop。
+- **部署校验闭环**：`ensureBootPolicyDeployed` 的幂等判定改为 `cmp /data/adb/apd /data/adb/qingcheng/qcapd`，部署后再校验一次，apd 内容不对时明确报 `err=apd_verify_failed`，不再出现"部署成功但 apd 是别人家"的假成功。
+- 真机修复后实测：`libqcsud.so qingcheng123 hello` → `hello1158`；`su -c id` 经 qcapd 返回 `uid=0(root)`；管理器诊断不再报 qcapd 不一致。
+
+### 已知项（4.19 限制，非回归）
+
+- qc-hide `pid=0`（进程面 hook 未装）与 `path=partial`（CONFIG_KALLSYMS_ALL=n 导致部分静态符号不可解析）维持已知限制，可用 SUSFS 补充。
+
 ## v1.0.52 (10052) — 2027-01-02
 
 ### 修复（4 系修补 EACCES + 授权掉 root + 模块刷写）

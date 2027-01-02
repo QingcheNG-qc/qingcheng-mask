@@ -93,20 +93,34 @@ class KpmControlRepository(
     suspend fun ensureBootPolicyDeployed(managerUid: Int): KpmCommandResult =
         withContext(Dispatchers.IO) {
             val check = runRoot(
-                "if [ -f /data/adb/qingcheng/superkey ] && [ -f /data/adb/qingcheng/own_lifecycle ] && " +
-                    "[ -f /data/adb/apd ]; then echo deployed; else echo missing; fi",
+                "if [ -f /data/adb/qingcheng/superkey ] && [ -f /data/adb/qingcheng/qcapd ] && " +
+                    "cmp -s /data/adb/apd /data/adb/qingcheng/qcapd; then echo deployed; else echo missing; fi",
                 "boot-policy-check",
             )
             if (check.output.trim() == "deployed") {
                 return@withContext KpmCommandResult(true, "boot-policy", "already deployed")
             }
             val key = legacyPatchRepository.superkey()
-            installBootPolicy(
+            val res = installBootPolicy(
                 key = key,
                 mode = "list",
                 uids = managerUid.toString(),
                 wl = managerUid.toString(),
             )
+            // Verify the daemon really landed: a stale Text-file-busy or a wrong
+            // /data/adb/apd (FolkPatch apd / resetprop) must surface as failure.
+            val verify = runRoot(
+                "cmp -s /data/adb/apd /data/adb/qingcheng/qcapd && echo ok || echo mismatch",
+                "boot-policy-verify",
+            )
+            if (verify.output.trim() != "ok") {
+                return@withContext KpmCommandResult(
+                    false,
+                    "boot-policy",
+                    res.output + "\nerr=apd_verify_failed (see boot-policy-verify)",
+                )
+            }
+            res
         }
 
     private fun binaryFile(): File? =
@@ -273,13 +287,20 @@ class KpmControlRepository(
                 append("chmod 0700 /data/adb/qingcheng\n")
                 append("cp -f ${shellQuote(binary.absolutePath)} /data/adb/qingcheng/qc-kpmctl\n")
                 append("chmod 0755 /data/adb/qingcheng/qc-kpmctl\n")
-                append("cp -f ${shellQuote(qcapdWork.absolutePath)} /data/adb/apd\n")
-                append("chmod 0755 /data/adb/apd\n")
+                append("cp -f ${shellQuote(qcapdWork.absolutePath)} /data/adb/qingcheng/qcapd\n")
+                append("chmod 0755 /data/adb/qingcheng/qcapd\n")
+                // A running apd (FolkPatch) makes cp over /data/adb/apd fail with
+                // Text-file-busy; stop it first, then install qcapd as the daemon.
+                append("kill \$(pidof apd) 2>/dev/null; sleep 1\n")
+                append("cp -f /data/adb/qingcheng/qcapd /data/adb/apd && chmod 0755 /data/adb/apd\n")
                 // qcapd is now the apd at the kpimg's su redirect target. Own the
                 // boot lifecycle so it runs module scripts itself instead of
                 // delegating to /data/adb/apd (which would be itself).
                 append(": > /data/adb/qingcheng/own_lifecycle\n")
                 append("chmod 0600 /data/adb/qingcheng/own_lifecycle\n")
+                // /data/adb/ap/bin/resetprop may be a symlink to the old apd; cp would
+                // follow it and overwrite the daemon. Break the link before copying.
+                append("rm -f /data/adb/ap/bin/resetprop\n")
                 append("cp -f ${shellQuote(resetpropSrc.absolutePath)} /data/adb/ap/bin/resetprop\n")
                 append("chmod 0755 /data/adb/ap/bin/resetprop\n")
                 append("printf '%s' ${shellQuote(key)} > /data/adb/qingcheng/superkey\n")
